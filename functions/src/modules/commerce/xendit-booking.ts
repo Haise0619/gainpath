@@ -60,7 +60,10 @@ export class XenditBookingGateway implements BillplzGateway {
 
   async create(input: BookingCheckoutInput): Promise<SandboxBill> {
     const channel = channels.get(input.selectedPaymentMethodCode ?? '');
-    if (!channel || !this.enabledChannels.has(channel)) {
+    const allowed = input.chooseMethodAtCheckout && input.selectedPaymentMethodCode === undefined
+      ? [...channels.values()].filter(code => this.enabledChannels.has(code))
+      : channel && this.enabledChannels.has(channel) ? [channel] : [];
+    if (allowed.length === 0) {
       throw new DomainError('invalid-argument', 'Choose an available payment method.');
     }
     const reference = xenditBookingReference(input.organizationId, input.reference);
@@ -70,7 +73,7 @@ export class XenditBookingGateway implements BillplzGateway {
         reference_id: reference, session_type: 'PAY', mode: 'PAYMENT_LINK',
         capture_method: 'AUTOMATIC', allow_save_payment_method: 'DISABLED',
         country: 'MY', currency: 'MYR', amount: input.amountMinor / 100,
-        allowed_payment_channels: [channel],
+        allowed_payment_channels: allowed,
         description: input.description,
         success_return_url: this.returnUrl, cancel_return_url: this.returnUrl,
       }),
@@ -98,6 +101,15 @@ export class XenditBookingGateway implements BillplzGateway {
     const session = await this.request(`/sessions/${id}`, { method: 'GET' });
     if (session.id !== id) throw unavailable();
     return session;
+  }
+
+  async expire(id: string): Promise<SandboxBill | null> {
+    if (!/^ps-[a-f0-9]{24}$/.test(id)) return null;
+    try {
+      return await this.request(`/sessions/${id}/expire`, { method: 'POST' });
+    } catch {
+      return null;
+    }
   }
 
   private async request(path: string, init: RequestInit, channel?: string): Promise<SandboxBill> {

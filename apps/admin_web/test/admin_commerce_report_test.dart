@@ -1,5 +1,9 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gainpath_ui/gainpath_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:gainpath_admin_web/features/analytics/application/admin_commerce_report.dart';
@@ -167,5 +171,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Current unknown Members'), findsOneWidget);
+  });
+  testWidgets(
+      'membership revenue desktop layout renders responsive cards and styled timeline chart',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const surfaceKey = ValueKey('membership-revenue-surface');
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            backgroundColor: AppColors.surfaceAlt,
+            body: SingleChildScrollView(
+                child: RepaintBoundary(
+                    key: surfaceKey,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: AdminCommerceSection(
+                          anchorKey: GlobalKey(),
+                          report: AdminCommerceReport.parse(
+                              commerce(), support.reportingQuery),
+                          coach: false),
+                    ))))));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Daily Confirmed Receipts Timeline'), findsOneWidget);
+    expect(find.text('Recorded collections'), findsOneWidget);
+    expect(find.text('Current unknown Members'), findsOneWidget);
+
+    final outDir = Directory('../../build/analytics-20261120');
+    if (!outDir.existsSync()) outDir.createSync(recursive: true);
+    await tester.runAsync(() async {
+      final image = await tester
+          .renderObject<RenderRepaintBoundary>(find.byKey(surfaceKey))
+          .toImage();
+      final byteData =
+          await image.toByteData(format: ui.ImageByteFormat.png);
+      final bytes = byteData!.buffer.asUint8List();
+      await File('${outDir.path}/membership_revenue_1440.png')
+          .writeAsBytes(bytes);
+      image.dispose();
+    });
   });
 }

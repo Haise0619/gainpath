@@ -90,7 +90,7 @@ class _MemberChatHostState extends State<_MemberChatHost> {
                   gateway:
                       FlutterFitnessProfileGateway(isSessionCurrent: current))
               .load,
-          loadRoutines: () async => (await _catalog!.loadPage()).items,
+          loadRoutinePage: _catalog!.loadPage,
           loadRecommendations: () => cache.load(history: true),
           loadMembership:
               FirebaseMembershipRepository(scope: scope, isCurrent: current)
@@ -99,7 +99,7 @@ class _MemberChatHostState extends State<_MemberChatHost> {
     _repository ??= FirebaseChatRepository(
         scope: widget.expected.scope,
         activeScope: _active,
-        contextualReply: _facts!.reply);
+        contextualReplyWithHistory: _facts!.replyWithHistory);
   }
 
   Future<void> _openFact(FitnessFactAction action) async {

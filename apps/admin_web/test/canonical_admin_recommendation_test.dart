@@ -30,6 +30,25 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  testWidgets('returning to Overview reloads newly sent recommendations and preserves MYT time', (t) async {
+    final h=CanonicalAdminHarness();
+    final active=ValueNotifier(true);addTearDown(active.dispose);
+    t.view.physicalSize=const Size(1440,1000);t.view.devicePixelRatio=1;addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home:ValueListenableBuilder<bool>(valueListenable:active,
+      builder:(context,visible,child)=>RecommendationMonitorActivity(active:visible,child:child!),
+      child:RiskLeaderboardScreen(canonicalRepository:h.repository,queueClock:()=>queueNow))));
+    await t.pumpAndSettle();
+    final before=h.requests.where((r)=>r['operation']=='admin.queue.list').length;
+    active.value=false;await t.pumpAndSettle();
+    final updated=canonicalAdminRecord();
+    (updated['suggestion'] as Map)['targetLabel']='Just sent outreach';
+    updated['createdAtMillis']=queueNow.millisecondsSinceEpoch;
+    h.record=updated;
+    active.value=true;await t.pumpAndSettle();
+    expect(h.requests.where((r)=>r['operation']=='admin.queue.list').length,greaterThan(before));
+    expect(find.text('Just sent outreach'),findsOneWidget);
+  });
+
   testWidgets(
       'Overview source filter and Details stay visible without duplicate navigation',
       (t) async {

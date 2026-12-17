@@ -81,13 +81,16 @@ class FlutterFirebaseAuthGateway
     FirebaseAuth? auth,
     FirebaseFirestore? firestore,
     FirebaseFunctions? functions,
+    Future<void> Function(Map<String, dynamic>)? provisionRegistration,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _firestore = firestore ?? FirebaseFirestore.instance,
-        _functions = functions;
+        _functions = functions,
+        _provisionRegistration = provisionRegistration;
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
   final FirebaseFunctions? _functions;
+  final Future<void> Function(Map<String, dynamic>)? _provisionRegistration;
   final Set<String> _suppressedRegistrationUsers = <String>{};
   bool _authMutationInProgress = false;
   static Future<void>? _googleInitialization;
@@ -208,7 +211,7 @@ class FlutterFirebaseAuthGateway
         // Membership stores the submitted name even if the optional Auth
         // profile update is temporarily unavailable.
       }
-      await _provision(name.trim());
+      await _provision(user, name.trim());
       return await _resolveUser(user);
     } on AuthException catch (error) {
       if (_auth.currentUser != null) {
@@ -220,7 +223,9 @@ class FlutterFirebaseAuthGateway
       throw AuthException(
           '${error.message} Sign in with the same email and password to retry setup.');
     } on FirebaseAuthException catch (error) {
-      throw AuthException(firebaseAuthFailureMessage(error.code));
+      throw AuthException(error.code == 'email-already-in-use'
+          ? 'This email is already registered. Sign in with the same email and password to retry account setup.'
+          : firebaseAuthFailureMessage(error.code));
     } on FirebaseException catch (error) {
       throw AuthException(error.code == 'permission-denied'
           ? 'Account setup was denied. Contact gym staff.'
@@ -343,7 +348,7 @@ class FlutterFirebaseAuthGateway
         await _firestore.collection('users').doc(user.uid).get();
     var userData = userSnapshot.data();
     if (userData == null && provisionIfMissing) {
-      await _provision(_fallbackDisplayName(user));
+      await _provision(user, _fallbackDisplayName(user));
       userData =
           (await _firestore.collection('users').doc(user.uid).get()).data();
     }
@@ -363,7 +368,7 @@ class FlutterFirebaseAuthGateway
             .get())
         .data();
     if (memberData == null && provisionIfMissing) {
-      await _provision(_fallbackDisplayName(user));
+      await _provision(user, _fallbackDisplayName(user));
       memberData = (await _firestore
               .collection('orgs')
               .doc(organizationId)
@@ -394,14 +399,51 @@ class FlutterFirebaseAuthGateway
     );
   }
 
-  Future<void> _provision(String displayName) async {
+  void _checkProvisionUser(User expected) {
+    if (_auth.currentUser?.uid != expected.uid) {
+      throw const AuthException(
+          'Your session changed. Sign in again to retry account setup.');
+    }
+  }
+
+  Future<void> _invokeProvision(String displayName) async {
+    final request = <String, dynamic>{
+      'schemaVersion': 1,
+      'displayName': displayName
+    };
+    final injected = _provisionRegistration;
+    if (injected != null) {
+      await injected(request);
+      return;
+    }
+    await firebaseCallable('provisionMemberRegistration', functions: _functions)
+        .call<void>(request);
+  }
+
+  Future<void> _provision(User expected, String displayName) async {
+    Future<void> tokenReady({bool forceRefresh = false}) async {
+      _checkProvisionUser(expected);
+      // The callable SDK attaches the Auth token. Never put credentials in data.
+      final token = await expected.getIdToken(forceRefresh);
+      _checkProvisionUser(expected);
+      if (token == null || token.isEmpty) {
+        throw const AuthException(
+            'Your session could not be verified. Sign in again to retry account setup.');
+      }
+    }
+
     try {
-      await firebaseCallable('provisionMemberRegistration',
-              functions: _functions)
-          .call<void>({
-        'schemaVersion': 1,
-        'displayName': displayName,
-      });
+      await tokenReady();
+      try {
+        await _invokeProvision(displayName);
+      } on FirebaseFunctionsException catch (error) {
+        if (error.code != 'unauthenticated') rethrow;
+        // One bounded retry supports Auth-to-callable handoff; all permission
+        // checks remain on the callable and any repeated failure stays visible.
+        await tokenReady(forceRefresh: true);
+        await _invokeProvision(displayName);
+      }
+      _checkProvisionUser(expected);
     } on FirebaseFunctionsException catch (error) {
       throw AuthException(error.code == 'not-found'
           ? 'Account setup service is not deployed. Contact the project administrator.'

@@ -308,7 +308,8 @@ class _RealWorkoutViewState extends State<RealWorkoutView>
           MaterialPageRoute<void>(
               builder: (_) =>
                   widget.resultBuilder?.call(result) ??
-                  WorkoutResultScreen.measured(summary: result)));
+                  WorkoutResultScreen.measured(
+                      summary: result, offerCheckIn: true)));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

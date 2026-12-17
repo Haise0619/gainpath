@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:gainpath_domain/workout.dart';
 import 'package:gainpath_domain/gainpath_domain.dart' show SessionScope;
 import 'exercise_catalog_store.dart';
+import 'firebase_content_deletion.dart';
 import 'firebase_exercise_media_store.dart';
 import 'firebase_function_transport.dart';
 
@@ -14,7 +15,8 @@ class FirebaseExerciseCatalogRepository
         TutorialRepository,
         TutorialMediaRepository,
         TutorialArchivingRepository,
-        TutorialCatalogStatusRepository {
+        TutorialCatalogStatusRepository,
+        TutorialDeletionRepository {
   FirebaseExerciseCatalogRepository({
     required this.scope,
     FirebaseFirestore? firestore,
@@ -354,6 +356,32 @@ class FirebaseExerciseCatalogRepository
   @override
   Future<void> archive(TutorialVideo tutorial) async {
     await setCatalogStatus(tutorial, ExerciseCatalogStatus.archived);
+  }
+
+  @override
+  bool canDeleteExercise(TutorialVideo tutorial) {
+    final baseline = tutorial.editBaseline;
+    return scope.datasetScope == null &&
+        baseline is _CatalogBaseline &&
+        identical(baseline.lifetime, _lifetime) &&
+        baseline.id == tutorial.id &&
+        baseline.membership['role'] == 'admin';
+  }
+
+  @override
+  Future<void> deleteExercise(TutorialVideo tutorial) {
+    _requireCurrentUser();
+    if (!canDeleteExercise(tutorial)) {
+      throw const TutorialEditAuthorizationChanged();
+    }
+    final baseline = tutorial.editBaseline! as _CatalogBaseline;
+    return deleteCatalogEntry(
+      scope: scope,
+      action: 'deleteExercise',
+      itemId: tutorial.id,
+      baseline: baseline.document,
+      checkSession: _requireCurrentUser,
+    );
   }
 
   @override

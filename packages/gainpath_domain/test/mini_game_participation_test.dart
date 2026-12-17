@@ -5,6 +5,17 @@ import 'support/mini_game_participation_fixture.dart';
 
 final scope = SessionScope(userId: 'member', organizationId: 'gainpath');
 void main() {
+  test('configured two-game policy accepts Reach-specific points', () {
+    final d=participationFixture(status:'awarded',active:true,attemptId:'a'*32,balance:35,earned:35);
+    d['schemaVersion']=3;d['gameId']='reach-tap-v1';
+    final policy=MiniGameRewardPolicy(revision:2,version:'mini-game-rewards-v2',updatedAtMillis:1000,games:[
+      const MiniGameRewardGame(points:25),const MiniGameRewardGame(gameId:'reach-tap-v1',points:35)]).toJson();
+    (d['overview'] as Map)['policy']=policy;
+    final award=d['award'] as Map;award['gameId']='reach-tap-v1';award['points']=35;
+    award['policySnapshot']=policy;award['policyVersion']='mini-game-rewards-v2';
+    expect(MiniGameParticipation.fromJson(d,scope).award!.points,35);
+  });
+
   test(
       'Reach receipt and immutable policy reject altered amount cap or wrong game',
       () {

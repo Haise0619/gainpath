@@ -1,6 +1,21 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_domain/gamification.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
+
+Widget _memberIdentity(String name, String? id) => Column(
+  mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+  children: [Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+    if (id != null && id.isNotEmpty) Builder(builder: (context) => Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: SelectableText('User ID: $id', style: const TextStyle(fontSize: 12, color: AppColors.inkSoft))),
+      IconButton(tooltip: 'Copy user ID', icon: const Icon(Icons.copy_outlined, size: 16),
+        onPressed: () async {
+          try { await Clipboard.setData(ClipboardData(text: id));
+            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('User ID copied')));
+          } catch (_) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not copy. Select the user ID to copy it.'))); }
+        }),
+    ])),
+  ]);
 
 /// Read-only public game results. No balance or score editing is exposed.
 class MiniGameStandingsScreen extends StatefulWidget {
@@ -350,9 +365,7 @@ class _MiniGameStandingsScreenState extends State<MiniGameStandingsScreen> {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: selected
-                      ? AppColors.primary
-                      : AppColors.surfaceAlt,
+                  color: selected ? AppColors.primary : AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Center(
@@ -543,14 +556,7 @@ class _MiniGameStandingsScreenState extends State<MiniGameStandingsScreen> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  leader.displayName,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
-                  ),
-                ),
+                _memberIdentity(leader.displayName, leader.userId),
               ],
             ),
           ),
@@ -734,16 +740,7 @@ class _MiniGameStandingsScreenState extends State<MiniGameStandingsScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            entry.displayName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink,
-            ),
-          ),
+          _memberIdentity(entry.displayName, entry.userId),
           const SizedBox(height: 4),
           Text(
             '${entry.score} pts',
@@ -798,14 +795,7 @@ class _MiniGameStandingsScreenState extends State<MiniGameStandingsScreen> {
                     color: accentColor,
                   ),
                 ),
-                Text(
-                  entry.displayName,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
-                  ),
-                ),
+                _memberIdentity(entry.displayName, entry.userId),
               ],
             ),
           ),
@@ -889,7 +879,8 @@ class _MiniGameStandingsScreenState extends State<MiniGameStandingsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               decoration: BoxDecoration(
                 border: i < entries.length - 1
-                    ? const Border(bottom: BorderSide(color: AppColors.hairline))
+                    ? const Border(
+                        bottom: BorderSide(color: AppColors.hairline))
                     : null,
               ),
               child: Row(
@@ -932,14 +923,7 @@ class _MiniGameStandingsScreenState extends State<MiniGameStandingsScreen> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Text(
-                          entries[i].displayName,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.ink,
-                          ),
-                        ),
+                        _memberIdentity(entries[i].displayName, entries[i].userId),
                       ],
                     ),
                   ),

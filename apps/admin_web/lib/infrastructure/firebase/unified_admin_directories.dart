@@ -75,7 +75,7 @@ class UnifiedAdminMemberDirectory implements AdminMemberDirectoryRepository, Mem
   }
 }
 
-class UnifiedAdminCoachDirectory implements CoachProfileAdminRepository {
+class UnifiedAdminCoachDirectory implements CoachProfileAdminRepository, CoachReviewNotificationSource {
   UnifiedAdminCoachDirectory(this.transport,this.canonical, {this.readExistingRatings});
   final Future<Map<String, dynamic>> Function(List<String>)? readExistingRatings;
   final UnifiedAdminTransport transport;
@@ -84,6 +84,16 @@ class UnifiedAdminCoachDirectory implements CoachProfileAdminRepository {
   SessionScope get scope => canonical.scope;
   @override
   Future<bool> canManageDirectory()=>canonical.canManageDirectory();
+  @override
+  Stream<void> watchReviewChanges() {
+    final source = canonical;
+    return source is CoachReviewNotificationSource
+        ? (source as CoachReviewNotificationSource).watchReviewChanges()
+        : const Stream.empty();
+  }
+  @override
+  Future<CoachDirectoryPage<PublishedCoachProfile>> loadReviewPublicationPage({String? afterId}) =>
+      _page('coaches', afterId, PublishedCoachProfile.fromDocument);
   Future<CoachDirectoryPage<T>> _page<T>(String kind,String? after,T Function(String,Map<String,dynamic>) parse) async {
     final page=await transport.read('directory',{'kind':kind,'limit':20,if(after!=null)'afterId':after});
     return CoachDirectoryPage((page['items'] as List).map((e){final r=unifiedMap(e);return parse(r['id'] as String,unifiedMap(r['record']));}).toList(),nextCursor:page['nextCursor'] as String?);

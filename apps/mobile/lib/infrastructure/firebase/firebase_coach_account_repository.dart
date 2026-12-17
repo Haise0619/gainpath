@@ -44,7 +44,15 @@ class FirebaseCoachAccountRepository
               scope.datasetScope == null &&
               _providedFunctions == null
           ? firebaseCoachDirectReads(
-              scope: scope, checkSession: check, auth: _auth)
+              scope: scope,
+              checkSession: check,
+              auth: _auth,
+              refreshScope: () async {
+                await command('saveCoachAccountSettingsCommand', {
+                  'action': 'refreshReadScope',
+                });
+              },
+            )
           : null);
   FirebaseAuth get _auth => _providedAuth ?? FirebaseAuth.instance;
   FirebaseStorage get _storage => _providedStorage ?? FirebaseStorage.instance;

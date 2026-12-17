@@ -14,6 +14,7 @@ dependencies:
   flutter_bloc: ^9.1.1
   path_provider: ^2.1.5
   google_fonts: ^6.2.1
+  intl: ^0.20.3
   syncfusion_flutter_charts: ^34.2.3
   syncfusion_flutter_gauges: ^34.2.3
   gainpath_domain:

@@ -129,17 +129,79 @@ class _MiniGameDetailsScreenState extends State<MiniGameDetailsScreen> {
     final auth = context.read<AuthBloc?>();
     final url = _content.previewVideoUrl;
     setState(() => _previewOpen = true);
-    final route = MaterialPageRoute<void>(
-        builder: (_) => StreamBuilder<AuthState>(
+    final route = DialogRoute<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierColor: Colors.black.withValues(alpha: 0.65),
+        builder: (dialogContext) => StreamBuilder<AuthState>(
             stream: auth?.stream,
-            builder: (context, _) => Scaffold(
-                appBar: AppBar(title: const Text('Game preview')),
-                body: reader != null && !reader.current
-                    ? const Center(
-                        child: Text('This game guide session has ended.'))
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.all(24),
-                        child: TutorialVideo(url: url)))));
+            builder: (context, _) => Dialog(
+                backgroundColor: Colors.white,
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20)),
+                clipBehavior: Clip.antiAlias,
+                insetPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 8, 10),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.play_circle_outline_rounded,
+                              size: 22, color: AppColors.primary),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text(
+                              'Game preview',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Back',
+                            icon: const Icon(Icons.close_rounded,
+                                color: AppColors.ink),
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.hairline),
+                    if (reader != null && !reader.current)
+                      const Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+                        child: Center(
+                          child: Text(
+                            'This game guide session has ended.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: AppColors.inkSoft,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: TutorialVideo(url: url),
+                          ),
+                        ),
+                      ),
+                  ],
+                ))));
     await Navigator.of(context).push(route);
     // A popped preview still owns its decoder during the route transition.
     await route.completed;
@@ -177,9 +239,14 @@ class _MiniGameDetailsScreenState extends State<MiniGameDetailsScreen> {
       builder: (context, _) {
         if (!_current) {
           return Scaffold(
-              appBar: AppBar(title: const Text('Game details')),
-              body: const Center(
-                  child: Text('This game guide session has ended.')));
+              appBar: AppBar(
+                title: const Text('Game details'),
+                automaticallyImplyLeading: !_previewOpen,
+              ),
+              body: _previewOpen
+                  ? const SizedBox.shrink()
+                  : const Center(
+                      child: Text('This game guide session has ended.')));
         }
         final content = _content;
         final reach = content.gameId == MiniGameContent.reachTapId;

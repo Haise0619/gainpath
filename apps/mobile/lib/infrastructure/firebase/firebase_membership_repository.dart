@@ -1,11 +1,16 @@
 import 'package:gainpath_domain/membership.dart';
+import '../../features/membership/application/membership_billing_repository.dart';
 import 'package:gainpath_domain/gainpath_domain.dart'
     show SessionScope, BookingException;
 import 'firebase_booking_repository.dart';
 import 'firebase_app_check_readiness.dart';
 import '../local/membership_cache.dart';
 
-class FirebaseMembershipRepository implements MembershipCommerceRepository {
+class FirebaseMembershipRepository
+    implements
+        MembershipCommerceRepository,
+        MembershipBillingRepository,
+        CancellableMembershipPayment {
   FirebaseMembershipRepository(
       {required SessionScope scope,
       required bool Function() isCurrent,
@@ -119,8 +124,29 @@ class FirebaseMembershipRepository implements MembershipCommerceRepository {
         'intent': renewal ? 'renewal' : 'purchase'
       });
   @override
+  Future<Map<String, dynamic>> payRenewalBill(
+          String billingId, String planId, String requestId) =>
+      _call('createMembershipPaymentCommand', {
+        'billingId': billingId,
+        'planId': planId,
+        'requestId': requestId,
+        'promoCode': '',
+        'intent': 'renewal',
+      });
+
+  @override
+  Future<void> cancelRenewal() async {
+    await _call('cancelMembershipRenewalCommand', {});
+  }
+
+  @override
   Future<Map<String, dynamic>> payment(String transactionId) =>
       _call('getMembershipPaymentCommand', {'transactionId': transactionId});
+
+  @override
+  Future<Map<String, dynamic>> cancelPayment(String transactionId) => _call(
+      'getMembershipPaymentCommand',
+      {'transactionId': transactionId, 'action': 'cancel'});
   @override
   Future<Map<String, dynamic>> refund(
           String transactionId, String reason, String notes) =>

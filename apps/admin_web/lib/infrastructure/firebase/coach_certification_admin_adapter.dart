@@ -1,10 +1,7 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_app_check/firebase_app_check.dart';
-import 'package:http/http.dart' as http;
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:gainpath_domain/identity.dart';
 import 'package:gainpath_data/coach_direct_reads.dart';
 import 'firebase_coach_direct_reads.dart';
@@ -24,12 +21,27 @@ class CoachCertificationAdminAdapter {
   late final CoachDirectReads? _directReads = _providedDirectReads ??
       (directCoachReadsEnabled && repository.scope.datasetScope == null
           ? firebaseCoachDirectReads(
-              scope: repository.scope, checkSession: () {})
+              scope: repository.scope,
+              checkSession: () {},
+              refreshScope: _refreshReadScope,
+            )
           : null);
   Future<void> _check() async {
     if (!await repository.canManageDirectory()) {
       throw const CoachRepositoryException('permission-denied');
     }
+  }
+
+  Future<void> _refreshReadScope() async {
+    await _check();
+    await firebaseScopedCallable(
+      repository.scope,
+      'saveCoachAccountSettingsCommand',
+    ).call({
+      'schemaVersion': 1,
+      'organizationId': repository.scope.organizationId,
+      'action': 'refreshReadScope',
+    });
   }
 
   Future<Map<String, dynamic>> load(String coachId,
@@ -45,8 +57,9 @@ class CoachCertificationAdminAdapter {
         await _check();
         return result;
       }
-      final result =
-          await firebaseScopedCallable(repository.scope, 'getCoachCertificationsCommand').call({
+      final result = await firebaseScopedCallable(
+              repository.scope, 'getCoachCertificationsCommand')
+          .call({
         'schemaVersion': 1,
         'organizationId': repository.scope.organizationId,
         'coachId': coachId,
@@ -70,69 +83,20 @@ class CoachCertificationAdminAdapter {
         path, repository.scope.organizationId, coachId)) {
       throw const CoachRepositoryException('invalid-argument');
     }
-    final user = FirebaseAuth.instance.currentUser;
-    if (user?.uid != repository.scope.userId) {
-      throw const CoachRepositoryException('permission-denied');
-    }
-    final token = await user!.getIdToken();
-    await _check();
-    if (token == null) {
-      throw const CoachRepositoryException('permission-denied');
-    }
-    final client = http.Client();
     try {
-      final uri = Uri(
-          scheme: 'https',
-          host: 'firebasestorage.googleapis.com',
-          pathSegments: [
-            'v0',
-            'b',
-            FirebaseStorage.instance.ref(path as String).bucket,
-            'o',
-            path
-          ],
-          queryParameters: {
-            'alt': 'media'
-          });
-      final request = http.Request('GET', uri)..followRedirects = false;
-      request.headers['Authorization'] = 'Bearer $token';
-      String? appCheck;
-      try {
-        appCheck = await FirebaseAppCheck.instance.getToken();
-      } catch (_) {}
-      if (appCheck != null) request.headers['X-Firebase-AppCheck'] = appCheck;
-      final response =
-          await client.send(request).timeout(const Duration(seconds: 20));
-      if (response.statusCode == 200 &&
-          (response.contentLength ?? 0) <= 5 * 1024 * 1024) {
-        final bytes = BytesBuilder(copy: false);
-        await for (final chunk
-            in response.stream.timeout(const Duration(seconds: 20))) {
-          if (bytes.length + chunk.length > 5 * 1024 * 1024) {
-            throw const CoachRepositoryException('resource-exhausted');
-          }
-          bytes.add(chunk);
-        }
-        await _check();
-        return bytes.takeBytes();
-      }
-    } catch (_) {
-      // Direct HTTP fetch failed or was blocked by browser CORS; fallback to Storage SDK.
-    } finally {
-      client.close();
-    }
-
-    try {
-      final data = await FirebaseStorage.instance
-          .ref(path as String)
-          .getData(5 * 1024 * 1024);
+      final result = await firebaseScopedCallable(repository.scope, 'branchManagementCommand',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 45))).call({
+          'action': 'coachCertificationDocument',
+          'organizationId': repository.scope.organizationId,
+          'coachId': coachId,
+          'certificationId': certification['id'],
+          'expectedRevision': certification['revision'],
+        });
       await _check();
-      if (data != null && data.isNotEmpty) {
-        return data;
-      }
-    } catch (_) {}
-
-    throw const CoachRepositoryException('unavailable');
+      return decodePrivateCertificationDocument(Map<String,dynamic>.from(result.data as Map));
+    } on FirebaseFunctionsException catch (e) {
+      throw CoachRepositoryException(e.code, e.message);
+    }
   }
 
   Future<void> review(
@@ -147,7 +111,9 @@ class CoachCertificationAdminAdapter {
           'A reason is required to reject a certification.');
     }
     try {
-      await firebaseScopedCallable(repository.scope, 'reviewCoachCertificationCommand').call({
+      await firebaseScopedCallable(
+              repository.scope, 'reviewCoachCertificationCommand')
+          .call({
         'schemaVersion': 1,
         'organizationId': repository.scope.organizationId,
         'coachId': coachId,
@@ -198,4 +164,19 @@ Uint8List createFictionalCredentialPdf(String title, {String? coachName}) {
   }
   out += 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n';
   return Uint8List.fromList(ascii.encode(out));
+}
+
+Uint8List decodePrivateCertificationDocument(Map<String,dynamic> data) {
+  final encoded=data['bytesBase64'];
+  if(encoded is! String || encoded.isEmpty || encoded.length>6990508 ||
+      !['application/pdf','image/jpeg','image/png'].contains(data['contentType'])) {
+    throw const CoachRepositoryException('failed-precondition','Invalid private document response.');
+  }
+  try {
+    final bytes=base64Decode(encoded);
+    if(bytes.isEmpty || bytes.length>5*1024*1024) throw const FormatException();
+    return bytes;
+  } on FormatException {
+    throw const CoachRepositoryException('failed-precondition','Invalid private document response.');
+  }
 }

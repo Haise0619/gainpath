@@ -174,6 +174,17 @@ class _Query implements CollectionReference<Map<String, dynamic>> {
 }
 
 void main() {
+  test('missing published covers are hydrated from their own scoped routine IDs', () async {
+    final db=_Firestore(),scope=SessionScope(userId:'member',organizationId:'org');
+    List<String>? ids;
+    final repository=FirebasePublishedRoutineRepository(scope:scope,firestore:db,auth:_Auth(),
+      loadRoutineCovers:(requested) async {ids=requested;return {for(final id in requested) id:'https://example.test/$id-cover.jpg'};});
+    final page=await repository.loadPage();
+    expect(ids,containsAll(['a','b','c']));
+    expect(page.items.first.coverImageUrl,'https://example.test/a-cover.jpg');
+    expect((await repository.loadById('b'))!.coverImageUrl,'https://example.test/b-cover.jpg');
+  });
+
   test(
       'actual adapter scopes the query before fetching and preserves publication filters',
       () async {

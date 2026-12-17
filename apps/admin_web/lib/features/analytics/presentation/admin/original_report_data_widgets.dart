@@ -23,8 +23,14 @@ class OriginalBookingBars extends StatelessWidget {
             child: SizedBox(
                 width: width,
                 child: Column(children: [
-                  BarChart(days.map((d) => d.bookingsCreated).toList(),
-                      height: 150),
+                  BarChart.data([
+                    for (final d in days)
+                      ChartDatum(
+                          categoryLabel: d.date,
+                          seriesLabel: 'Bookings created',
+                          unit: 'bookings',
+                          value: d.bookingsCreated)
+                  ], height: 150),
                   if (days.isNotEmpty)
                     Row(children: [
                       for (final day in days)
@@ -68,7 +74,17 @@ class OriginalReceiptTrend extends StatelessWidget {
               Text('${days.single.date} · ${reportMoney(values.single)}')
             ])))
       else
-        TrendChart(values),
+        TrendChart.data([
+          for (var i = 0; i < days.length; i++)
+            ChartDatum(
+                categoryLabel: days[i].date,
+                seriesLabel: membershipOnly
+                    ? 'Membership collections'
+                    : 'Recorded collections',
+                value: values[i] / 100,
+                unit: 'MYR',
+                decimalPlaces: 2)
+        ]),
       const SizedBox(height: 8),
       Text('${days.first.date} – ${days.last.date} · Malaysia dates',
           style: Theme.of(context).textTheme.bodySmall),
@@ -87,18 +103,83 @@ class OriginalReceiptBreakdown extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       ProgressRow('Membership', total == 0 ? 0 : ops.membershipMinor / total,
           reportMoney(ops.membershipMinor)),
+      const SizedBox(height: 6),
       ProgressRow('Coaching', total == 0 ? 0 : ops.coachingMinor / total,
           reportMoney(ops.coachingMinor),
           color: AppColors.accent),
-      const Divider(height: 22),
-      Text(
-          'Review-associated clearances: ${reportMoney(ops.reviewMinor)} · ${ops.reviewCount} records'),
-      const SizedBox(height: 6),
-      Text(
-          'Refunded-associated clearances: ${reportMoney(ops.refundedMinor)} · ${ops.refundedCount} records'),
+      const SizedBox(height: 14),
+      const Divider(height: 1, color: AppColors.hairline),
+      const SizedBox(height: 14),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.warning.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.warning.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.rate_review_outlined,
+                size: 16, color: AppColors.warning),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Review-associated clearances: ${reportMoney(ops.reviewMinor)} · ${ops.reviewCount} records',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
       const SizedBox(height: 8),
-      const Text(
-          'Collection values use original recorded clearance dates; they do not establish settled cash, net income, refund transfers or payouts.'),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.hairline),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.remove_circle_outline_rounded,
+                size: 16, color: AppColors.inkSoft),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Refunded-associated clearances: ${reportMoney(ops.refundedMinor)} · ${ops.refundedCount} records',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 10),
+      const Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded,
+              size: 14, color: AppColors.inkSoft),
+          SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Collection values use original recorded clearance dates; they do not establish settled cash, net income, refund transfers or payouts.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.inkSoft,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
     ]);
   }
 }

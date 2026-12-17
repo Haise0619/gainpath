@@ -1,4 +1,6 @@
+import '../../application/coach_group_classes_controller.dart';
 import 'dart:async';
+import 'unread_chat_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gainpath_domain/gainpath_domain.dart';
@@ -47,6 +49,9 @@ class LiveBookingListView extends StatefulWidget {
       this.loadCoachProfile,
       this.coachPhotoBuilder,
       this.coachId,
+      this.loadGroupClasses,
+      this.loadGroupClassDetail,
+      this.markGroupClassAttendance,
       this.onFindCoach,
       this.onBookAgain,
       this.title = 'My bookings',
@@ -67,6 +72,9 @@ class LiveBookingListView extends StatefulWidget {
   final Future<PublishedCoachProfile?> Function(String coachId)?
       loadCoachProfile;
   final Widget? Function(PublishedCoachProfile)? coachPhotoBuilder;
+  final Future<Map<String, dynamic>> Function()? loadGroupClasses;
+  final LoadCoachGroupClassDetail? loadGroupClassDetail;
+  final MarkCoachGroupClassAttendance? markGroupClassAttendance;
   final String? coachId;
   final VoidCallback? onFindCoach;
   final void Function(String coachId)? onBookAgain;
@@ -77,12 +85,32 @@ class LiveBookingListView extends StatefulWidget {
 
 class _LiveBookingListViewState extends State<LiveBookingListView> {
   final _paymentPreferences = <String, String>{};
+  CoachGroupClassesController? _groupClasses;
+  CoachGroupClassesController? get _assignedClasses {
+    if (widget.coachId == null || widget.loadGroupClasses == null) return null;
+    if (_groupClasses != null) return _groupClasses;
+    final scope = widget.repository.scope;
+    final source = CoachGroupClassesController(
+        isCurrent: () =>
+            mounted && widget.repository.scope == scope && widget.isCurrent(),
+        load: () => widget.loadGroupClasses!());
+    _groupClasses = source;
+    source.refresh();
+    source.addListener(_classesChanged);
+    return source;
+  }
+
+  void _classesChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void didUpdateWidget(covariant LiveBookingListView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository.scope != widget.repository.scope) {
       _paymentPreferences.clear();
+      _groupClasses?.dispose();
+      _groupClasses = null;
     }
   }
 
@@ -96,12 +124,18 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
         mounted && widget.repository.scope == scope && isCurrent();
     if (!current()) return;
     final repository = widget.createPaymentRepository!();
+    final booking = controller.state.records
+        .where((record) => record.bookingId == bookingId)
+        .firstOrNull;
     Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => BookingPaymentScreen(
           repository: repository,
           bookingId: bookingId,
+          detailsOnly: booking != null &&
+              (booking.rawStatus != 'pending_hold' ||
+                  booking.paymentStatus == 'cleared'),
           initialMethodCode: _paymentPreferences[bookingId],
           onMethodChanged: (code) {
             if (!current()) return;
@@ -273,7 +307,10 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
         !cancellation.state.uncertain &&
         !controller.state.busy &&
         (ModalRoute.of(context)?.isCurrent ?? true)) {
-      await controller.refresh();
+      await Future.wait([
+        controller.refresh(),
+        if (_assignedClasses != null) _assignedClasses!.refresh(),
+      ]);
     }
   }
 
@@ -282,13 +319,15 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
   late final controller = BookingListCubit(
       repository: widget.repository,
       isCurrent: widget.isCurrent,
-      coachId: widget.coachId)
+      coachId: widget.coachId,
+      loadMemberOverview: widget.coachId == null)
     ..refresh();
   @override
   void dispose() {
     for (final result in _coachResults.values) {
       if (!result.isCompleted) result.complete(unavailableBookingCoachInfo);
     }
+    _groupClasses?.dispose();
     controller.close();
     cancellation.close();
     super.dispose();
@@ -318,7 +357,7 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
   }
 
   Future<void> _changeMemberBooking(PersistedBookingRecord record,
-      {required bool reschedule}) async {
+      {required bool reschedule, BuildContext? detailsContext}) async {
     final repository = widget.memberChanges;
     if (repository == null ||
         !widget.isCurrent() ||
@@ -335,6 +374,15 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
                 reschedule: reschedule,
                 isCurrent: widget.isCurrent)));
     if (changed == true && mounted && widget.isCurrent()) {
+      if (!reschedule &&
+          detailsContext != null &&
+          detailsContext.mounted &&
+          ModalRoute.of(detailsContext)?.isCurrent == true) {
+        Navigator.of(detailsContext).pop();
+      }
+      if (!reschedule && !controller.recentHistory) {
+        await controller.showRecentHistory(true);
+      }
       await controller.refresh();
     }
   }
@@ -443,7 +491,7 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
 
   Future<void> _showReviewDialog(String bookingId) async {
     if (widget.review == null || !widget.isCurrent()) return;
-    int selectedStars = 5;
+    int selectedStars = 0;
     final textController = TextEditingController();
 
     final submitted = await showDialog<bool>(
@@ -462,6 +510,7 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
                 children: List.generate(5, (i) {
                   final star = i + 1;
                   return IconButton(
+                    tooltip: 'Rate $star out of 5',
                     icon: Icon(
                       star <= selectedStars
                           ? Icons.star_rounded
@@ -492,7 +541,9 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: () => Navigator.pop(dialogCtx, true),
+              onPressed: selectedStars == 0
+                  ? null
+                  : () => Navigator.pop(dialogCtx, true),
               child: const Text('Submit review'),
             ),
           ],
@@ -553,6 +604,7 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
         context,
         MaterialPageRoute<void>(
             builder: (_) => ConsultationNotesScreen(
+                isCoach: widget.coachId != null,
                 booking: booking,
                 repository: widget.notes,
                 isCurrent: widget.isCurrent)));
@@ -589,7 +641,7 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
             };
             final header =
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (state.busy || action.busy)
+              if ((state.busy && !state.loadingMore) || action.busy)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 8),
                   child: LinearProgressIndicator(
@@ -645,7 +697,7 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          '${controller.recentHistory ? "Past 30 days" : "Next 30 days"} · ${state.page!.timeZone == 'Asia/Kuala_Lumpur' ? 'Malaysia time (MYT)' : state.page!.timeZone}',
+                          '${controller.recentHistory ? "History (last 30 days & cancellations)" : "Next 30 days"} · ${state.page!.timeZone == 'Asia/Kuala_Lumpur' ? 'Malaysia time (MYT)' : state.page!.timeZone}',
                           style: const TextStyle(
                             fontSize: 11,
                             color: AppColors.inkSoft,
@@ -656,7 +708,8 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
                     ],
                   ),
                 ),
-              if (state.page?.nextCursor != null)
+              if (state.page?.nextCursor != null &&
+                  !(widget.coachId != null && controller.recentHistory))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: OutlinedButton.icon(
@@ -809,11 +862,28 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
                 for (final r in state.records) r.bookingId: r.memberId
               };
               return CoachRosterScreen(
+                  groupClassesController: _assignedClasses,
+                  onLoadGroupClassDetail: widget.loadGroupClassDetail,
+                  onMarkGroupClassAttendance: widget.markGroupClassAttendance,
+                  messageIconFor: (b) =>
+                      widget.communication is PairConversationRepository &&
+                              memberIds[b.id] != null
+                          ? UnreadChatIcon(
+                              repository: widget.communication
+                                  as PairConversationRepository,
+                              isCurrent: widget.isCurrent,
+                              peerId: memberIds[b.id])
+                          : null,
+                  messagesIcon: widget.communication is PairConversationRepository
+                      ? UnreadChatIcon(
+                          repository: widget.communication
+                              as PairConversationRepository,
+                          isCurrent: widget.isCurrent)
+                      : null,
                   showAllDates: controller.recentHistory,
                   historyRange: controller.recentHistory,
                   onRangeChanged: (showHistory) {
                     if (controller.recentHistory != showHistory &&
-                        !state.busy &&
                         !action.busy) {
                       controller.showRecentHistory(showHistory);
                     }
@@ -833,21 +903,76 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
                   serverNowMillis: state.page?.serverNowMillis,
                   recordFor: (id) => recordMap[id],
                   onRefresh: _refreshCurrent,
+                  loadingHistory: controller.recentHistory &&
+                      state.busy &&
+                      !state.loadingMore &&
+                      state.page == null,
+                  historyLoadFailed: controller.recentHistory &&
+                      state.page == null &&
+                      state.message != null,
+                  loadingOlderHistory: state.loadingMore,
+                  olderHistoryFailed: state.paginationError,
+                  onLoadOlderHistory: controller.recentHistory &&
+                          state.page?.nextCursor != null &&
+                          !state.busy &&
+                          !action.busy
+                      ? controller.loadMore
+                      : null,
                   onMessage:
                       widget.communication == null ? null : _openConversation,
                   persistedBookings: bookings,
                   statusLabels: labels,
                   details: details,
-                  header: state.busy ||
+                  header: (state.busy && !state.loadingMore) ||
                           action.busy ||
                           state.message != null ||
                           action.message != null ||
-                          state.page?.nextCursor != null ||
+                          (!controller.recentHistory && state.page?.nextCursor != null) ||
                           action.uncertain
                       ? header
                       : null);
             }
+            if (state.page == null ||
+                (state.message != null && state.records.isEmpty)) {
+              final body = RefreshIndicator(
+                onRefresh: _refreshCurrent,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    header,
+                    if (state.message != null)
+                      OutlinedButton(
+                        onPressed: _refreshCurrent,
+                        child: const Text('Retry bookings'),
+                      ),
+                  ],
+                ),
+              );
+              return widget.embedded
+                  ? body
+                  : Scaffold(
+                      backgroundColor: const Color(0xFFF8F7FC),
+                      appBar: AppBar(
+                        backgroundColor: AppColors.surface,
+                        foregroundColor: AppColors.ink,
+                        elevation: 0,
+                        scrolledUnderElevation: 0,
+                        title: const Text('My Bookings'),
+                      ),
+                      body: SafeArea(top: false, child: body),
+                    );
+            }
             return BookingScheduleScreen(
+                messageIconFor: (b) => widget.communication
+                        is PairConversationRepository
+                    ? UnreadChatIcon(
+                        repository:
+                            widget.communication as PairConversationRepository,
+                        isCurrent: widget.isCurrent,
+                        peerId: b.coachId,
+                        size: 17)
+                    : null,
                 onRefresh: _refreshCurrent,
                 historyRange: controller.recentHistory,
                 onRangeChanged: (showHistory) {
@@ -891,10 +1016,12 @@ class _LiveBookingListViewState extends State<LiveBookingListView> {
                       }
                     : null,
                 onCancelBooking: widget.memberChanges != null
-                    ? (b) {
+                    ? (b, detailsContext) {
                         final r = recordMap[b.id];
                         if (r != null) {
-                          _changeMemberBooking(r, reschedule: false);
+                          _changeMemberBooking(r,
+                              reschedule: false,
+                              detailsContext: detailsContext);
                         }
                       }
                     : null,

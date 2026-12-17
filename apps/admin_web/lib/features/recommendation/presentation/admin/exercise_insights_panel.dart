@@ -1,15 +1,23 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
+import 'exercise_guidance_coverage_list.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
-import 'package:syncfusion_flutter_charts/charts.dart';
 import '../../application/exercise_insights.dart';
 import '../../application/exercise_insights_repository.dart';
+import 'recommendation_monitor.dart';
 
+/// Current catalog/publication coverage. Performance evidence remains protected.
 class ExerciseInsightsPanel extends StatefulWidget {
   const ExerciseInsightsPanel(
-      {super.key, this.repository, this.clock, this.onExport});
+      {super.key,
+      this.repository,
+      this.clock,
+      this.onExport,
+      this.onOpenCatalog});
   final ExerciseInsightsRepository? repository;
   final DateTime Function()? clock;
   final void Function(String, List<List<Object?>>)? onExport;
+  final VoidCallback? onOpenCatalog;
   @override
   State<ExerciseInsightsPanel> createState() => _ExerciseInsightsPanelState();
 }
@@ -17,549 +25,390 @@ class ExerciseInsightsPanel extends StatefulWidget {
 class _ExerciseInsightsPanelState extends State<ExerciseInsightsPanel> {
   ExerciseInsightsRepository get _repo =>
       widget.repository ?? const UnavailableExerciseInsightsRepository();
-  DateTime get _now => (widget.clock ?? DateTime.now)().toUtc();
-  late ExerciseInsightsQuery _query;
+  final _search = TextEditingController();
   ExerciseInsightsSnapshot? _snapshot;
-  String? _error, _category, _exerciseId;
-  int _generation = 0, _days = 30;
-  bool _loading = false;
+  String? _error, _category;
+  String _availability = 'all';
+  bool _loading = false, _active = true;
+  int _generation = 0;
   @override
   void initState() {
     super.initState();
-    _query = ExerciseInsightsQuery.recent(_repo.organizationId, _now, 30);
     _load();
   }
 
   @override
-  void didUpdateWidget(covariant ExerciseInsightsPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.repository, widget.repository)) {
-      _query = ExerciseInsightsQuery.recent(_repo.organizationId, _now, 30);
+  void didUpdateWidget(covariant ExerciseInsightsPanel old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.repository, widget.repository)) {
       _category = null;
-      _exerciseId = null;
       _load();
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = RecommendationMonitorActivity.of(context);
+    final returning = !_active && active;
+    _active = active;
+    if (returning) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _active) _load();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _search.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    final generation = ++_generation, repo = _repo, query = _query;
+    final generation = ++_generation, repo = _repo;
     setState(() {
       _snapshot = null;
-      _loading = repo.enabled && repo.isCurrent;
       _error = null;
+      _loading = repo.enabled && repo.isCurrent;
     });
-    if (!repo.isCurrent) {
-      setState(() {
-        _error = 'Your Admin session changed. Reopen Exercise Insights.';
-        _loading = false;
-      });
-      return;
-    }
-    if (!repo.enabled) return;
+    if (!repo.isCurrent || !repo.enabled) return;
+    // The existing transport requires a bounded range; publication coverage itself
+    // is a current snapshot and is not filtered by this range.
+    final query = ExerciseInsightsQuery.recent(
+        repo.organizationId, (widget.clock ?? DateTime.now)().toUtc(), 30);
     try {
       final raw = await repo.load(query);
       if (!mounted || generation != _generation) return;
       if (!repo.isCurrent) throw const ExerciseInsightsUnavailable();
-      final data = ExerciseInsightsSnapshot.parse(raw, query);
+      final snapshot = ExerciseInsightsSnapshot.parse(raw, query);
       setState(() {
-        _snapshot = data;
+        _snapshot = snapshot;
         _loading = false;
-        if (!data.content.any((c) => c.category == _category)) _category = null;
-        if (!data.content.any((c) => c.exerciseId == _exerciseId)) {
-          _exerciseId = null;
+        if (!snapshot.content.any((row) => row.category == _category)) {
+          _category = null;
         }
       });
     } catch (_) {
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _snapshot = null;
-        _loading = false;
-        _error = repo.isCurrent
-            ? 'Exercise insights could not be loaded. Retry.'
-            : 'Your Admin session changed. Reopen Exercise Insights.';
-      });
-    }
-  }
-
-  void _range(int days) {
-    setState(() {
-      _days = days;
-      _query = ExerciseInsightsQuery.recent(_repo.organizationId, _now, days);
-    });
-    _load();
-  }
-
-  Future<void> _calendar() async {
-    final local = _now.add(const Duration(hours: 8));
-    final dates = await showDateRangePicker(
-        context: context,
-        firstDate: DateTime(2020),
-        lastDate: DateTime(local.year, local.month, local.day),
-        helpText: 'Malaysia dates · maximum 90 days');
-    if (!mounted || dates == null) return;
-    try {
-      final query = ExerciseInsightsQuery.calendar(
-          _repo.organizationId, _now, dates.start, dates.end);
-      setState(() {
-        _query = query;
-        _days = 0;
-      });
-      _load();
-    } on FormatException {
-      if (mounted) {
-        showToast(context, 'Choose a valid range of at most 90 days.');
+      if (mounted && generation == _generation) {
+        setState(() {
+          _snapshot = null;
+          _loading = false;
+          _error = repo.isCurrent
+              ? 'Coverage could not be loaded. Refresh to retry.'
+              : 'Your Admin session changed. Reopen Exercise Guidance Coverage.';
+        });
       }
     }
   }
 
-  Future<void> _configure() async {
-    if (!_repo.enabled) {
-      await showDialog<void>(
-          context: context,
-          builder: (context) => AlertDialog(
-                  title: const Text('Threshold configuration'),
-                  content: const Text(
-                      'No approved group policy is available in this release. Descriptive statistics do not enable recommendations. Production settings remain disabled.'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Close'))
-                  ]));
-      return;
-    }
-    try {
-      final repo = _repo, options = await _repo.configuration();
-      if (!mounted || !repo.isCurrent) return;
-      final selected = options.selectedPolicyIds.toSet();
-      var saving = false;
-      String? error;
-      final saved = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => StatefulBuilder(
-              builder: (context, update) => AlertDialog(
-                    title: const Text('Threshold configuration'),
-                    content: SizedBox(
-                        width: 520,
-                        child: SingleChildScrollView(
-                            child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              Text(
-                                  'Revision ${options.revision} · select server-reviewed exact group policies only.'),
-                              const SizedBox(height: 12),
-                              const Text(
-                                  'Sample minimums, score-below attention and recommendation eligibility are separate. No universal threshold is applied.'),
-                              if (repo.fixtureOnly)
-                                const Text(
-                                    'Fictional dataset policy selection'),
-                              if (options.availablePolicies.isEmpty)
-                                const Text(
-                                    'No approved group policies are available. Descriptive-only mode remains active.'),
-                              ...options.availablePolicies
-                                  .map((p) => CheckboxListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      title: Text(p.title),
-                                      subtitle: Text(p.definition),
-                                      value: selected.contains(p.policyId),
-                                      onChanged: saving
-                                          ? null
-                                          : (value) => update(() {
-                                                if (value == true) {
-                                                  selected.add(p.policyId);
-                                                } else {
-                                                  selected.remove(p.policyId);
-                                                }
-                                              }))),
-                              if (error != null)
-                                Text(error!,
-                                    style: const TextStyle(
-                                        color: AppColors.danger)),
-                            ]))),
-                    actions: [
-                      TextButton(
-                          onPressed: saving
-                              ? null
-                              : () => Navigator.pop(dialogContext, false),
-                          child: const Text('Cancel')),
-                      FilledButton(
-                          onPressed: saving || options.availablePolicies.isEmpty
-                              ? null
-                              : () async {
-                                  update(() {
-                                    saving = true;
-                                    error = null;
-                                  });
-                                  try {
-                                    if (!repo.isCurrent) {
-                                      throw const ExerciseInsightsUnavailable();
-                                    }
-                                    await repo.saveConfiguration(
-                                        options.revision,
-                                        selected.toList()..sort());
-                                    if (!repo.isCurrent) {
-                                      throw const ExerciseInsightsUnavailable();
-                                    }
-                                    if (dialogContext.mounted) {
-                                      Navigator.pop(dialogContext, true);
-                                    }
-                                  } catch (_) {
-                                    if (dialogContext.mounted) {
-                                      update(() {
-                                        saving = false;
-                                        error =
-                                            'Settings changed or are unavailable. Reopen before retrying.';
-                                      });
-                                    }
-                                  }
-                                },
-                          child: Text(
-                              saving ? 'Saving…' : 'Save reviewed selection'))
-                    ],
-                  )));
-      if (mounted && saved == true) await _load();
-    } catch (_) {
-      if (mounted) {
-        showToast(
-            context, 'Configuration is unavailable. Reopen before retrying.');
-      }
-    }
-  }
-
-  void _export(String filename, List<List<Object?>> Function() rows) {
-    if (!_repo.isCurrent || _snapshot == null || _loading) {
-      setState(() {
-        _snapshot = null;
-        _error = 'Your Admin session changed. Reopen Exercise Insights.';
-      });
-      return;
-    }
-    final result = rows();
+  void _export(List<ContentCoverage> rows) {
+    if (!_repo.isCurrent || _snapshot == null || _loading) return;
+    final csv = <List<Object?>>[
+      [
+        'Exercise Guidance Coverage',
+        _repo.fixtureOnly ? 'Fixture data' : 'Current catalog snapshot'
+      ],
+      [
+        'Publication records checked; media playback and link reachability are not verified.'
+      ],
+      [
+        'Exercise',
+        'Category',
+        'Published tutorial availability',
+        'Content status',
+        'Published instruction records'
+      ],
+      for (final row in rows)
+        [
+          row.name,
+          row.category,
+          row.publishedTutorials > 0 ? 'Available' : 'Missing',
+          row.coverageLabel,
+          row.publishedTutorials
+        ],
+    ];
     if (widget.onExport != null) {
-      widget.onExport!(filename, result);
+      widget.onExport!('exercise-guidance-coverage.csv', csv);
     } else {
-      downloadCsv(filename, result);
+      downloadCsv('exercise-guidance-coverage.csv', csv);
     }
   }
 
-  Widget _section(
-          String title,
-          String subtitle,
-          String exportKey,
-          String filename,
-          bool enabled,
-          List<List<Object?>> Function() rows,
-          Widget body) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(title, style: Theme.of(context).textTheme.titleLarge),
-                Text(subtitle, style: Theme.of(context).textTheme.bodyMedium)
-              ])),
-          IconButton(
-              key: ValueKey(exportKey),
-              tooltip: enabled ? 'Export $title CSV' : 'Export unavailable',
-              onPressed: enabled ? () => _export(filename, rows) : null,
-              icon: const Icon(Icons.download_rounded))
-        ]),
-        const SizedBox(height: 12),
-        body,
-        const SizedBox(height: 24),
-      ]);
-  Widget _insightColumns(Widget main, Widget rail) => LayoutBuilder(
-      builder: (context, constraints) => constraints.maxWidth >= 900
-          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 3, child: main),
-              const SizedBox(width: 20),
-              Expanded(flex: 2, child: rail),
-            ])
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [main, const SizedBox(height: 20), rail]));
+  String _time(DateTime time) => time
+      .toUtc()
+      .add(const Duration(hours: 8))
+      .toIso8601String()
+      .substring(0, 16)
+      .replaceFirst('T', ' ');
+  Widget _kpi(String title, String value, IconData icon,
+          {bool warning = false}) =>
+      Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.hairline)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(icon,
+                  size: 18,
+                  color: warning ? AppColors.warning : AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(title,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.inkSoft)))
+            ]),
+            const SizedBox(height: 12),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                    color: warning ? AppColors.warning : AppColors.ink)),
+          ]));
   @override
   Widget build(BuildContext context) {
     final current = _repo.isCurrent, data = current ? _snapshot : null;
-    final groups =
-        data?.filteredGroups(category: _category, exerciseId: _exerciseId) ??
-            const <ExerciseInsightGroup>[];
-    final content =
-        data?.filteredContent(category: _category, exerciseId: _exerciseId) ??
-            const <ContentCoverage>[];
-    final gaps = content
-        .where((c) => c.coverage == 'missing_published_tutorial')
-        .toList();
-    final categories = (data?.content.map((c) => c.category).toSet().toList() ??
-        <String>[])
-      ..sort();
-    final failure = !current
-        ? 'Your Admin session changed. Reopen Exercise Insights.'
-        : _error;
+    final available =
+        data?.content.where((row) => row.publishedTutorials > 0).length;
+    final total = data?.content.length;
+    final categories =
+        data?.content.map((row) => row.category).toSet().toList() ?? <String>[];
+    categories.sort();
+    final query = _search.text.trim().toLowerCase();
+    final rows = data?.content
+            .where((row) =>
+                (query.isEmpty ||
+                    '${row.name} ${row.category}'
+                        .toLowerCase()
+                        .contains(query)) &&
+                (_category == null || row.category == _category) &&
+                (_availability == 'all' ||
+                    (_availability == 'available') ==
+                        (row.publishedTutorials > 0)))
+            .toList() ??
+        <ContentCoverage>[];
+    final unavailable = !current || !_repo.enabled || _error != null;
+    final analyticsState = data == null
+        ? 'Unavailable'
+        : data.privacyState == 'review_required' ||
+                data.mode != 'approved_group_attention'
+            ? 'Not Configured'
+            : 'Available separately';
     return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(28, 20, 28, 40),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Exercises Needing Attention',
-              style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Text(_repo.fixtureOnly
-              ? 'Exercise evidence · educational review'
-              : 'Production processing is not activated.'),
+        padding: const EdgeInsets.all(24),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Exercise Guidance Coverage',
+                      style: AdminPageHeadingStyle.title(context)),
+                  const SizedBox(height: 4),
+                  Text(
+                      'Monitor published exercise tutorials and identify missing guidance.',
+                      style: TextStyle(color: AppColors.inkSoft)),
+                ]),
+                OutlinedButton.icon(
+                    onPressed:
+                        _loading || !current || !_repo.enabled ? null : _load,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: Text('Refresh')),
+              ]),
+          const SizedBox(height: 16),
+          if (_loading) const LinearProgressIndicator(),
+          if (unavailable)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Panel(
+                    child: Text(!current
+                        ? 'Your Admin session changed. Reopen Exercise Guidance Coverage.'
+                        : _error ??
+                            'Catalog coverage is unavailable for this session. No counts are shown.'))),
+          LayoutBuilder(builder: (context, c) {
+            final columns = c.maxWidth >= 1000
+                ? 4
+                : c.maxWidth >= 560
+                    ? 2
+                    : 1;
+            final width = (c.maxWidth - 12 * (columns - 1)) / columns;
+            final cards = [
+              _kpi('Total Catalog Exercises', total?.toString() ?? '—',
+                  Icons.fitness_center_outlined),
+              _kpi('Exercises with Published Tutorials',
+                  available?.toString() ?? '—', Icons.check_circle_outline),
+              _kpi(
+                  'Exercises Missing Published Tutorials',
+                  data == null ? '—' : '${total! - available!}',
+                  Icons.description_outlined,
+                  warning: true),
+              _kpi(
+                  'Tutorial Coverage Percentage',
+                  data == null || total == 0
+                      ? '—'
+                      : '${(available! / total! * 100).toStringAsFixed(1)}%',
+                  Icons.pie_chart_outline),
+            ];
+            return Wrap(spacing: 12, runSpacing: 12, children: [
+              for (final card in cards) SizedBox(width: width, child: card)
+            ]);
+          }),
           const SizedBox(height: 12),
+          Text(
+              data == null
+                  ? 'Counts will appear after a successful authorized load.'
+                  : '${_repo.fixtureOnly ? 'Fixture snapshot' : 'Current snapshot'} · ${_time(data.capturedAt)} MYT · Active, non-archived catalog exercises only.',
+              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+          const SizedBox(height: 20),
           Panel(
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                Text(
-                    data?.mode == 'approved_group_attention'
-                        ? 'Reviewed group attention'
-                        : 'Descriptive-only mode',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const Text(
-                    'Estimated Form Scores use compatible exercise, rule, model, view and mode groups. Not a clinical injury-risk measurement.'),
-                const Text(
-                    'Coverage = tracked / (tracked + rejected); unmeasured time is excluded. Missing scores, unscored exercises and missing histories are not poor performance or inactivity.'),
-                const Text(
-                    'Distinct Member counts are per group and must not be added. Suppressed or unavailable groups are not reported as zero. Recommendation eligibility is not evaluated.'),
-                const SizedBox(height: 8),
                 Wrap(
-                    spacing: 12,
+                    alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 8,
                     children: [
-                      Text(
-                          'Configuration revision ${data?.configurationRevision ?? '—'}'),
-                      TextButton.icon(
-                          onPressed: current && !(_repo is InsightsReadOnlyPresentation&&(_repo as InsightsReadOnlyPresentation).readOnly) ? _configure : null,
-                          icon: const Icon(Icons.tune_rounded),
-                          label: const Text('Threshold configuration'))
+                      Text('Exercise coverage',
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink)),
+                      OutlinedButton.icon(
+                          key: const ValueKey('export-content-coverage'),
+                          onPressed: data == null || _loading
+                              ? null
+                              : () => _export(rows),
+                          icon: const Icon(Icons.download_outlined, size: 18),
+                          label: Text('Export CSV')),
                     ]),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                    builder: (context, c) =>
+                        Wrap(spacing: 12, runSpacing: 12, children: [
+                          SizedBox(
+                              width: c.maxWidth >= 700 ? 300 : c.maxWidth,
+                              child: TextField(
+                                  key: const ValueKey('coverage-search'),
+                                  controller: _search,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: const InputDecoration(
+                                      labelText: 'Search exercises',
+                                      prefixIcon: Icon(Icons.search),
+                                      isDense: true))),
+                          SizedBox(
+                              width: c.maxWidth >= 700 ? 200 : c.maxWidth,
+                              child: DropdownButtonFormField<String>(
+                                  key: ValueKey(
+                                      ('coverage-category', _category)),
+                                  initialValue: _category,
+                                  isExpanded: true,
+                                  hint: Text('All categories'),
+                                  decoration: const InputDecoration(
+                                      labelText: 'Category', isDense: true),
+                                  items: [
+                                    const DropdownMenuItem<String>(
+                                        value: null,
+                                        child: Text('All categories')),
+                                    for (final category in categories)
+                                      DropdownMenuItem(
+                                          value: category,
+                                          child: Text(category,
+                                              overflow: TextOverflow.ellipsis))
+                                  ],
+                                  onChanged: (value) =>
+                                      setState(() => _category = value))),
+                          SizedBox(
+                              width: c.maxWidth >= 700 ? 200 : c.maxWidth,
+                              child: DropdownButtonFormField<String>(
+                                  key: ValueKey(
+                                      ('coverage-availability', _availability)),
+                                  initialValue: _availability,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                      labelText: 'Tutorial availability',
+                                      isDense: true),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 'all',
+                                        child: Text('All exercises')),
+                                    DropdownMenuItem(
+                                        value: 'available',
+                                        child: Text('Available')),
+                                    DropdownMenuItem(
+                                        value: 'missing',
+                                        child: Text('Missing'))
+                                  ],
+                                  onChanged: (value) => setState(
+                                      () => _availability = value ?? 'all'))),
+                          if (query.isNotEmpty ||
+                              _category != null ||
+                              _availability != 'all')
+                            TextButton(
+                                onPressed: () => setState(() {
+                                      _search.clear();
+                                      _category = null;
+                                      _availability = 'all';
+                                    }),
+                                child: Text('Clear filters')),
+                        ])),
+                const SizedBox(height: 12),
+                Text(
+                    '${rows.length} shown${total == null ? '' : ' · $total catalog exercises'} · KPIs describe the full snapshot',
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.inkSoft)),
+                const SizedBox(height: 8),
+                if (data != null && rows.isEmpty)
+                  Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(total == 0
+                          ? 'No active catalog exercises found.'
+                          : 'No exercises match these filters.')),
+                if(rows.isNotEmpty) ExerciseGuidanceCoverageList(entries:rows,framed:false,onOpenCatalog:current?widget.onOpenCatalog:null),
+                const SizedBox(height: 12),
+                Text(
+                    'Availability means a published routine contains a video reference or instructional steps for the exercise. Media playback and link reachability are not verified.',
+                    style: TextStyle(
+                        fontSize: 12, color: AppColors.inkSoft, height: 1.5)),
+                if (widget.onOpenCatalog != null)
+                  Text(
+                      'Open catalog takes you to Exercise Catalog to find the exercise and manage its guidance.',
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.inkSoft, height: 1.5)),
               ])),
           const SizedBox(height: 16),
-          Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (final days in [7, 30, 90])
-                  ChoiceChip(
-                      label: Text('$days days'),
-                      selected: _days == days,
-                      onSelected: _loading ? null : (_) => _range(days)),
-                OutlinedButton.icon(
-                    onPressed: _loading ? null : _calendar,
-                    icon: const Icon(Icons.date_range_rounded),
-                    label: const Text('Custom dates')),
-                Text('${_query.malaysiaLabel} · Malaysia'),
-                IconButton(
-                    tooltip: 'Refresh insights',
-                    onPressed: _repo.enabled && !_loading ? _load : null,
-                    icon: const Icon(Icons.refresh_rounded)),
-              ]),
-          const SizedBox(height: 12),
-          Wrap(spacing: 12, runSpacing: 12, children: [
-            SizedBox(
-                width: 230,
-                child: DropdownButtonFormField<String>(
-                    key: const ValueKey('insights-category'),
-                    isExpanded: true,
-                    initialValue: data == null ? null : _category,
-                    decoration:
-                        const InputDecoration(labelText: 'Exercise category'),
-                    items: [
-                      const DropdownMenuItem<String>(
-                          value: null, child: Text('All categories')),
-                      ...categories.map(
-                          (c) => DropdownMenuItem(value: c, child: Text(c)))
-                    ],
-                    onChanged: data == null
-                        ? null
-                        : (v) => setState(() {
-                              _category = v;
-                              _exerciseId = null;
-                            }))),
-            SizedBox(
-                width: 260,
-                child: DropdownButtonFormField<String>(
-                    key: ValueKey('insights-exercise-$_category'),
-                    isExpanded: true,
-                    initialValue: data == null ? null : _exerciseId,
-                    decoration: const InputDecoration(labelText: 'Exercise'),
-                    items: [
-                      const DropdownMenuItem<String>(
-                          value: null, child: Text('All exercises')),
-                      ...data?.content
-                              .where((c) =>
-                                  _category == null || c.category == _category)
-                              .map((c) => DropdownMenuItem(
-                                  value: c.exerciseId,
-                                  child: Text(c.name,
-                                      overflow: TextOverflow.ellipsis))) ??
-                          []
-                    ],
-                    onChanged: data == null
-                        ? null
-                        : (v) => setState(() => _exerciseId = v))),
-          ]),
-          const SizedBox(height: 18),
-          if (_loading) const LinearProgressIndicator(),
-          if (failure != null) Panel(child: Text(failure)),
-          if (!_repo.enabled)
-            const Panel(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text('Exercise insights are unavailable in this release.'),
-                  Text('—'),
-                  Text(
-                      'Privacy policy, source readiness and release approval are required before production reads.')
-                ])),
-          if (data?.privacyState == 'review_required')
-            const Panel(
-                child: Text(
-                    'Aggregate disclosure policy requires review. All observed counts and scores are withheld.')),
-          const SizedBox(height: 12),
-          _insightColumns(
-              _section(
-                  'Compatible exercise groups',
-                  'Separate estimated-form evidence; no comparison of raw scores across exercise rubrics.',
-                  'export-exercise-insights',
-                  'exercise_insights.csv',
-                  data != null && groups.isNotEmpty,
-                  () => data!.insightsCsv(
-                      category: _category,
-                      exerciseId: _exerciseId,
-                      synthetic: _repo.fixtureOnly),
-                  groups.isEmpty
-                      ? const Panel(
-                          child: Text(
-                              'No disclosed compatible groups for these filters. Values may be withheld or unavailable.'))
-                      : Column(children: [
-                          SizedBox(
-                              height: 220,
-                              child: SfCartesianChart(
-                                  plotAreaBorderWidth: 0,
-                                  primaryXAxis: const CategoryAxis(
-                                      labelIntersectAction:
-                                          AxisLabelIntersectAction.wrap),
-                                  primaryYAxis: const NumericAxis(
-                                      minimum: 0,
-                                      maximum: 100,
-                                      decimalPlaces: 0),
-                                  tooltipBehavior:
-                                      TooltipBehavior(enable: true),
-                                  series: <CartesianSeries<ExerciseInsightGroup,
-                                      String>>[
-                                    ColumnSeries<ExerciseInsightGroup, String>(
-                                        color: AppColors.primary,
-                                        dataSource: groups.take(12).toList(),
-                                        xValueMapper: (g, i) =>
-                                            '${i + 1}. ${g.name}',
-                                        yValueMapper: (g, _) => g.score)
-                                  ])),
-                          const Text(
-                              'Estimated Form Score per compatible group · first 12 filtered groups. Missing scores are not plotted; different rubrics are not directly comparable.'),
-                          const SizedBox(height: 12),
-                          ...groups.map((g) => Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Panel(
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                    Text('${groups.indexOf(g) + 1}. ${g.name}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium),
-                                    Text(g.category),
-                                    const SizedBox(height: 8),
-                                    Wrap(spacing: 18, runSpacing: 6, children: [
-                                      Text(g.scoreLabel,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w700)),
-                                      Text(
-                                          '${g.scoredSessions} scored sessions · ${g.members} distinct Members'),
-                                      Text(
-                                          '${g.coverage == null ? 'Unknown' : '${(g.coverage! * 100).toStringAsFixed(1)}%'} tracking coverage'),
-                                      Text(
-                                          '${g.missingScores} missing scores · ${g.unscoredSessions} unscored sessions')
-                                    ]),
-                                    Text(
-                                        'Evidence: ${g.evidenceLabel} · Attention: ${g.attentionLabel}'),
-                                    ExpansionTile(
-                                        tilePadding: EdgeInsets.zero,
-                                        title:
-                                            const Text('Compatibility details'),
-                                        children: [
-                                          Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: Text(
-                                                  '${g.displayGroup}\nModel ${g.compatibility['detectorVersion']}')),
-                                        ]),
-                                  ])))),
-                        ])),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(
-                      child: StatTile(data == null ? '—' : '${groups.length}',
-                          'Disclosed groups',
-                          compact: true)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: StatTile(data == null ? '—' : '${gaps.length}',
-                          'Instruction gaps',
-                          compact: true)),
-                ]),
-                const SizedBox(height: 16),
-                _section(
-                    'Published content coverage',
-                    'Active catalog exercises joined by ID to published tutorial projections; media reachability is not verified.',
-                    'export-content-coverage',
-                    'content_coverage.csv',
-                    data != null && content.isNotEmpty,
-                    () => data!.contentCsv(
-                        category: _category,
-                        exerciseId: _exerciseId,
-                        synthetic: _repo.fixtureOnly),
-                    Panel(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: content.isEmpty
-                                ? [
-                                    const Text(
-                                        'Content coverage is unavailable or no exercises match these filters.')
-                                  ]
-                                : content
-                                    .map((c) => Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            vertical: 5),
-                                        child: Text(
-                                            '${c.name} · ${c.category} · ${c.publishedTutorials} published projection(s) · ${c.coverageLabel}')))
-                                    .toList()))),
-                _section(
-                    'Content Gap Report',
-                    'Catalog instruction gaps are separate from attention-linked gaps, which require an approved compatible policy.',
-                    'export-content-gaps',
-                    'content_gaps.csv',
-                    data != null && gaps.isNotEmpty,
-                    () => data!.gapsCsv(
-                        category: _category,
-                        exerciseId: _exerciseId,
-                        synthetic: _repo.fixtureOnly),
-                    Panel(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                          if (data == null)
-                            const Text(
-                                'Content gap analysis is unavailable in this release.')
-                          else if (gaps.isEmpty)
-                            const Text(
-                                'No catalog instruction gaps in the current filtered publication snapshot.')
-                          else
-                            ...gaps.map((c) => Text(
-                                '${c.name} · No published tutorial · Attention-linked gap: ${c.attentionLabel}')),
-                        ]))),
+          Panel(
+              child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text('Form-score analytics',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(analyticsState),
+                  children: [
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(data == null
+                            ? 'Performance analytics are unavailable. No member scores or counts are displayed.'
+                            : data.privacyState == 'review_required'
+                                ? 'Disclosure policy is not configured. Member form scores, tracking coverage and observed counts are withheld.'
+                                : 'Performance evaluation is separate from catalog coverage. No form scores or member counts are displayed here.'))),
+                const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                            'This page does not evaluate member performance or detect injury risk.',
+                            style: TextStyle(
+                                color: AppColors.inkSoft, fontSize: 12)))),
               ])),
         ]));
   }

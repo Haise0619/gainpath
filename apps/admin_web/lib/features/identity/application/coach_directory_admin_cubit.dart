@@ -47,7 +47,7 @@ class CoachDirectoryAdminCubit extends Cubit<CoachDirectoryAdminState> {
         if (_current(n)) {
           emit(const CoachDirectoryAdminState(
               loading: false,
-              message: 'Canonical organization Admin access is required.'));
+              message: 'Organization administrator access is required.'));
         }
         return;
       }

@@ -261,14 +261,19 @@ void main() {
     expect(
         tester.widget<TextField>(find.byType(TextField).first).controller!.text,
         'Existing facility');
+    expect(find.text('Timezone'), findsNothing);
+    expect(find.text('Maintenance mode'), findsNothing);
+    expect(find.text('Reward conversion'), findsNothing);
+    expect(find.text('Organization name'), findsWidgets);
     expect(find.byType(Switch), findsNothing);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'Changed facility');
-    await tester.tap(find.text('Save facility name'));
+    await tester.pump();
+    await tester.tap(find.text('Save organization name'));
     await tester.pumpAndSettle();
-    expect(find.text('Facility name saved.'), findsOneWidget);
+    expect(find.text('Organization name saved.'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'Unsaved change');
-    await tester.tap(find.text('Reload facility name'));
+    await tester.tap(find.text('Reload organization name'));
     await tester.pumpAndSettle();
     expect(
         tester.widget<TextField>(find.byType(TextField).first).controller!.text,
@@ -286,5 +291,27 @@ void main() {
     expect(find.byType(Switch), findsOneWidget);
     expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
     expect(find.text('Deploy changes'), findsOneWidget);
+  });
+
+  testWidgets('live General opens the canonical Reward Catalog settings',
+      (tester) async {
+    tester.view.physicalSize = const Size(1500, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var opened = 0;
+    await tester.pumpWidget(
+        RepositoryProvider<FacilitySettingsRepository>.value(
+            value: repo,
+            child: MaterialApp(
+                theme: AppTheme.build(),
+                home: SystemSettingsScreen(
+                    live: true, onOpenRewardSettings: () => opened++))));
+    await tester.pumpAndSettle();
+    expect(find.text('Reward conversion'), findsNothing);
+    expect(find.text('Legal & compliance'), findsOneWidget);
+    expect(find.text('Google integration'), findsOneWidget);
+    await tester.tap(find.text('Open Reward Catalog'));
+    expect(opened, 1);
+    expect(db.patch, isNull);
   });
 }

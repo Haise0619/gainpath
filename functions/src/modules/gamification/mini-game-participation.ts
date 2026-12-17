@@ -52,12 +52,12 @@ function priorReceipt(d:DocumentData,org:string,uid:string,attemptId:string,awar
   ||d.date!==miniGameRewardDate(d.awardedAtMillis)||!d.policySnapshot||typeof d.policySnapshot!=='object'||Array.isArray(d.policySnapshot))throw fail();
  const p=d.policySnapshot as DocumentData;
  let policy:MiniGameRewardPolicy;
- if(d.gameId===REACH){if(!isReachPolicy(p)||d.schemaVersion!==2||d.points!==20)throw fail();policy=reachPolicy(Number(p.dailyPointsCap));}
+ if(d.gameId===REACH&&isReachPolicy(p)){if(d.schemaVersion!==2||d.points!==20)throw fail();policy=reachPolicy(Number(p.dailyPointsCap));}
  else if(p.revision===0){policy=defaultMiniGameRewardPolicy();
   let fields:ReturnType<typeof validateMiniGameRewardFields>;
   try{fields=validateMiniGameRewardFields(p);}catch{throw fail();}
   if(p.version!==policy.version||p.enabled!==false||p.updatedAtMillis!==0||p.timezone!==policy.timezone||p.dailyPointsCap!==60
-   ||fields.games.length!==1||fields.games[0].gameId!==policy.games[0].gameId||fields.games[0].points!==20||fields.games[0].dailyClaimLimit!==1)throw fail();
+   ||fields.games.some(g=>g.points!==20||g.dailyClaimLimit!==1))throw fail();
  }else policy=parseMiniGameRewardPolicy({...p,organizationId:org},org);
  if(d.policyVersion!==policy.version||policy.games.find(g=>g.gameId===d.gameId)?.points!==d.points)throw fail();
  return d;
@@ -78,7 +78,7 @@ export async function miniGameParticipation(store:DocumentStore,auth:Auth|undefi
   await authorize(tx,auth!,org);const path=(c:string,id:string)=>`orgs/${org}/${c}/${id}`;
   const dailyPath=path('miniGameParticipationDailyClaims',digest(org,uid,today)),balancePath=path(spendable?'rewardBalances':'miniGameParticipationBalances',uid);
   const [policyData,dailyData,balance]=await readAll(tx,[path('miniGameRewardPolicies','current'),dailyPath,balancePath]);
-  const configured=parseMiniGameRewardPolicy(policyData,org),policy=gameId===REACH?reachPolicy(configured.dailyPointsCap):configured,daily=usage(dailyData,org,uid,today);
+  const configured=parseMiniGameRewardPolicy(policyData,org),policy=gameId===REACH&&!configured.games.some(g=>g.gameId===REACH)?reachPolicy(configured.dailyPointsCap):configured,daily=usage(dailyData,org,uid,today);
   if(balance&&(balance.schemaVersion!==1||balance.organizationId!==org||balance.memberId!==uid
    ||(spendable?!rewardInteger(balance.points)||!Array.isArray(balance.recentRedemptionIds)||balance.recentRedemptionIds.length>50||balance.recentRedemptionIds.some(v=>!identifier(v)):balance.mode!=='participation_demo'||balance.redeemable!==false||!rewardInteger(balance.demoPoints))))throw fail();
   let points=Number((spendable?balance?.points:balance?.demoPoints)??0);

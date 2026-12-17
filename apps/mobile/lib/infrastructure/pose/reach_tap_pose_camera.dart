@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'dart:math';
 import 'package:gainpath_domain/gainpath_domain.dart' show SessionScope;
 import 'package:gainpath_pose/gainpath_pose.dart';
@@ -9,6 +11,12 @@ import '../../features/workout/application/pose_preview_controller.dart';
 import 'android_pose_camera.dart';
 import 'blazepose_detector.dart';
 import 'blazepose_contract.dart';
+import 'pose_quality_diagnostics.dart';
+import 'pose_performance_reporter.dart';
+
+// Both flags are required: worker stage timers use the existing quality flag.
+const _performanceProbeEnabled = poseQualityDebugEnabled &&
+    bool.fromEnvironment('GAINPATH_REACH_TAP_PROFILE');
 
 /// Refined BlazePose coordinates have already been rotated to upright by the
 /// existing image/ROI pipeline. Mirror exactly once, then apply the same centered
@@ -98,13 +106,16 @@ class ReachTapPoseCamera extends ReachTapCamera {
       {required SessionScope scope,
       required SessionScope? Function() activeScope,
       required this.clockMicros}) {
-    source = AndroidPoseCamera(clockMicros: clockMicros);
+    quality = PoseQualityDiagnostics(clockMicros: clockMicros,
+        enabled: _performanceProbeEnabled || poseQualityDebugEnabled);
+    source = AndroidPoseCamera(clockMicros: clockMicros, quality: quality);
     preview = PosePreviewController(
         scope: scope,
         activeScope: activeScope,
         camera: source,
-        detectorFactory: BlazePoseDetector.create,
+        detectorFactory: () => BlazePoseDetector.create(quality: quality),
         clockMicros: clockMicros,
+        quality: quality,
         onGeometryInvalidated: () => _onSample?.call(null),
         onRefined: _consume);
     preview.addListener(_changed);
@@ -112,6 +123,31 @@ class ReachTapPoseCamera extends ReachTapCamera {
   final int Function() clockMicros;
   late final AndroidPoseCamera source;
   late final PosePreviewController preview;
+  late final PoseQualityDiagnostics quality;
+  Timer? _performanceTimer;
+  final _performanceReporter = _performanceProbeEnabled
+      ? PosePerformanceReporter(onReport: (value) =>
+          debugPrint('REACH_TAP_PERFORMANCE ${jsonEncode(value)}'))
+      : null;
+
+  void _startPerformanceReports() {
+    if (_performanceReporter == null || _closing != null || !tracking) return;
+    _performanceTimer?.cancel();
+    _performanceTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_performanceReporter.isComplete) {
+        _performanceTimer?.cancel();
+        return;
+      }
+      if (!tracking) return;
+      final diagnostics = preview.diagnostics;
+      final snapshot = quality.snapshot(
+          activeMicros: preview.activeTimeMicros,
+          received: preview.receivedFrames,
+          processed: diagnostics['processedFrames'] as int? ?? 0,
+          delivered: preview.displayedFrames);
+      _performanceReporter.report(clockMicros(), snapshot, diagnostics);
+    });
+  }
   void Function(ReachTapSample?)? _onSample;
   double _width = 0, _height = 0;
   Object? _controller;
@@ -127,6 +163,21 @@ class ReachTapPoseCamera extends ReachTapCamera {
   }
 
   void _consume(PoseFrame frame) {
+    if (_performanceProbeEnabled) {
+      quality.count('gameObservedFrames');
+      if (clockMicros() - frame.capturedAtMicros > 200000) {
+        quality.count('gameCaptureAgeOver200ms');
+      }
+      for (final joint in [PoseLandmark.leftShoulder, PoseLandmark.rightShoulder,
+        PoseLandmark.leftElbow, PoseLandmark.rightElbow, PoseLandmark.leftWrist,
+        PoseLandmark.rightWrist, PoseLandmark.leftHip, PoseLandmark.rightHip]) {
+        final point = frame.landmark(joint);
+        if (point == null || !point.visibility.isFinite || point.visibility < .65 ||
+            !(point.presence ?? 1).isFinite || (point.presence ?? 1) < .65) {
+          quality.count('gameWeak_${joint.name}');
+        }
+      }
+    }
     final value = source.controller?.value, raw = value?.previewSize;
     if (raw == null || value == null) {
       _onSample?.call(null);
@@ -143,6 +194,7 @@ class ReachTapPoseCamera extends ReachTapCamera {
   }
 
   void _changed() {
+    if (!tracking) _performanceTimer?.cancel();
     if (preview.phase != PosePreviewPhase.tracking || preview.frame == null) {
       _onSample?.call(null);
     }
@@ -165,16 +217,21 @@ class ReachTapPoseCamera extends ReachTapCamera {
   Future<void> start(void Function(ReachTapSample?) onSample) async {
     _onSample = onSample;
     await preview.start(consented: true);
+    _startPerformanceReports();
     if (preview.phase == PosePreviewPhase.failure) {
       throw StateError('Camera unavailable');
     }
   }
 
   @override
-  Future<void> pause() => preview.pause();
+  Future<void> pause() {
+    _performanceTimer?.cancel();
+    return preview.pause();
+  }
   @override
   Future<void> resume() async {
     await preview.resume();
+    _startPerformanceReports();
     if (preview.phase == PosePreviewPhase.failure) {
       throw StateError('Camera unavailable');
     }
@@ -183,6 +240,7 @@ class ReachTapPoseCamera extends ReachTapCamera {
   @override
   Future<void> close() => _closing ??= _close();
   Future<void> _close() async {
+    _performanceTimer?.cancel();
     _onSample = null;
     preview.removeListener(_changed);
     await preview.close();

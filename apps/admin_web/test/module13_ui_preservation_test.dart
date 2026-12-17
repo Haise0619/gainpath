@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gainpath_admin_web/features/recommendation/presentation/admin/admin_recommendation_screens.dart';
-import 'package:gainpath_admin_web/features/recommendation/application/exercise_insights.dart';
 import 'package:gainpath_admin_web/features/recommendation/presentation/admin/exercise_insights_panel.dart';
 import 'package:gainpath_admin_web/features/recommendation/presentation/admin/recommendation_queue_panel.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:syncfusion_flutter_charts/charts.dart';
 import 'admin_exercise_insights_test.dart' show FixtureInsightsRepository;
 import 'support/exercise_insights_fixture.dart';
 import 'support/recommendation_queue_fixture.dart';
@@ -47,25 +45,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
-  testWidgets('insights preserves score chart without clinical classification',
+  testWidgets('coverage prioritizes publications and separates form analytics',
       (tester) async {
     await show(
         tester,
         ExerciseInsightsPanel(
             repository: FixtureInsightsRepository(), clock: () => insightsNow),
         1400);
-    final chart =
-        tester.widget<SfCartesianChart>(find.byType(SfCartesianChart));
-    expect((chart.primaryYAxis as NumericAxis).minimum, 0);
-    expect((chart.primaryYAxis as NumericAxis).maximum, 100);
-    final series =
-        chart.series.single as ColumnSeries<ExerciseInsightGroup, String>;
-    expect(series.yValueMapper!(series.dataSource!.first, 0), 65);
-    expect(tester.getTopLeft(find.text('Content Gap Report')).dx,
-        greaterThan(tester.getTopLeft(find.byType(SfCartesianChart)).dx + 500));
+    expect(find.text('Exercise Guidance Coverage'), findsOneWidget);
+    expect(find.text('Exercise coverage'), findsOneWidget);
+    expect(find.byType(DataTable), findsOneWidget);
+    expect(find.text('50.0%'), findsOneWidget);
     expect(find.textContaining('High risk'), findsNothing);
-    expect(find.textContaining('Not a clinical injury-risk measurement.'),
-        findsOneWidget);
+    expect(find.text('Content Gap Report'), findsNothing);
+    expect(find.text('Threshold configuration'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

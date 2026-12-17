@@ -1,3 +1,5 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
+import 'package:gainpath_admin_web/shared/validation/admin_input_validation.dart';
 import 'dart:math' as math;
 import 'confirm_content_removal.dart';
 import 'routine_cover_field.dart';
@@ -154,23 +156,23 @@ Widget _buildDifficultyChip(String level) {
 Widget _buildTrackingModeBadge(ExerciseExecutionMode? mode) {
   final (Color bg, Color text, IconData icon, String label) = switch (mode) {
     ExerciseExecutionMode.aiTracked => (
-      AppColors.primaryTint,
-      AppColors.primary,
-      Icons.auto_awesome_rounded,
-      'AI Tracked'
-    ),
+        AppColors.primaryTint,
+        AppColors.primary,
+        Icons.auto_awesome_rounded,
+        'AI Tracked'
+      ),
     ExerciseExecutionMode.videoGuidedTimed => (
-      AppColors.infoTint,
-      AppColors.info,
-      Icons.smart_display_rounded,
-      'Video Timed'
-    ),
+        AppColors.infoTint,
+        AppColors.info,
+        Icons.smart_display_rounded,
+        'Video Timed'
+      ),
     _ => (
-      AppColors.surfaceAlt,
-      AppColors.inkSoft,
-      Icons.assignment_outlined,
-      'Self-reported'
-    ),
+        AppColors.surfaceAlt,
+        AppColors.inkSoft,
+        Icons.assignment_outlined,
+        'Self-reported'
+      ),
   };
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -201,9 +203,13 @@ Widget _buildTrackingModeBadge(ExerciseExecutionMode? mode) {
 /// Notion Gallery, TeamBuildr Training Library, and Shopify Polaris.
 class RoutineTemplatesScreen extends StatefulWidget {
   const RoutineTemplatesScreen(
-      {super.key, this.allowRemoval = true, this.initialDraft});
+      {super.key,
+      this.allowRemoval = true,
+      this.allowDeletion = true,
+      this.initialDraft});
   final RoutineBlueprint? initialDraft;
   final bool allowRemoval;
+  final bool allowDeletion;
 
   @override
   State<RoutineTemplatesScreen> createState() => _RoutineTemplatesScreenState();
@@ -254,29 +260,77 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
         _templatesFuture = context.read<RoutineTemplateRepository>().load();
       });
 
-  Future<void> _remove(RoutineBlueprint item) async {
-    if (_removing || _publishingId != null || !widget.allowRemoval) return;
+  RoutineDeletionRepository? _deletionFor(RoutineBlueprint item) {
+    if (!widget.allowDeletion || item.readOnly) return null;
     final repository = context.read<RoutineTemplateRepository>();
-    if (repository is! RoutineArchivingRepository) return;
+    if (repository is! RoutineDeletionRepository) return null;
+    final deletion = repository as RoutineDeletionRepository;
+    return deletion.canDeleteRoutine(item) ? deletion : null;
+  }
+
+  bool _canArchive(RoutineBlueprint item) =>
+      !item.readOnly &&
+      (widget.allowRemoval || _deletionFor(item) != null) &&
+      context.read<RoutineTemplateRepository>() is RoutineArchivingRepository;
+
+  VoidCallback? _archiveAction(RoutineBlueprint item) =>
+      !_removing && _publishingId == null && _canArchive(item)
+          ? () => _remove(item, permanently: false)
+          : null;
+
+  VoidCallback? _deleteAction(RoutineBlueprint item) =>
+      !_removing && _publishingId == null && _deletionFor(item) != null
+          ? () => _remove(item, permanently: true)
+          : null;
+
+  Future<void> _remove(RoutineBlueprint item,
+      {required bool permanently}) async {
+    if (_removing || _publishingId != null) return;
+    final repository = context.read<RoutineTemplateRepository>();
+    final deletion = _deletionFor(item);
+    if (permanently ? deletion == null : !_canArchive(item)) return;
     setState(() => _removing = true);
     try {
       final confirmed = await confirmContentRemoval(context,
           title: item.name,
-          detail:
-              'This archives the template. Published Member routines and workout history are preserved.');
-      if (!confirmed || !mounted || !widget.allowRemoval) {
-        return;
+          action: permanently ? 'Delete' : 'Archive',
+          detail: permanently
+              ? 'This permanently deletes a template that has no references.'
+              : 'This removes the template from the active list and preserves published routines and workout history.');
+      if (!confirmed || !mounted) return;
+      var deleted = permanently;
+      if (permanently) {
+        if (_deletionFor(item) != deletion) return;
+        try {
+          await deletion!.deleteRoutine(item);
+        } on ContentDeletionBlocked catch (error) {
+          if (!mounted) return;
+          final archive = await offerContentArchive(context,
+              reason: error.message, canArchive: _canArchive(item));
+          if (!archive || !mounted) return;
+          deleted = false;
+        }
       }
-      await (repository as RoutineArchivingRepository).archive(item);
+      if (!deleted) {
+        if (!_canArchive(item)) return;
+        await (repository as RoutineArchivingRepository).archive(item);
+      }
       if (!mounted) return;
       setState(() {
         if (_drawerTemplate?.id == item.id) _drawerTemplate = null;
         _templatesFuture = repository.load();
       });
-      showToast(context, 'Template removed.');
-    } catch (_) {
+      showToast(context, deleted ? 'Template deleted.' : 'Template archived.');
+    } catch (error) {
       if (mounted) {
-        showToast(context, 'Removal was not verified. Reload before retrying.');
+        final message = switch (error) {
+          FormatException() => error.message.toString(),
+          RoutineEditConflict() ||
+          RoutineEditAuthorizationChanged() =>
+            error.toString(),
+          _ => 'The change could not be confirmed. Reload before retrying.',
+        };
+        showToast(context, message);
       }
     } finally {
       if (mounted) setState(() => _removing = false);
@@ -361,12 +415,12 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
         if (snapshot.hasError) {
           return Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Could not load routine templates.'),
+            Text('Could not load routine templates.'),
             const SizedBox(height: 12),
             TextButton(
                 onPressed: () => setState(() => _templatesFuture =
                     context.read<RoutineTemplateRepository>().load()),
-                child: const Text('Retry')),
+                child: Text('Retry')),
           ]));
         }
         if (!snapshot.hasData) {
@@ -378,15 +432,13 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
             templates.fold<int>(0, (sum, t) => sum + t.assignedMembers);
 
         final totalCount = templates.length;
-        final beginnerCount = templates
-            .where((t) => t.level.toLowerCase() == 'beginner')
-            .length;
+        final beginnerCount =
+            templates.where((t) => t.level.toLowerCase() == 'beginner').length;
         final intermediateCount = templates
             .where((t) => t.level.toLowerCase() == 'intermediate')
             .length;
-        final advancedCount = templates
-            .where((t) => t.level.toLowerCase() == 'advanced')
-            .length;
+        final advancedCount =
+            templates.where((t) => t.level.toLowerCase() == 'advanced').length;
 
         return Scaffold(
           backgroundColor: Colors.transparent,
@@ -412,16 +464,10 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                                   children: [
                                     Text(
                                       'Routine Templates',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.ink,
-                                          ),
+                                      style: AdminPageHeadingStyle.title(context),
                                     ),
-                                    const SizedBox(height: 6),
-                                    const Text(
+                                    const SizedBox(height: 4),
+                                    Text(
                                       'Author, organize, and assign workout blueprints across training splits and fitness levels.',
                                       style: TextStyle(
                                         fontSize: 14,
@@ -446,7 +492,7 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                               FilledButton.icon(
                                 onPressed: _removing ? null : _openCreate,
                                 icon: const Icon(Icons.add_rounded, size: 18),
-                                label: const Text('New template'),
+                                label: Text('New template'),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: AppColors.primary,
                                   foregroundColor: Colors.white,
@@ -691,8 +737,7 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                                             .toList(),
                                         onChanged: (val) {
                                           if (val != null) {
-                                            setState(
-                                                () => _selectedSort = val);
+                                            setState(() => _selectedSort = val);
                                           }
                                         },
                                       ),
@@ -789,9 +834,8 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                                   columns = 1;
                                 }
                                 const double spacing = 18;
-                                final double cardWidth = (width -
-                                        (columns - 1) * spacing) /
-                                    columns;
+                                final double cardWidth =
+                                    (width - (columns - 1) * spacing) / columns;
 
                                 return Wrap(
                                   spacing: spacing,
@@ -801,23 +845,16 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                                       width: cardWidth,
                                       child: _RoutineGridCard(
                                         template: t,
-                                        showRemoval: widget.allowRemoval,
                                         expanded: _expandedId == t.id,
                                         onToggle: () => setState(() =>
                                             _expandedId = _expandedId == t.id
                                                 ? null
                                                 : t.id),
-                                        onPreview: () => setState(
-                                            () => _drawerTemplate = t),
+                                        onPreview: () =>
+                                            setState(() => _drawerTemplate = t),
                                         onEdit: () => _openEdit(t),
-                                        onRemove: widget.allowRemoval &&
-                                                context.read<
-                                                        RoutineTemplateRepository>()
-                                                    is RoutineArchivingRepository &&
-                                                !_removing &&
-                                                _publishingId == null
-                                            ? () => _remove(t)
-                                            : null,
+                                        onRemove: _archiveAction(t),
+                                        onDelete: _deleteAction(t),
                                         onPublish: () => _publish(t),
                                         publishing: _publishingId == t.id,
                                       ),
@@ -832,22 +869,14 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 12),
                                   child: _TemplateCard(
-                                    showRemoval: widget.allowRemoval,
                                     template: t,
                                     expanded: _expandedId == t.id,
-                                    onToggle: () => setState(() =>
-                                        _expandedId =
-                                            _expandedId == t.id ? null : t.id),
+                                    onToggle: () => setState(() => _expandedId =
+                                        _expandedId == t.id ? null : t.id),
                                     onPreview: () =>
                                         setState(() => _drawerTemplate = t),
-                                    onRemove: widget.allowRemoval &&
-                                            context.read<
-                                                    RoutineTemplateRepository>()
-                                                is RoutineArchivingRepository &&
-                                            !_removing &&
-                                            _publishingId == null
-                                        ? () => _remove(t)
-                                        : null,
+                                    onRemove: _archiveAction(t),
+                                    onDelete: _deleteAction(t),
                                     onEdit: () => _openEdit(t),
                                     onPublish: () => _publish(t),
                                     publishing: _publishingId == t.id,
@@ -886,7 +915,6 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                     color: AppColors.surface,
                     child: _RoutineDetailDrawerContent(
                       template: _drawerTemplate!,
-                      showRemoval: widget.allowRemoval,
                       onClose: () => setState(() => _drawerTemplate = null),
                       onEdit: () {
                         final t = _drawerTemplate!;
@@ -894,17 +922,8 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                         _openEdit(t);
                       },
                       onPublish: () => _publish(_drawerTemplate!),
-                      onRemove: widget.allowRemoval &&
-                              context.read<RoutineTemplateRepository>()
-                                  is RoutineArchivingRepository &&
-                              !_removing &&
-                              _publishingId == null
-                          ? () {
-                              final t = _drawerTemplate!;
-                              setState(() => _drawerTemplate = null);
-                              _remove(t);
-                            }
-                          : null,
+                      onRemove: _archiveAction(_drawerTemplate!),
+                      onDelete: _deleteAction(_drawerTemplate!),
                       publishing: _publishingId == _drawerTemplate!.id,
                     ),
                   ),
@@ -939,7 +958,7 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                 size: 32, color: AppColors.inkSoft),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'No routine templates found',
             style: TextStyle(
               fontSize: 16,
@@ -948,7 +967,7 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Try adjusting your search query or difficulty filter.',
             style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
           ),
@@ -961,7 +980,7 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
                 _selectedDifficulty = 'All';
               });
             },
-            child: const Text('Clear filters'),
+            child: Text('Clear filters'),
           ),
         ],
       ),
@@ -989,23 +1008,23 @@ class _RoutineTemplatesScreenState extends State<RoutineTemplatesScreen> {
 /// Responsive, modern 16:9 Routine Card inspired by Notion Gallery & TeamBuildr.
 class _RoutineGridCard extends StatefulWidget {
   final RoutineBlueprint template;
-  final bool showRemoval;
   final bool expanded;
   final VoidCallback onToggle;
   final VoidCallback onPreview;
   final VoidCallback onEdit;
   final VoidCallback? onRemove;
+  final VoidCallback? onDelete;
   final VoidCallback onPublish;
   final bool publishing;
 
   const _RoutineGridCard({
     required this.template,
-    required this.showRemoval,
     required this.expanded,
     required this.onToggle,
     required this.onPreview,
     required this.onEdit,
     this.onRemove,
+    this.onDelete,
     required this.onPublish,
     required this.publishing,
   });
@@ -1093,7 +1112,7 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
                                 ),
                               ),
                             ),
-                            if (widget.showRemoval) ...[
+                            if (widget.onRemove != null) ...[
                               const SizedBox(width: 6),
                               Container(
                                 width: 26,
@@ -1104,8 +1123,8 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
                                 ),
                                 child: IconButton(
                                   padding: EdgeInsets.zero,
-                                  tooltip: 'Remove template',
-                                  icon: const Icon(Icons.delete_outline,
+                                  tooltip: 'Archive template',
+                                  icon: const Icon(Icons.archive_outlined,
                                       size: 15, color: Colors.white),
                                   onPressed:
                                       t.readOnly ? null : widget.onRemove,
@@ -1268,7 +1287,7 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
                               onPressed: widget.onPreview,
                               icon: const Icon(Icons.visibility_outlined,
                                   size: 15),
-                              label: const Text('Preview'),
+                              label: Text('Preview'),
                               style: OutlinedButton.styleFrom(
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 8),
@@ -1301,24 +1320,31 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
                                     const Icon(Icons.publish_rounded,
                                         size: 16, color: AppColors.ink),
                                     const SizedBox(width: 8),
-                                    Text(widget.publishing
-                                        ? 'Publishing…'
-                                        : 'Publish to members'),
+                                    Flexible(
+                                      child: Text(widget.publishing
+                                          ? 'Publishing…'
+                                          : 'Publish to members'),
+                                    ),
                                   ],
                                 ),
                               ),
-                              if (widget.showRemoval)
+                              if (widget.onRemove != null)
                                 PopupMenuItem(
-                                  value: 'remove',
-                                  enabled: !t.readOnly,
+                                  value: 'archive',
+                                  child: Text('Archive template'),
+                                ),
+                              if (widget.onDelete != null)
+                                PopupMenuItem(
+                                  value: 'delete',
                                   child: const Row(
                                     children: [
                                       Icon(Icons.delete_outline,
                                           size: 16, color: AppColors.danger),
                                       SizedBox(width: 8),
-                                      Text('Remove template',
-                                          style: TextStyle(
-                                              color: AppColors.danger)),
+                                      Flexible(
+                                          child: Text('Delete template',
+                                              style: TextStyle(
+                                                  color: AppColors.danger))),
                                     ],
                                   ),
                                 ),
@@ -1326,9 +1352,10 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
                             onSelected: (action) {
                               if (action == 'publish') {
                                 widget.onPublish();
-                              } else if (action == 'remove' &&
-                                  widget.onRemove != null) {
-                                widget.onRemove!();
+                              } else if (action == 'archive') {
+                                widget.onRemove?.call();
+                              } else if (action == 'delete') {
+                                widget.onDelete?.call();
                               }
                             },
                           ),
@@ -1343,15 +1370,14 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
                             ? Padding(
                                 padding: const EdgeInsets.only(top: 12),
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Divider(
                                         height: 1, color: AppColors.hairline),
                                     const SizedBox(height: 10),
                                     ...t.days.map((d) => Padding(
-                                          padding: const EdgeInsets.only(
-                                              bottom: 8),
+                                          padding:
+                                              const EdgeInsets.only(bottom: 8),
                                           child: Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
@@ -1367,12 +1393,10 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
                                               ...d.exercises.map((e) => Padding(
                                                     padding:
                                                         const EdgeInsets.only(
-                                                            bottom: 2,
-                                                            left: 4),
+                                                            bottom: 2, left: 4),
                                                     child: Row(
                                                       children: [
-                                                        const Icon(
-                                                            Icons.circle,
+                                                        const Icon(Icons.circle,
                                                             size: 4,
                                                             color: AppColors
                                                                 .inkSoft),
@@ -1410,16 +1434,14 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
                                                 child:
                                                     CircularProgressIndicator(
                                                         strokeWidth: 2))
-                                            : const Icon(
-                                                Icons.publish_rounded,
+                                            : const Icon(Icons.publish_rounded,
                                                 size: 16),
                                         label: Text(widget.publishing
                                             ? 'Publishing…'
                                             : 'Publish'),
                                         style: OutlinedButton.styleFrom(
-                                          padding:
-                                              const EdgeInsets.symmetric(
-                                                  horizontal: 12, vertical: 8),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 8),
                                           shape: RoundedRectangleBorder(
                                               borderRadius:
                                                   BorderRadius.circular(8)),
@@ -1445,13 +1467,13 @@ class _RoutineGridCardState extends State<_RoutineGridCard> {
 
 /// Compact List View Row & expandable breakdown.
 class _TemplateCard extends StatelessWidget {
-  final bool showRemoval;
   final RoutineBlueprint template;
   final bool expanded;
   final VoidCallback onToggle;
   final VoidCallback onPreview;
   final VoidCallback onEdit;
   final VoidCallback? onRemove;
+  final VoidCallback? onDelete;
   final VoidCallback onPublish;
   final bool publishing;
   final bool firebaseCatalog;
@@ -1462,8 +1484,8 @@ class _TemplateCard extends StatelessWidget {
     required this.onToggle,
     required this.onPreview,
     required this.onEdit,
-    this.showRemoval = true,
     this.onRemove,
+    this.onDelete,
     required this.onPublish,
     required this.publishing,
     required this.firebaseCatalog,
@@ -1523,13 +1545,11 @@ class _TemplateCard extends StatelessWidget {
                           firebaseCatalog
                               ? '${template.days.length}-day split  ·  $_totalExercises exercises  ·  ${template.sessionDurationMin} min'
                               : '${template.days.length}-day split  ·  $_totalExercises exercises  ·  ${template.sessionDurationMin} min  ·  ${template.assignedMembers} following',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(
-                                fontSize: 12.5,
-                                color: AppColors.inkSoft,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    fontSize: 12.5,
+                                    color: AppColors.inkSoft,
+                                  ),
                         ),
                       ],
                     ),
@@ -1539,7 +1559,7 @@ class _TemplateCard extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: onPreview,
                     icon: const Icon(Icons.visibility_outlined, size: 15),
-                    label: const Text('Preview'),
+                    label: Text('Preview'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 8),
@@ -1550,12 +1570,9 @@ class _TemplateCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  if (showRemoval)
-                    IconButton(
-                      tooltip: 'Remove template',
-                      onPressed: template.readOnly ? null : onRemove,
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                    ),
+                  if (onRemove != null || onDelete != null)
+                    _TemplateRemovalMenu(
+                        onArchive: onRemove, onDelete: onDelete),
                   IconButton(
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     tooltip: 'Edit template',
@@ -1671,23 +1688,51 @@ class _TemplateCard extends StatelessWidget {
   }
 }
 
+class _TemplateRemovalMenu extends StatelessWidget {
+  const _TemplateRemovalMenu({this.onArchive, this.onDelete});
+
+  final VoidCallback? onArchive;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+        tooltip: 'Template actions',
+        icon: const Icon(Icons.more_vert_rounded, size: 18),
+        itemBuilder: (_) => [
+          if (onArchive != null)
+            const PopupMenuItem(
+                value: 'archive', child: Text('Archive template')),
+          if (onDelete != null)
+            const PopupMenuItem(
+              value: 'delete',
+              child: Text('Delete template',
+                  style: TextStyle(color: AppColors.danger)),
+            ),
+        ],
+        onSelected: (action) {
+          if (action == 'archive') onArchive?.call();
+          if (action == 'delete') onDelete?.call();
+        },
+      );
+}
+
 /// Slide-in Detail Drawer Content on the right side.
 class _RoutineDetailDrawerContent extends StatelessWidget {
   final RoutineBlueprint template;
-  final bool showRemoval;
   final VoidCallback onClose;
   final VoidCallback onEdit;
   final VoidCallback onPublish;
   final VoidCallback? onRemove;
+  final VoidCallback? onDelete;
   final bool publishing;
 
   const _RoutineDetailDrawerContent({
     required this.template,
-    required this.showRemoval,
     required this.onClose,
     required this.onEdit,
     required this.onPublish,
     this.onRemove,
+    this.onDelete,
     required this.publishing,
   });
 
@@ -1727,13 +1772,8 @@ class _RoutineDetailDrawerContent extends StatelessWidget {
                 tooltip: 'Edit template',
                 onPressed: template.readOnly ? null : onEdit,
               ),
-              if (showRemoval)
-                IconButton(
-                  icon: const Icon(Icons.delete_outline,
-                      size: 19, color: AppColors.danger),
-                  tooltip: 'Remove template',
-                  onPressed: template.readOnly ? null : onRemove,
-                ),
+              if (onRemove != null || onDelete != null)
+                _TemplateRemovalMenu(onArchive: onRemove, onDelete: onDelete),
             ],
           ),
         ),
@@ -1750,8 +1790,8 @@ class _RoutineDetailDrawerContent extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   child: AspectRatio(
                     aspectRatio: 16 / 9,
-                    child: _networkHero(template.imageUrl,
-                        level: template.level),
+                    child:
+                        _networkHero(template.imageUrl, level: template.level),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -1884,7 +1924,7 @@ class _RoutineDetailDrawerContent extends StatelessWidget {
                 // Tags & Equipment
                 if (template.tags.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'Tags',
                     style: TextStyle(
                       fontSize: 12,
@@ -1919,7 +1959,7 @@ class _RoutineDetailDrawerContent extends StatelessWidget {
 
                 if (template.equipmentNeeded.isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'Equipment Needed',
                     style: TextStyle(
                       fontSize: 12,
@@ -1957,7 +1997,7 @@ class _RoutineDetailDrawerContent extends StatelessWidget {
                 const SizedBox(height: 18),
 
                 // Daily Structure
-                const Text(
+                Text(
                   'Daily Workout Structure',
                   style: TextStyle(
                     fontSize: 15,
@@ -2076,7 +2116,7 @@ class _RoutineDetailDrawerContent extends StatelessWidget {
                 child: FilledButton.icon(
                   onPressed: template.readOnly ? null : onEdit,
                   icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Edit blueprint'),
+                  label: Text('Edit blueprint'),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -2088,8 +2128,7 @@ class _RoutineDetailDrawerContent extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               OutlinedButton.icon(
-                onPressed:
-                    publishing || template.readOnly ? null : onPublish,
+                onPressed: publishing || template.readOnly ? null : onPublish,
                 icon: publishing
                     ? const SizedBox(
                         width: 14,
@@ -2098,8 +2137,8 @@ class _RoutineDetailDrawerContent extends StatelessWidget {
                     : const Icon(Icons.publish_rounded, size: 16),
                 label: Text(publishing ? 'Publishing…' : 'Publish'),
                 style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -2202,7 +2241,8 @@ class _TemplateFormPage extends StatefulWidget {
   final RoutineBlueprint? initialDraft;
   final RoutineBlueprint? existing;
   final VoidCallback onDone;
-  const _TemplateFormPage({this.existing, this.initialDraft, required this.onDone});
+  const _TemplateFormPage(
+      {this.existing, this.initialDraft, required this.onDone});
 
   @override
   State<_TemplateFormPage> createState() => _TemplateFormPageState();
@@ -2290,6 +2330,14 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
   bool _upgradeLegacy = false;
   int _stage = 0;
   void _selectStage(int stage) {
+    if (_saving || _pickingCover || _reloadRequired) return;
+    if (stage < _stage) {
+      setState(() {
+        _stage = stage;
+        _error = null;
+      });
+      return;
+    }
     if (stage > 0 &&
         (_name.text.trim().isEmpty ||
             int.tryParse(_duration.text) == null ||
@@ -2305,7 +2353,9 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
       for (final day in _days) {
         for (final row in day.exercises) {
           try {
-            if (row.selectedExerciseId == null) {
+            if (_usesCatalog
+                ? row.selectedExerciseId == null
+                : row.name.text.trim().isEmpty) {
               throw const FormatException('Select an exercise for every row.');
             }
             final sets = int.tryParse(row.sets.text),
@@ -2407,14 +2457,14 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
     final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-                title: const Text('Discard unsaved routine changes?'),
+                title: Text('Discard unsaved routine changes?'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(dialog, false),
-                      child: const Text('Keep editing')),
+                      child: Text('Keep editing')),
                   TextButton(
                       onPressed: () => Navigator.pop(dialog, true),
-                      child: const Text('Discard'))
+                      child: Text('Discard'))
                 ]));
     if (confirmed == true && mounted) widget.onDone();
   }
@@ -2516,7 +2566,7 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
                             ? 3600
                             : 100)))) {
           setState(() => _error = _usesCatalog
-              ? 'Day ${i + 1}: sets must be 1–50 and reps 1–100.'
+              ? 'Day ${i + 1}, $name: sets must be 1–50; ${mode == ExerciseExecutionMode.videoGuidedTimed ? 'duration must be 1–3600 seconds' : 'reps must be 1–100'}.'
               : 'Day ${i + 1}: sets and reps must be whole numbers greater than zero.');
           return;
         }
@@ -2524,7 +2574,8 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
         if (_isV2) {
           final rest = int.tryParse(ex.rest.text);
           if (rest == null) {
-            setState(() => _error = 'Use whole rest seconds.');
+            setState(() =>
+                _error = 'Day ${i + 1}, $name: enter whole rest seconds.');
             return;
           }
           target = mode == ExerciseExecutionMode.videoGuidedTimed
@@ -2535,7 +2586,7 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
           try {
             target.validate();
           } on FormatException catch (error) {
-            setState(() => _error = error.message);
+            setState(() => _error = 'Day ${i + 1}, $name: ${error.message}');
             return;
           }
         }
@@ -2658,8 +2709,8 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
             if (_usesCatalog && widget.existing?.schemaVersion == 1)
               CheckboxListTile(
                   value: _upgradeLegacy,
-                  title: const Text('Create an upgraded routine successor'),
-                  subtitle: const Text(
+                  title: Text('Create an upgraded routine successor'),
+                  subtitle: Text(
                       'Keeps the original published routine and existing workout history.'),
                   onChanged: _saving
                       ? null
@@ -2681,29 +2732,11 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
                           })),
             Text(_isEdit ? 'Edit routine template' : 'Create routine template',
                 style: Theme.of(context).textTheme.headlineMedium),
-            Wrap(spacing: 8, children: [
-              for (var i = 0; i < 3; i++)
-                ChoiceChip(
-                    label: Text(const ['Details', 'Structure', 'Review'][i]),
-                    selected: _stage == i,
-                    onSelected: (_) => _selectStage(i))
-            ]),
-            if (_stage == 2)
-              Panel(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    const Text('Review effective workout targets'),
-                    for (var d = 0; d < _days.length; d++) ...[
-                      Text('Day ${d + 1}'),
-                      for (final row in _days[d].exercises)
-                        Text(
-                            '${_catalog.where((e) => e.id == row.selectedExerciseId).firstOrNull?.title ?? row.name.text}: '
-                            '${row.sets.text} sets × ${row.reps.text}${row.mode == ExerciseExecutionMode.videoGuidedTimed ? ' seconds' : ' reps'} · ${row.rest.text}s rest'),
-                    ],
-                    const Text(
-                        'Save draft first. Publication is a separate action.'),
-                  ])),
+            const SizedBox(height: 20),
+            if (_isV2) ...[
+              _flowProgress(context),
+              const SizedBox(height: 16),
+            ],
             const SizedBox(height: 4),
             Text(
                 _usesCatalog
@@ -2739,7 +2772,7 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!_isV2 || _stage == 0) ...[
+        if (_stage == 0) ...[
           const Eyebrow('Template details'),
           Panel(
             child: Column(
@@ -2749,8 +2782,14 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
                   children: [
                     Expanded(
                       flex: 2,
-                      child: TextField(
+                      child: TextFormField(
                         controller: _name,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (v) => _usesCatalog
+                            ? AdminInputValidation.text(v, 'Template name', 120)
+                            : ((v?.trim().isEmpty ?? true)
+                                ? 'Enter a template name.'
+                                : null),
                         decoration: const InputDecoration(
                             labelText: 'Template name', isDense: true),
                       ),
@@ -2798,8 +2837,13 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
                       labelText: 'Goal / description', isDense: true),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                TextFormField(
                   controller: _duration,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (v) => _usesCatalog
+                      ? AdminInputValidation.integer(
+                          v, 'Session duration in minutes', 5, 240)
+                      : null,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                       labelText: 'Est. session duration (minutes)',
@@ -2854,9 +2898,36 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
             child: OutlinedButton.icon(
               onPressed: _addDay,
               icon: const Icon(Icons.add_rounded, size: 16),
-              label: const Text('Add day'),
+              label: Text('Add day'),
             ),
           ),
+        ],
+        if (_isV2 && _stage == 2) ...[
+          const Eyebrow('Review & save'),
+          Panel(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Review effective workout targets',
+                  style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 16),
+              for (var d = 0; d < _days.length; d++) ...[
+                Text('Day ${d + 1}',
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                for (final row in _days[d].exercises)
+                  Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                          '${_catalog.where((e) => e.id == row.selectedExerciseId).firstOrNull?.title ?? row.name.text}: '
+                          '${row.sets.text} sets × ${row.reps.text}${row.mode == ExerciseExecutionMode.videoGuidedTimed ? ' seconds' : ' reps'} · ${row.rest.text}s rest')),
+                const Divider(),
+              ],
+              Text(_usesCatalog
+                  ? 'Save draft first. Publication is a separate action.'
+                  : 'Check your details and workout structure before saving.'),
+            ],
+          )),
         ],
         if (_error != null)
           Padding(
@@ -2870,24 +2941,38 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
             !_catalogLoading &&
             !_reloadRequired)
           TextButton(
-              onPressed: _loadCatalog, child: const Text('Reload exercises')),
+              onPressed: _loadCatalog, child: Text('Reload exercises')),
         if (_reloadRequired)
           TextButton(
               onPressed: widget.onDone,
-              child: const Text('Discard and reload')),
+              child: Text('Discard and reload')),
         const SizedBox(height: 8),
-        Row(
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (_isV2 && _stage < 2) ...[
-              FilledButton(
-                  onPressed: _saving ? null : () => _selectStage(_stage + 1),
-                  child: const Text('Continue')),
-              const SizedBox(width: 10),
-            ],
             OutlinedButton(
                 onPressed: _saving ? null : _discard,
-                child: const Text('Cancel')),
-            const SizedBox(width: 10),
+                child: Text('Cancel')),
+            if (_isV2 && _stage > 0)
+              OutlinedButton.icon(
+                  onPressed: _saving || _pickingCover || _reloadRequired
+                      ? null
+                      : () => _selectStage(_stage - 1),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: Text('Back')),
+            if (_isV2 && _stage < 2)
+              FilledButton.icon(
+                  onPressed: _saving ||
+                          _pickingCover ||
+                          _reloadRequired ||
+                          _catalogLoading
+                      ? null
+                      : () => _selectStage(_stage + 1),
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  label:
+                      Text(_stage == 0 ? 'Next: Structure' : 'Next: Review')),
             FilledButton(
                 onPressed: _saving ||
                         _catalogLoading ||
@@ -2906,14 +2991,101 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
     );
   }
 
+  Widget _flowProgress(BuildContext context) {
+    const labels = ['Details', 'Structure', 'Review'];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.hairline),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++) ...[
+            if (i > 0)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Container(
+                    height: 2,
+                    decoration: BoxDecoration(
+                      color:
+                          i <= _stage ? AppColors.primary : AppColors.hairline,
+                      borderRadius: BorderRadius.circular(1),
+                    ),
+                  ),
+                ),
+              ),
+            InkWell(
+              onTap: !_saving && !_pickingCover && !_reloadRequired
+                  ? () => _selectStage(i)
+                  : null,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i <= _stage
+                            ? AppColors.primary
+                            : AppColors.surfaceAlt,
+                        border: Border.all(
+                          color: i <= _stage
+                              ? AppColors.primary
+                              : AppColors.hairline,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: i < _stage
+                          ? const Icon(Icons.check_rounded,
+                              size: 15, color: Colors.white)
+                          : Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: i == _stage
+                                    ? Colors.white
+                                    : AppColors.inkSoft,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      labels[i],
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight:
+                            i == _stage ? FontWeight.w700 : FontWeight.w500,
+                        color: i == _stage
+                            ? AppColors.primary
+                            : (i < _stage ? AppColors.ink : AppColors.inkSoft),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _dayEditor(BuildContext context, int dayIndex) {
     final day = _days[dayIndex];
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.hairline),
       ),
       child: Column(
@@ -2921,170 +3093,385 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text('Day ${dayIndex + 1}',
-                    style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary)),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryTint,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'Day ${dayIndex + 1}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                    letterSpacing: 0.5,
+                  ),
+                ),
               ),
+              const SizedBox(width: 10),
+              Text(
+                '${day.exercises.length} movement${day.exercises.length == 1 ? '' : 's'}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.inkSoft,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const Spacer(),
               if (_days.length > 1)
                 IconButton(
                   icon: const Icon(Icons.delete_outline_rounded,
-                      size: 17, color: AppColors.danger),
+                      size: 18, color: AppColors.danger),
+                  tooltip: 'Remove Day ${dayIndex + 1}',
                   onPressed: () => _removeDay(dayIndex),
                   constraints:
-                      const BoxConstraints(minWidth: 30, minHeight: 30),
+                      const BoxConstraints(minWidth: 32, minHeight: 32),
                   padding: EdgeInsets.zero,
                 ),
             ],
           ),
+          const SizedBox(height: 12),
           ...List.generate(day.exercises.length, (exIndex) {
             final ex = day.exercises[exIndex];
-            return Padding(
+            return Container(
               key: ObjectKey(ex),
-              padding: const EdgeInsets.only(bottom: 8),
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.hairline),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.02),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ],
+              ),
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: _usesCatalog
-                              ? DropdownButtonFormField<String>(
-                                  initialValue: _catalog.any((item) =>
-                                          item.id == ex.selectedExerciseId)
-                                      ? ex.selectedExerciseId
-                                      : null,
-                                  isExpanded: true,
-                                  decoration: InputDecoration(
-                                    hintText: _catalogLoading
-                                        ? 'Loading exercises…'
-                                        : _catalog.isEmpty
-                                            ? 'Add an active exercise first'
-                                            : 'Select exercise',
-                                    isDense: true,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceAlt,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.hairline),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '${exIndex + 1}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.inkSoft,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _usesCatalog
+                            ? DropdownButtonFormField<String>(
+                                initialValue: _catalog.any((item) =>
+                                        item.id == ex.selectedExerciseId)
+                                    ? ex.selectedExerciseId
+                                    : null,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: 'Exercise Movement',
+                                  hintText: _catalogLoading
+                                      ? 'Loading exercises…'
+                                      : _catalog.isEmpty
+                                          ? 'Add an active exercise first'
+                                          : 'Select exercise',
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(
+                                        color: AppColors.hairline),
                                   ),
-                                  items: _catalog
-                                      .map((item) => DropdownMenuItem(
-                                          value: item.id,
-                                          child: Row(children: [
-                                            Expanded(
-                                                child: Text(item.title,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis)),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                                item.trackingCapability
-                                                    .displayLabel,
-                                                style: const TextStyle(
-                                                    fontSize: 11,
-                                                    color: AppColors.inkSoft)),
-                                          ])))
-                                      .toList(),
-                                  onChanged: _catalogLoading || _catalog.isEmpty
-                                      ? null
-                                      : (id) => setState(() {
-                                            final item = _catalog
-                                                .firstWhere((e) => e.id == id);
-                                            if (_isV2) {
-                                              _copyDefaults(ex, item);
-                                            } else {
-                                              ex.selectedExerciseId = id;
-                                            }
-                                          }),
-                                )
-                              : TextField(
-                                  controller: ex.name,
-                                  decoration: const InputDecoration(
-                                      hintText: 'Exercise name', isDense: true),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(
+                                        color: AppColors.hairline),
+                                  ),
                                 ),
+                                items: _catalog
+                                    .map((item) => DropdownMenuItem(
+                                        value: item.id,
+                                        child: Row(children: [
+                                          Expanded(
+                                            child: Text(
+                                              item.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 13.5,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            item.trackingCapability
+                                                .displayLabel,
+                                            style: const TextStyle(
+                                                fontSize: 11,
+                                                color: AppColors.inkSoft),
+                                          ),
+                                        ])))
+                                    .toList(),
+                                onChanged: _catalogLoading || _catalog.isEmpty
+                                    ? null
+                                    : (id) => setState(() {
+                                          final item = _catalog
+                                              .firstWhere((e) => e.id == id);
+                                          if (_isV2) {
+                                            _copyDefaults(ex, item);
+                                          } else {
+                                            ex.selectedExerciseId = id;
+                                          }
+                                        }),
+                              )
+                            : TextField(
+                                controller: ex.name,
+                                decoration: InputDecoration(
+                                  labelText: 'Exercise Movement',
+                                  hintText: 'Exercise name',
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(
+                                        color: AppColors.hairline),
+                                  ),
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton.icon(
+                        onPressed: exIndex == 0 || _saving || _reloadRequired
+                            ? null
+                            : () =>
+                                _moveExercise(dayIndex, exIndex, exIndex - 1),
+                        icon: const Icon(Icons.arrow_upward_rounded, size: 15),
+                        label: Text('Move up',
+                            style: TextStyle(fontSize: 12)),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: ex.sets,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                                hintText: 'Sets', isDense: true),
-                          ),
+                      ),
+                      const SizedBox(width: 4),
+                      TextButton.icon(
+                        onPressed: exIndex == day.exercises.length - 1 ||
+                                _saving ||
+                                _reloadRequired
+                            ? null
+                            : () =>
+                                _moveExercise(dayIndex, exIndex, exIndex + 1),
+                        icon:
+                            const Icon(Icons.arrow_downward_rounded, size: 15),
+                        label: Text('Move down',
+                            style: TextStyle(fontSize: 12)),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: ex.reps,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                                hintText: ex.mode ==
-                                        ExerciseExecutionMode.videoGuidedTimed
-                                    ? 'Duration (seconds)'
-                                    : 'Reps',
-                                isDense: true),
-                          ),
-                        ),
+                      ),
+                      if (day.exercises.length > 1) ...[
+                        const SizedBox(width: 4),
                         IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 16),
-                          onPressed: day.exercises.length > 1
-                              ? () => _removeExercise(dayIndex, exIndex)
-                              : null,
+                          icon: const Icon(Icons.close_rounded, size: 17),
+                          tooltip: 'Remove exercise',
+                          onPressed: () => _removeExercise(dayIndex, exIndex),
                           constraints:
-                              const BoxConstraints(minWidth: 30, minHeight: 30),
+                              const BoxConstraints(minWidth: 28, minHeight: 28),
                           padding: EdgeInsets.zero,
                         ),
                       ],
-                    ),
-                    Wrap(spacing: 8, children: [
-                      if (_isV2) ...[
-                        SizedBox(
-                            width: 140,
-                            child: TextField(
-                                controller: ex.rest,
-                                keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(
-                                    labelText: 'Rest (seconds)'))),
-                        Text(ex.mode == ExerciseExecutionMode.videoGuidedTimed
-                            ? 'Video guided · Timer tracked'
-                            : ex.mode == ExerciseExecutionMode.aiTracked
-                                ? 'AI tracking'
-                                : 'Self-reported sets'),
-                        TextButton(
-                            onPressed: ex.selectedExerciseId == null
-                                ? null
-                                : () => setState(() => _copyDefaults(
-                                    ex,
-                                    _catalog.firstWhere(
-                                        (e) => e.id == ex.selectedExerciseId))),
-                            child: const Text('Reset to exercise defaults')),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: ex.sets,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          validator: (v) => _usesCatalog
+                              ? AdminInputValidation.integer(v, 'Sets', 1, 50)
+                              : null,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'Sets',
+                            hintText: 'Sets',
+                            suffixText: 'sets',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide:
+                                  const BorderSide(color: AppColors.hairline),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide:
+                                  const BorderSide(color: AppColors.hairline),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          controller: ex.reps,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          validator: (v) => _usesCatalog
+                              ? AdminInputValidation.integer(
+                                  v,
+                                  ex.mode ==
+                                          ExerciseExecutionMode.videoGuidedTimed
+                                      ? 'Duration seconds'
+                                      : 'Reps',
+                                  1,
+                                  ex.mode ==
+                                          ExerciseExecutionMode.videoGuidedTimed
+                                      ? 3600
+                                      : 100)
+                              : null,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: ex.mode ==
+                                    ExerciseExecutionMode.videoGuidedTimed
+                                ? 'Duration'
+                                : 'Reps',
+                            hintText: ex.mode ==
+                                    ExerciseExecutionMode.videoGuidedTimed
+                                ? 'Duration (seconds)'
+                                : 'Reps',
+                            suffixText: ex.mode ==
+                                    ExerciseExecutionMode.videoGuidedTimed
+                                ? 'sec'
+                                : 'reps',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide:
+                                  const BorderSide(color: AppColors.hairline),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide:
+                                  const BorderSide(color: AppColors.hairline),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextFormField(
+                          controller: ex.rest,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          validator: (v) => _usesCatalog
+                              ? AdminInputValidation.integer(
+                                  v, 'Rest seconds', 0, 600)
+                              : null,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: 'Rest (seconds)',
+                            hintText: 'Rest (seconds)',
+                            suffixText: 'sec',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide:
+                                  const BorderSide(color: AppColors.hairline),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide:
+                                  const BorderSide(color: AppColors.hairline),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_isV2) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _buildTrackingModeBadge(ex.mode),
+                        const SizedBox(width: 8),
+                        Text(
+                          ex.mode == ExerciseExecutionMode.videoGuidedTimed
+                              ? 'Video guided · Timer tracked'
+                              : ex.mode == ExerciseExecutionMode.aiTracked
+                                  ? 'AI tracking'
+                                  : 'Self-reported sets',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.inkSoft,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: ex.selectedExerciseId == null
+                              ? null
+                              : () => setState(() => _copyDefaults(
+                                  ex,
+                                  _catalog.firstWhere(
+                                      (e) => e.id == ex.selectedExerciseId))),
+                          icon: const Icon(Icons.restart_alt_rounded, size: 14),
+                          label: Text(
+                            'Reset to exercise defaults',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                        ),
                       ],
-                      TextButton.icon(
-                          onPressed: exIndex == 0 || _saving || _reloadRequired
-                              ? null
-                              : () =>
-                                  _moveExercise(dayIndex, exIndex, exIndex - 1),
-                          icon: const Icon(Icons.arrow_upward, size: 16),
-                          label: const Text('Move up')),
-                      TextButton.icon(
-                          onPressed: exIndex == day.exercises.length - 1 ||
-                                  _saving ||
-                                  _reloadRequired
-                              ? null
-                              : () =>
-                                  _moveExercise(dayIndex, exIndex, exIndex + 1),
-                          icon: const Icon(Icons.arrow_downward, size: 16),
-                          label: const Text('Move down')),
-                    ]),
-                  ]),
+                    ),
+                  ],
+                ],
+              ),
             );
           }),
-          TextButton.icon(
+          OutlinedButton.icon(
             onPressed: () => _addExercise(dayIndex),
-            icon: const Icon(Icons.add_rounded, size: 15),
-            label: const Text('Add exercise'),
-            style: TextButton.styleFrom(
-                padding: EdgeInsets.zero, minimumSize: const Size(0, 30)),
+            icon: const Icon(Icons.add_rounded, size: 16),
+            label: Text('Add exercise'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.hairline),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+            ),
           ),
         ],
       ),
@@ -3107,7 +3494,7 @@ class _TemplateFormPageState extends State<_TemplateFormPage> {
                 borderRadius:
                     const BorderRadius.vertical(top: Radius.circular(16)),
                 child: AspectRatio(
-                    aspectRatio: 16 / 9,
+                    aspectRatio: 5 / 2,
                     child: _cover == null
                         ? _networkHero(_imageUrl.text)
                         : Image.memory(_cover!.copyBytes(),

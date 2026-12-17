@@ -11,11 +11,13 @@ class AdminBookingListRoute extends StatefulWidget {
   const AdminBookingListRoute(
       {super.key,
       required this.session,
+      this.onReturn,
       required this.repository,
       this.coachId,
       this.branchId,
       this.bookingId,
       this.loadBranches});
+  final VoidCallback? onReturn;
   final AuthSession session;
   final BookingListRepository repository;
   final String? coachId;
@@ -119,6 +121,7 @@ class _AdminBookingListRouteState extends State<AdminBookingListRoute> {
       builder: (context, state) => guard!.isCurrent()
           ? AdminBookingListView(
               repository: widget.repository,
+              onReturn: widget.onReturn,
               coachId: widget.coachId,
               branchId: widget.branchId,
               loadFocusedBooking:

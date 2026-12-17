@@ -273,6 +273,7 @@ class _MemberProvisionPageState extends State<MemberProvisionPage> {
 
     return Form(
       key: _form,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -311,7 +312,8 @@ class _MemberProvisionPageState extends State<MemberProvisionPage> {
               labelText: 'Email Address *',
               hintText: 'sarah.jenkins@example.com',
               prefixIcon: Icons.mail_outline_rounded,
-              helperText: 'A secure setup email will be delivered to this address.',
+              helperText:
+                  'A secure setup email will be delivered to this address.',
             ),
             validator: (value) {
               final email = (value ?? '').trim();
@@ -332,12 +334,14 @@ class _MemberProvisionPageState extends State<MemberProvisionPage> {
               labelText: 'Phone Number (Optional)',
               hintText: '+60 12-345 6789',
               prefixIcon: Icons.phone_outlined,
-              helperText: 'Optional contact number for emergency and booking notifications.',
+              helperText:
+                  'Optional contact number for emergency and booking notifications.',
             ),
             validator: (value) {
               final phone =
                   (value ?? '').trim().replaceAll(RegExp(r'[ ()-]'), '');
-              return phone.isEmpty || RegExp(r'^\+?[0-9]{7,15}$').hasMatch(phone)
+              return phone.isEmpty ||
+                      RegExp(r'^\+?[0-9]{7,15}$').hasMatch(phone)
                   ? null
                   : 'Enter a valid phone number.';
             },
@@ -359,7 +363,8 @@ class _MemberProvisionPageState extends State<MemberProvisionPage> {
               labelText: 'Home Branch *',
               hintText: 'Select a home branch',
               prefixIcon: Icons.location_on_outlined,
-              helperText: 'Designates the member\'s default gym facility and access pass.',
+              helperText:
+                  'Designates the member\'s default gym facility and access pass.',
             ),
             icon: const Icon(Icons.keyboard_arrow_down_rounded,
                 color: AppColors.inkSoft),
@@ -595,7 +600,8 @@ class _MemberProvisionPageState extends State<MemberProvisionPage> {
                       const SizedBox(height: 4),
                       const Text(
                         'The member record is safely saved. You can click Resend Setup Email once delivery availability recovers.',
-                        style: TextStyle(fontSize: 11.5, color: Color(0xFF78350F)),
+                        style:
+                            TextStyle(fontSize: 11.5, color: Color(0xFF78350F)),
                       ),
                     ],
                   ],
@@ -884,10 +890,12 @@ class _MemberProvisionPageState extends State<MemberProvisionPage> {
 
     if (done) {
       badgeBg = const Color(0xFFDCFCE7);
-      badgeChild = const Icon(Icons.check_rounded, size: 14, color: Color(0xFF16A34A));
+      badgeChild =
+          const Icon(Icons.check_rounded, size: 14, color: Color(0xFF16A34A));
     } else if (failed) {
       badgeBg = const Color(0xFFFEF3C7);
-      badgeChild = const Icon(Icons.priority_high_rounded, size: 14, color: Color(0xFFD97706));
+      badgeChild = const Icon(Icons.priority_high_rounded,
+          size: 14, color: Color(0xFFD97706));
     } else {
       badgeBg = AppColors.surfaceAlt;
       badgeChild = Text(
@@ -1139,9 +1147,7 @@ class _MemberProvisionPageState extends State<MemberProvisionPage> {
                           const SizedBox(width: 8),
                         ],
                         Text(
-                          _uncertain
-                              ? 'Retry Create Member'
-                              : 'Create Member',
+                          _uncertain ? 'Retry Create Member' : 'Create Member',
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,

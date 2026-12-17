@@ -1,7 +1,9 @@
 import 'package:gainpath_domain/analytics.dart';
 import 'package:gainpath_domain/gainpath_domain.dart' show SessionScope;
 import '../../workout/domain/routine_attempt.dart';
+import '../../workout/application/training_summary_builder.dart';
 import 'local_member_progress_repository.dart';
+part 'workout_print_layout.dart';
 
 const workoutReportOffset = Duration(hours: 8);
 String workoutAcceptanceLabel(LocalWorkoutProgressRecord record) =>
@@ -92,17 +94,20 @@ class WorkoutReportDocument {
   WorkoutReportDocument(
       {required Iterable<String> lines,
       required Iterable<WorkoutReportDay> repTrend,
-      required Iterable<WorkoutReportFormChart> formTrends})
+      required Iterable<WorkoutReportFormChart> formTrends,
+      this.layout})
       : lines = List.unmodifiable(lines),
         repTrend = List.unmodifiable(repTrend),
         formTrends = List.unmodifiable(formTrends);
   final List<String> lines;
   final List<WorkoutReportDay> repTrend;
   final List<WorkoutReportFormChart> formTrends;
+  final ReportPrintDocument? layout;
   Map<String, Object> toJson() => {
         'lines': lines,
         'repTrend': repTrend.map((d) => d.toJson()).toList(),
-        'formTrends': formTrends.map((g) => g.toJson()).toList()
+        'formTrends': formTrends.map((g) => g.toJson()).toList(),
+        if (layout != null) 'layout': layout!.toJson(),
       };
 }
 
@@ -383,10 +388,12 @@ class MemberWorkoutReport {
         warnings: List.unmodifiable(source.warnings));
   }
 
-  WorkoutReportDocument toDocument() {
+  WorkoutReportDocument toDocument(
+      {ReportPrintSection? checkIns, DateTime? generatedAt}) {
+    final exportedAt = (generatedAt ?? asOf).toUtc();
     final lines = <String>[
       'GainPath | Training Report',
-      'Generated: ${asOf.add(workoutReportOffset).toIso8601String().substring(0, 19)} | Asia/Kuala_Lumpur (UTC+08:00)',
+      'Generated: ${exportedAt.add(workoutReportOffset).toIso8601String().substring(0, 19)} | Asia/Kuala_Lumpur (UTC+08:00)',
       'Dates: ${filter.dateLabel}',
       'Routine: ${filter.routineId == null ? 'All routines' : routineNames[filter.routineId] ?? filter.routineId}',
       'Exercise: ${filter.exerciseId == null ? 'All exercises' : exerciseName(filter.exerciseId!)}',
@@ -472,6 +479,10 @@ class MemberWorkoutReport {
           e.isTimed
               ? '${r.attempt.routine.exercises[e.index].name}: ${e.status.name} | ${e.guided?.completedSets ?? 0} timed sets | ${reportDuration(e.guided?.totalActiveMicroseconds ?? 0)} video guided | Not AI verified'
               : '${r.attempt.routine.exercises[e.index].name}: ${e.status.name} | ${e.manualSets} self-reported sets | ${e.sessionIds.length} linked camera sessions',
+        for (final e in r.entries)
+          '${TrainingSummaryBuilder.exercise(r.attempt, e).name}: '
+              '${TrainingSummaryBuilder.exercise(r.attempt, e).target} | '
+              '${TrainingSummaryBuilder.exercise(r.attempt, e).actual}',
       ],
       '',
       'Routine snapshots and camera session totals are not added together.',
@@ -479,6 +490,10 @@ class MemberWorkoutReport {
     ];
     // Export is an immutable copy of exactly the selected report.
     return WorkoutReportDocument(
-        lines: lines, repTrend: days, formTrends: formCharts);
+        lines: lines,
+        repTrend: days,
+        formTrends: formCharts,
+        layout: buildWorkoutPrintLayout(this,
+            checkIns: checkIns, generatedAt: exportedAt));
   }
 }

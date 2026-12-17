@@ -47,6 +47,19 @@ class RoutineCheckpoint {
       attempt?.routine.schemaVersion ?? (guidedProgress.isEmpty ? 1 : 2);
   final Set<int> reviewed, skipped;
 
+  /// A free workout belongs to the Malaysia calendar day it was started.
+  bool expiredFreeDraftAt(DateTime now) =>
+      !finished && startedBeforeMalaysiaDay(now);
+
+  bool startedBeforeMalaysiaDay(DateTime now) {
+    const malaysiaOffset = Duration(hours: 8);
+    final localNow = now.toUtc().add(malaysiaOffset);
+    final midnight = DateTime.utc(localNow.year, localNow.month, localNow.day)
+        .subtract(malaysiaOffset);
+    return (startedAtMicros ?? updatedAtMicros) <
+        midnight.microsecondsSinceEpoch;
+  }
+
   RoutineCheckpoint copyWith(
           {int? selectedIndex,
           int? updatedAtMicros,

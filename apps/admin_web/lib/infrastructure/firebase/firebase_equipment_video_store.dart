@@ -19,7 +19,7 @@ class FirebaseEquipmentVideoStore implements EquipmentVideoStore {
         '${scope.dataRootPath}/equipmentVideos/${scope.userId}/$id.mp4');
     try {
       final task =
-          ref.putData(video.bytes, SettableMetadata(contentType: 'video/mp4'));
+          ref.putData(video.copyBytes(), SettableMetadata(contentType: 'video/mp4'));
       final subscription = task.snapshotEvents.listen((s) {
         if (s.totalBytes > 0) {
           onProgress?.call(s.bytesTransferred / s.totalBytes);

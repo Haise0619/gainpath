@@ -274,6 +274,7 @@ class _RewardPublicationPanelState extends State<RewardPublicationPanel> {
                           'To change the conversion rate, remove all rewards from the shop first. Existing vouchers keep their original terms.')),
                 Form(
                     key: _form,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     child: LayoutBuilder(builder: (context, c) {
                       final fields = Column(children: [
                         _number(_points, 'Points',
@@ -554,6 +555,7 @@ class _RewardPublicationDialogState extends State<RewardPublicationDialog> {
                       'Reward publication unavailable for this session.')
                   : Form(
                       key: _form,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
                       child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -586,7 +588,9 @@ class _RewardPublicationDialogState extends State<RewardPublicationDialog> {
                                 maxLines: 3,
                                 decoration: const InputDecoration(
                                     labelText: 'Conditions'),
-                                validator: _required),
+                                validator: (v) => _required(v) == null
+                                    ? null
+                                    : 'Enter reward conditions.'),
                             TextFormField(
                                 controller: _instructions,
                                 enabled: !_busy,
@@ -594,7 +598,9 @@ class _RewardPublicationDialogState extends State<RewardPublicationDialog> {
                                 maxLines: 3,
                                 decoration: const InputDecoration(
                                     labelText: 'Collection instructions'),
-                                validator: _required),
+                                validator: (v) => _required(v) == null
+                                    ? null
+                                    : 'Enter collection instructions.'),
                             const Text(
                                 'Unused expired rewards keep their points spent. No automatic points refund or stock credit.'),
                             if (_error != null)

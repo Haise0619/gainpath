@@ -12,6 +12,7 @@ class RiskLeaderboardScreen extends StatefulWidget {
   const RiskLeaderboardScreen(
       {super.key,
       this.live = false,
+      this.onOpenExerciseCatalog,
       this.insightsRepository,
       this.insightsClock,
       this.queueRepository,
@@ -20,6 +21,7 @@ class RiskLeaderboardScreen extends StatefulWidget {
       this.relatedLinks = const {},
       this.initialInsights = false,
       this.initialTab = RecommendationMonitorTab.overview});
+  final VoidCallback? onOpenExerciseCatalog;
   final Map<String, VoidCallback> relatedLinks;
   final bool initialInsights;
   final RecommendationMonitorTab initialTab;
@@ -41,7 +43,8 @@ class _RiskLeaderboardScreenState extends State<RiskLeaderboardScreen> {
             child: widget.initialInsights
                 ? ExerciseInsightsPanel(
                     repository: widget.insightsRepository,
-                    clock: widget.insightsClock)
+                    clock: widget.insightsClock,
+                    onOpenCatalog: widget.onOpenExerciseCatalog)
                 : widget.canonicalRepository != null
                     ? CanonicalAdminRecommendationPanel(
                         repository: widget.canonicalRepository!,

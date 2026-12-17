@@ -1,3 +1,4 @@
+import 'report_table.dart';
 import 'report_metric_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -71,18 +72,18 @@ class AdminWorkoutSummary extends StatelessWidget {
                 child: Text('Loading synced workout activity…')),
           if (report != null) ...[
             if (report.fypSourceUnavailable)
-              const Text('Partial · canonical backups only'),
+              const Text('Partial report · saved workout records only'),
             if (report.mixedSources || report.fictional)
               Text(report.fictional
-                  ? 'FYP scenario observations.'
-                  : 'Includes recorded FYP scenario observations.'),
+                  ? 'Recorded activity; physical attendance is not verified.'
+                  : 'Combined activity records; physical attendance is not verified.'),
             const SizedBox(height: 12),
             ReportMetricGrid(children: [
               for (final metric in <(String, String)>[
                 (
                   '${report.totals.sessions}',
                   report.fictional
-                      ? 'Scenario workout sessions'
+                      ? 'Recorded workout sessions'
                       : 'Saved workout sessions'
                 ),
                 (
@@ -129,7 +130,7 @@ class CurrentAiExerciseUsage extends StatelessWidget {
       const Text('Current supported variants · selected reporting dates'),
       SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: DataTable(columns: const [
+          child: ReportTable(table: DataTable(columns: const [
             DataColumn(label: Text('Exercise')),
             DataColumn(label: Text('Sessions'), numeric: true),
             DataColumn(label: Text('Full reps'), numeric: true),
@@ -142,7 +143,7 @@ class CurrentAiExerciseUsage extends StatelessWidget {
                 DataCell(Text('${byId[entry.key]?.fullReps ?? 0}')),
                 DataCell(Text('${byId[entry.key]?.partialReps ?? 0}')),
               ])
-          ])),
+          ]))),
       const Text(
           'Other and historical exercises remain in the exercise details and CSV.'),
     ]);
@@ -172,7 +173,8 @@ class WorkoutScoreDistribution extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.info_outline, size: 20, color: Colors.blueGrey.shade400),
+              Icon(Icons.info_outline,
+                  size: 20, color: Colors.blueGrey.shade400),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -185,8 +187,10 @@ class WorkoutScoreDistribution extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                         'This historical aggregate does not contain score-distribution data. Available score samples and trends can still be reviewed.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: const Color(0xFF64748B))),
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodySmall
+                            ?.copyWith(color: const Color(0xFF64748B))),
                   ],
                 ),
               ),

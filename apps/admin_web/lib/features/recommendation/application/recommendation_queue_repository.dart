@@ -11,7 +11,10 @@ typedef RecommendationQueueRpc = Future<Map<String, Object?>> Function(
 abstract interface class RecommendationDeliveryPresentation {
   bool get sendsToFictionalInbox;
 }
-abstract interface class RecommendationReadOnlyPresentation {bool get readOnly;}
+
+abstract interface class RecommendationReadOnlyPresentation {
+  bool get readOnly;
+}
 
 abstract interface class RecommendationQueueRepository {
   String get organizationId;
@@ -30,11 +33,14 @@ abstract interface class RecommendationQueueRepository {
 /// Deliberately injected transport for the synthetic local checkpoint. No
 /// Firebase registration, production fallback, provider or fixtures are supplied.
 class RpcRecommendationQueueRepository
-    implements RecommendationQueueRepository, RecommendationDeliveryPresentation,RecommendationReadOnlyPresentation {
+    implements
+        RecommendationQueueRepository,
+        RecommendationDeliveryPresentation,
+        RecommendationReadOnlyPresentation {
   RpcRecommendationQueueRepository(
       {required this.organizationId,
       this.sendsToFictionalInbox = false,
-      this.readOnly=false,
+      this.readOnly = false,
       required bool Function() isCurrent,
       required RecommendationQueueRpc invoke})
       : _current = isCurrent,
@@ -106,7 +112,7 @@ class RpcRecommendationQueueRepository
   @override
   Future<QueueGenerationSummary> refresh(String kind, String commandId,
       {String? continuation}) async {
-    if(readOnly)throw const RecommendationQueueUnavailable();
+    if (readOnly) throw const RecommendationQueueUnavailable();
     if (!['trainer', 'content'].contains(kind) || commandId.trim().isEmpty) {
       throw const RecommendationQueueUnavailable();
     }
@@ -132,7 +138,7 @@ class RpcRecommendationQueueRepository
   Future<RecommendationDecisionReceipt> decide(
       RecommendationLead lead, String action, String commandId,
       {String? reason}) async {
-    if(readOnly)throw const RecommendationQueueUnavailable();
+    if (readOnly) throw const RecommendationQueueUnavailable();
     _guard();
     final cleaned = reason?.trim();
     if (lead.organizationId != organizationId ||

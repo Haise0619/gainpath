@@ -22,7 +22,7 @@ const metrics = ['visits', 'bookings', 'coachingMinor'] as const;
 type EventType = typeof eventTypes[number];
 type Metric = typeof metrics[number];
 type Auth = { uid: string; token: Record<string, unknown> } | undefined;
-type Range = { from: number; to: number; branchId?: string };
+type Range = { from: number; to: number; branchId?: string; coachId?: string };
 type CalendarEvent = {
   id: string;
   sourceId: string;
@@ -48,7 +48,8 @@ function readRange(input: Record<string, unknown>): Range {
     || to - from > 42 * day || (from + MALAYSIA_UTC_OFFSET) % day || (to + MALAYSIA_UTC_OFFSET) % day) {
     throw new DomainError('invalid-argument', 'Choose up to 42 complete Malaysia Time calendar days.');
   }
-  return { from, to, ...(input.branchId === undefined ? {} : { branchId: requiredIdentifier(input.branchId, 'branchId') }) };
+  return { from, to, ...(input.branchId === undefined ? {} : { branchId: requiredIdentifier(input.branchId, 'branchId') }),
+    ...(input.coachId === undefined ? {} : { coachId: requiredIdentifier(input.coachId, 'coachId') }) };
 }
 
 function requestedTypes(raw: unknown): EventType[] {
@@ -63,7 +64,11 @@ function requestedTypes(raw: unknown): EventType[] {
 export async function readOperationsCalendar(db: Firestore, auth: Auth, input: Record<string, unknown>, clock = Date.now) {
   requireVerifiedEmail(auth);
   const org = requiredIdentifier(input.organizationId, 'organizationId');
-  const range = readRange(input);
+  const directory = input.action === 'calendarCoaches';
+  const range: Range = directory ? { from: 0, to: 0 } : readRange(input);
+  if (input.action === 'calendarInsights' && range.coachId) {
+    throw new DomainError('invalid-argument', 'Calendar insights are branch-wide.');
+  }
   const scope = { db, org, root: `orgs/${org}`, now: clock(), ...range };
   const store = new FirestoreStore(db);
   const authorize = () => store.transact(async tx => {
@@ -73,7 +78,10 @@ export async function readOperationsCalendar(db: Firestore, auth: Auth, input: R
     }
   });
   await authorize();
-  const result = input.action === 'calendarInsights'
+  const result = directory
+    ? { coaches: (await boundedRows(db.collection(`${scope.root}/coaches`).select('displayName', 'status'), 150))
+      .map(({ id, data }) => ({ id, name: name(data.displayName) ?? id, active: data.status === 'published' })) }
+    : input.action === 'calendarInsights'
     ? await calendarInsights(scope)
     : await calendarEvents(scope, requestedTypes(input.types));
   await authorize();
@@ -133,7 +141,10 @@ async function bookingEvents(scope: ScopedCalendar): Promise<EventSource> {
   const { db, root, from, to, org, now } = scope;
   // The booking contract caps sessions at 60 minutes. One indexed start-time
   // window covers every overlap and avoids a new branch/start composite index.
-  const rows = await boundedRows(db.collection(`${root}/bookings`)
+  let query: Query = db.collection(`${root}/bookings`);
+  if (scope.coachId) query = query.where('coachId', '==', scope.coachId);
+  if (scope.branchId) query = query.where('branchId', '==', scope.branchId);
+  const rows = await boundedRows(query
     .where('startAtMillis', '>=', from - hour).where('startAtMillis', '<', to));
   let incomplete = false;
   const bookings = rows.flatMap(({ id, data }) => {
@@ -191,7 +202,12 @@ async function availabilityEvents(scope: ScopedCalendar): Promise<EventSource> {
   const [policyDoc, directory, coaches] = await Promise.all([
     db.doc(`${root}/settings/booking`).get(),
     boundedRows(db.collection(`${root}/branches`).where('status', '==', 'active').select(), 100),
-    boundedRows(db.collection(`${root}/coaches`).where('status', '==', 'published').select('branchIds', 'displayName'), 150),
+    scope.coachId
+      ? db.doc(`${root}/coaches/${scope.coachId}`).get().then(doc => {
+        const data = doc.data();
+        return data?.status === 'published' ? [{ id: doc.id, data }] : [];
+      })
+      : boundedRows(db.collection(`${root}/coaches`).where('status', '==', 'published').select('branchIds', 'displayName'), 150),
   ]);
   const { timeZone } = bookingPolicy(policyDoc.data());
   if (timeZone !== MALAYSIA_TIME_ZONE) throw new DomainError('failed-precondition', 'The booking timezone requires review.');
@@ -262,6 +278,7 @@ async function availabilityEvents(scope: ScopedCalendar): Promise<EventSource> {
 const categories = new Set(['general', 'maintenance', 'closure', 'promotion', 'event', 'update']);
 
 async function announcementEvents(scope: ScopedCalendar): Promise<EventSource> {
+  if (scope.coachId) return { events: [] };
   const { db, root, org, from, now } = scope;
   // There is no fixed maximum publication length. Index on expiry and filter
   // validity start in memory to retain long-running notices in every view.

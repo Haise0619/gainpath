@@ -9,7 +9,7 @@ void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   testWidgets(
-      'notification switches toggle preferences, reminders is unavailable, and triggers sticky save bar',
+      'working notification switches toggle preferences and trigger sticky save bar',
       (tester) async {
     final repo = PhoneSettingsFake('+60123456789');
     tester.view.physicalSize = const Size(360, 800);
@@ -40,8 +40,8 @@ void main() {
     // Verify notification switches
     expect(find.text('New bookings'), findsOneWidget);
     expect(find.text('Cancellations'), findsOneWidget);
-    expect(find.text('Session reminders'), findsOneWidget);
-    expect(find.text('Unavailable'), findsOneWidget);
+    expect(find.text('Session reminders'), findsNothing);
+    expect(find.text('Unavailable'), findsNothing);
 
     // Toggle New bookings switch
     final newBookingsFinder = find.widgetWithText(SwitchListTile, 'New bookings');
@@ -124,6 +124,20 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+
+        final emailHeight = tester.getSize(find.byKey(const Key('coach-settings-email-box'))).height;
+        expect(tester.getSize(find.byKey(const Key('coach-phone-country'))).height, emailHeight);
+        expect(tester.getSize(find.byKey(const Key('coach-phone-national'))).height, emailHeight);
+
+        final countryText = find.descendant(of: find.byKey(const Key('coach-phone-country')), matching: find.byType(Text)).first;
+        final phoneEditable = find.descendant(of: find.byKey(const Key('coach-phone-national')), matching: find.byType(EditableText));
+        final emailEditable = find.descendant(of: find.byKey(const Key('coach-settings-email-box')), matching: find.byType(EditableText));
+        final countryBorder = InputDecorator.containerOf(tester.element(countryText))!;
+        final phoneBorder = InputDecorator.containerOf(tester.element(phoneEditable))!;
+        final emailBorder = InputDecorator.containerOf(tester.element(emailEditable))!;
+        expect(countryBorder.size.height, closeTo(phoneBorder.size.height, 0.1));
+        expect(emailBorder.size.height, closeTo(phoneBorder.size.height, 0.1));
+        expect(countryBorder.localToGlobal(Offset.zero).dy, closeTo(phoneBorder.localToGlobal(Offset.zero).dy, 0.1));
 
         // Must have 0 layout exceptions when clean
         expect(tester.takeException(), isNull);

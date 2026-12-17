@@ -18,7 +18,9 @@ import 'admin_workout_reporting_ui_test.dart' show WorkoutUiGateway;
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
-  testWidgets('branch scope belongs only to Branch Analytics', (tester) async {
+  testWidgets(
+      'global branch scope stays in Branch Analytics with a local Financial summary',
+      (tester) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -161,7 +163,14 @@ void main() {
         in ReportsCategory.values.where((c) => c != ReportsCategory.branches)) {
       await show(category);
       expect(find.text('Old Gym (inactive)'), findsNothing);
-      expect(find.text('All branches'), findsNothing);
+      expect(
+          find.text('All branches'),
+          category == ReportsCategory.financial
+              ? findsOneWidget
+              : findsNothing);
+      if (category == ReportsCategory.financial) {
+        expect(find.text('Branch financial summary'), findsOneWidget);
+      }
     }
     expect(requests.where((r) => r['action'] == 'list'), hasLength(1));
   });

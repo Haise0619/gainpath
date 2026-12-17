@@ -10,8 +10,8 @@ import 'package:gainpath_mobile/features/identity/presentation/coach/certificati
 class CertGateway extends Fake implements CoachAccountGateway {
   CertGateway(this.backend);
   final String backend;
-  int uploads = 0, submits = 0;
-  bool active = true, failReadback = false;
+  int uploads = 0, submits = 0, archives = 0, approvedCount = 1;
+  bool active = true, failReadback = false, denyList = false;
   final requests = <String>[];
   List<PrivateCoachCertification> records = [
     cert('pending'),
@@ -39,10 +39,22 @@ class CertGateway extends Fake implements CoachAccountGateway {
   }
 
   @override
+  Future<CoachCertificationSummary> loadCertificationSummary() async =>
+      CoachCertificationSummary(
+          approved: approvedCount, verified: approvedCount > 0);
+  @override
+  Future<void> archive(
+      PrivateCoachCertification certification, String requestId) async {
+    archives++;
+    records = [cert('archived')];
+  }
+
+  @override
   String? get certificationCursor => null;
   @override
   Future<List<PrivateCoachCertification>> loadCertifications(
       {String? afterId}) async {
+    if (denyList) throw const CoachRepositoryException('permission-denied');
     if (failReadback && submits > 0) {
       throw const CoachRepositoryException('unavailable');
     }
@@ -66,7 +78,62 @@ class CertGateway extends Fake implements CoachAccountGateway {
 }
 
 void main() {
+  for (final count in [1, 2]) {
+    testWidgets(
+        'archiving approved certificate confirms impact with $count approved',
+        (tester) async {
+      tester.view.physicalSize = const Size(430, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final gateway = CertGateway('Firebase')
+        ..records = [CertGateway.cert('approved')]
+        ..approvedCount = count;
+      await tester.pumpWidget(
+          MaterialApp(home: CertificationsScreen(repository: gateway)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Archive'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+          find.text(count == 1
+              ? 'Archive your last approved certification?'
+              : 'Archive certification?'),
+          findsOneWidget);
+      if (count == 1)
+        expect(find.textContaining('profile inactive'), findsOneWidget);
+      expect(gateway.archives, 0);
+      await tester.tap(find.text('Not now').last);
+      await tester.pumpAndSettle();
+      expect(gateway.archives, 0);
+      await tester.tap(find.text('Archive'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(
+          find.text(count == 1 ? 'Archive and deactivate' : 'Archive').last);
+      await tester.pumpAndSettle();
+      expect(gateway.archives, 1);
+    });
+  }
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  testWidgets('permission failure is distinct from an empty list and can retry',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final gateway = CertGateway('Firebase')
+      ..records = []
+      ..denyList = true;
+    await tester.pumpWidget(
+        MaterialApp(home: CertificationsScreen(repository: gateway)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No certifications yet'), findsNothing);
+    expect(find.text('Upload a certificate'), findsNothing);
+    gateway.denyList = false;
+    await tester.tap(find.text('Retry loading certifications'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No certifications yet'), findsOneWidget);
+    expect(find.text('Upload a certificate'), findsOneWidget);
+  });
   for (final backend in ['Mock', 'Firebase']) {
     testWidgets(
         '$backend supplies the same canonical certification cards and friendly statuses',

@@ -26,6 +26,30 @@ Map<String, Object?> event({
     };
 
 void main() {
+  test('coach selection scopes standard events and separate class adapter',
+      () async {
+    final requests = <Map<String, Object?>>[];
+    final repo = FirebaseOperationsCalendarRepository((input) async {
+      requests.add(input);
+      return {
+        'events': [
+          {...event(), 'coachId': 'coach'}
+        ],
+        'unavailable': []
+      };
+    }, groupClasses: (action, data) async {
+      expect(action, 'calendar');
+      expect(data['coachId'], 'coach');
+      return {'classes': []};
+    });
+    final result = await repo.loadEvents(
+        start: _from,
+        end: _to,
+        types: CalendarEventType.values.toSet(),
+        coachId: 'coach');
+    expect(requests.single['coachId'], 'coach');
+    expect(result.events.single.coachId, 'coach');
+  });
   test('bounds and scopes read requests and deduplicates stable IDs', () async {
     final warning =
         event(id: 'announcement:x', type: 'announcement', branch: null);

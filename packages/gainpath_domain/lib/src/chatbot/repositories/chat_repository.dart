@@ -25,6 +25,7 @@ class ChatFailure implements Exception {
 abstract class ChatRepository {
   List<ChatMessage> get chatSeed;
   List<String> get savedAdvice;
+  ChatMessage savedMessage(String text) => ChatMessage(text, false);
   List<FaqPrompt> get faqPrompts;
   String buildProgressAuditReply();
   bool get isLive => false;

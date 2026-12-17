@@ -11,10 +11,12 @@ class AdminCoachScheduleRoute extends StatefulWidget {
   const AdminCoachScheduleRoute(
       {super.key,
       required this.session,
+      this.onReturn,
       required this.repository,
       required this.coachId,
       this.initialBranchId,
       this.initialLocalDate});
+  final VoidCallback? onReturn;
   final AuthSession session;
   final CoachAvailabilityRepository repository;
   final String coachId;
@@ -48,6 +50,7 @@ class _AdminCoachScheduleRouteState extends State<AdminCoachScheduleRoute> {
       builder: (context, state) => guard!.isCurrent()
           ? AdminCoachScheduleView(
               repository: widget.repository,
+              onReturn: widget.onReturn,
               coachId: widget.coachId,
               initialBranchId: widget.initialBranchId,
               initialLocalDate: widget.initialLocalDate,

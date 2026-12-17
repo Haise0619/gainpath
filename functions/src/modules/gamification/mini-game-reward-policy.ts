@@ -6,7 +6,7 @@ import {InputValidationError} from '../../platform/validation';
 export const MINI_GAME_REWARD_RELEASE_APPROVED = false;
 export const MINI_GAME_REWARD_ACCEPTED_VERIFICATION_VERSIONS: readonly string[] = Object.freeze([]);
 export const MINI_GAME_REWARD_TIMEZONE = 'Asia/Kuala_Lumpur' as const;
-export const MINI_GAME_REWARD_GAME_IDS = Object.freeze(['move-catch-v1']);
+export const MINI_GAME_REWARD_GAME_IDS = Object.freeze(['move-catch-v1', 'reach-tap-v1']);
 export interface MiniGameRewardGamePolicy {gameId: string; points: number; dailyClaimLimit: number}
 export interface MiniGameRewardPolicy {
   schemaVersion: 1; revision: number; version: string; enabled: false;
@@ -23,7 +23,7 @@ export function defaultMiniGameRewardPolicy(): MiniGameRewardPolicy {
 }
 export function validateMiniGameRewardFields(data: DocumentData): Pick<MiniGameRewardPolicy, 'dailyPointsCap' | 'games'> {
   if (!rewardInteger(data.dailyPointsCap, 0, 10000) || !Array.isArray(data.games)
-      || data.games.length !== MINI_GAME_REWARD_GAME_IDS.length) throw new InputValidationError('Invalid mini-game reward policy.');
+      || (data.games.length < 1 || data.games.length > MINI_GAME_REWARD_GAME_IDS.length)) throw new InputValidationError('Invalid mini-game reward policy.');
   const games: MiniGameRewardGamePolicy[] = [];
   for (const value of data.games) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new InputValidationError('Invalid game reward configuration.');
@@ -34,6 +34,7 @@ export function validateMiniGameRewardFields(data: DocumentData): Pick<MiniGameR
         || !rewardInteger(game.dailyClaimLimit, 0, 1)) throw new InputValidationError('Only supported games and at most one claim per game per day are allowed.');
     games.push({gameId: game.gameId, points: game.points, dailyClaimLimit: game.dailyClaimLimit});
   }
+  if (!games.some(game => game.gameId === 'move-catch-v1')) throw new InputValidationError('Move & Catch policy is required.');
   return {dailyPointsCap: data.dailyPointsCap, games: games.sort((a, b) => a.gameId.localeCompare(b.gameId))};
 }
 export function parseMiniGameRewardPolicy(data: DocumentData | undefined, organizationId: string): MiniGameRewardPolicy {

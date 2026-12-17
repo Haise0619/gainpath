@@ -184,7 +184,7 @@ class AdminCommerceReport {
         'Basis',
         coach
             ? 'Booking outcomes: created cohort; consultation/review counts: event dates. Consultation completion rate = (completed outcomes - missing consultation records) / all created bookings; cancellation rate = cancelled / all created bookings.'
-            : 'Current tier census ignores dates/plan filter. Confirmed Sandbox receipts exclude refund/reconciliation cases; not net revenue or profit. Approved refund is not transferred. Previous period uses the same duration.'
+            : 'Current tier census ignores dates/plan filter. Recorded payments exclude refund/reconciliation cases; not net revenue or profit. Approved refund is not transferred. Previous period uses the same duration.'
       ],
       if (!coach) ...[
         ['Current tier', 'Members'],

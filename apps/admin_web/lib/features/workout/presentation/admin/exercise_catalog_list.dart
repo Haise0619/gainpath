@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,8 @@ class ExerciseCatalogList extends StatefulWidget {
     required this.onAdd,
     required this.onEdit,
     this.onDelete,
+    this.canDelete,
+    this.onArchive,
     this.onStatusChange,
     this.busy = false,
     this.error,
@@ -31,6 +34,8 @@ class ExerciseCatalogList extends StatefulWidget {
   final VoidCallback onReload, onAdd;
   final void Function(TutorialVideo) onEdit;
   final void Function(TutorialVideo)? onDelete;
+  final bool Function(TutorialVideo)? canDelete;
+  final void Function(TutorialVideo)? onArchive;
   final void Function(TutorialVideo, ExerciseCatalogStatus)? onStatusChange;
 
   bool get blocked => busy || error != null;
@@ -102,12 +107,12 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
 
     switch (_selectedSort) {
       case 'Name (A–Z)':
-        list.sort((a, b) =>
-            a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+        list.sort(
+            (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
         break;
       case 'Name (Z–A)':
-        list.sort((a, b) =>
-            b.title.toLowerCase().compareTo(a.title.toLowerCase()));
+        list.sort(
+            (a, b) => b.title.toLowerCase().compareTo(a.title.toLowerCase()));
         break;
       case 'Category':
         list.sort((a, b) {
@@ -155,7 +160,7 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Close'),
+            child: Text('Close'),
           ),
         ],
       ),
@@ -175,13 +180,10 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
           if (widget.catalogOnly) ...[
             Text(
               'Exercise Catalog',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
-                  ),
+              style: AdminPageHeadingStyle.title(context),
             ),
-            const SizedBox(height: 6),
-            const Text(
+            const SizedBox(height: 4),
+            Text(
               'Build routines with AI-tracked and video-guided timed exercises. Tracking availability is checked by the system.',
               style: TextStyle(fontSize: 14, color: AppColors.inkSoft),
             ),
@@ -310,7 +312,7 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
                   ),
                   TextButton(
                     onPressed: widget.onReload,
-                    child: const Text('Reload',
+                    child: Text('Reload',
                         style: TextStyle(
                             color: AppColors.danger,
                             fontWeight: FontWeight.w700)),
@@ -406,51 +408,50 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
                             child: SizedBox(
                               height: 38,
                               child: TextField(
-                              controller: _searchController,
-                              onChanged: (val) =>
-                                  setState(() => _searchQuery = val),
-                              style: const TextStyle(fontSize: 13),
-                              decoration: InputDecoration(
-                                hintText:
-                                    'Search by name, category, or ID…',
-                                hintStyle: const TextStyle(
-                                    fontSize: 12.5, color: AppColors.inkSoft),
-                                prefixIcon: const Icon(Icons.search_rounded,
-                                    size: 18, color: AppColors.inkSoft),
-                                suffixIcon: _searchQuery.isNotEmpty
-                                    ? IconButton(
-                                        icon: const Icon(Icons.clear_rounded,
-                                            size: 16),
-                                        onPressed: () {
-                                          _searchController.clear();
-                                          setState(() => _searchQuery = '');
-                                        },
-                                      )
-                                    : null,
-                                contentPadding:
-                                    const EdgeInsets.symmetric(vertical: 0),
-                                filled: true,
-                                fillColor:
-                                    AppColors.surfaceAlt.withValues(alpha: 0.5),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide:
-                                      const BorderSide(color: AppColors.hairline),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide:
-                                      const BorderSide(color: AppColors.hairline),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide:
-                                      const BorderSide(color: AppColors.primary),
+                                controller: _searchController,
+                                onChanged: (val) =>
+                                    setState(() => _searchQuery = val),
+                                style: const TextStyle(fontSize: 13),
+                                decoration: InputDecoration(
+                                  hintText: 'Search by name, category, or ID…',
+                                  hintStyle: const TextStyle(
+                                      fontSize: 12.5, color: AppColors.inkSoft),
+                                  prefixIcon: const Icon(Icons.search_rounded,
+                                      size: 18, color: AppColors.inkSoft),
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(Icons.clear_rounded,
+                                              size: 16),
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                        )
+                                      : null,
+                                  contentPadding:
+                                      const EdgeInsets.symmetric(vertical: 0),
+                                  filled: true,
+                                  fillColor: AppColors.surfaceAlt
+                                      .withValues(alpha: 0.5),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(
+                                        color: AppColors.hairline),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(
+                                        color: AppColors.hairline),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: const BorderSide(
+                                        color: AppColors.primary),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
 
                           // Category Dropdown
                           _dropdownContainer(
@@ -507,8 +508,7 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
                                 ],
                                 onChanged: (val) {
                                   if (val != null) {
-                                    setState(
-                                        () => _selectedTrackingMode = val);
+                                    setState(() => _selectedTrackingMode = val);
                                   }
                                 },
                               ),
@@ -550,9 +550,9 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
                           if (_hasActiveLocalFilters)
                             TextButton.icon(
                               onPressed: _resetLocalFilters,
-                              icon: const Icon(Icons.clear_all_rounded,
-                                  size: 16),
-                              label: const Text('Reset',
+                              icon:
+                                  const Icon(Icons.clear_all_rounded, size: 16),
+                              label: Text('Reset',
                                   style: TextStyle(fontSize: 12)),
                               style: TextButton.styleFrom(
                                 foregroundColor: AppColors.inkSoft,
@@ -1134,7 +1134,7 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
         ),
       );
     }
-    return const Text('No media',
+    return Text('No media',
         style: TextStyle(fontSize: 12, color: AppColors.inkSoft));
   }
 
@@ -1212,8 +1212,7 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
           icon: const Icon(Icons.play_circle_outline, size: 20),
           color: AppColors.primary,
           visualDensity: VisualDensity.compact,
-          onPressed:
-              widget.busy ? null : () => _openPreview(context, item),
+          onPressed: widget.busy ? null : () => _openPreview(context, item),
         ),
 
       // Primary Action: Edit (or Restore if archived)
@@ -1221,7 +1220,7 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
         OutlinedButton.icon(
           onPressed: widget.blocked ? null : () => widget.onEdit(item),
           icon: const Icon(Icons.edit_outlined, size: 14),
-          label: const Text('Edit', style: TextStyle(fontSize: 12)),
+          label: Text('Edit', style: TextStyle(fontSize: 12)),
           style: OutlinedButton.styleFrom(
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1235,10 +1234,10 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
           key: ValueKey('exercise-status-${item.id}'),
           onPressed: widget.blocked
               ? null
-              : () => widget.onStatusChange!(
-                  item, ExerciseCatalogStatus.inactive),
+              : () =>
+                  widget.onStatusChange!(item, ExerciseCatalogStatus.inactive),
           icon: const Icon(Icons.unarchive_outlined, size: 15),
-          label: const Text('Restore', style: TextStyle(fontSize: 12)),
+          label: Text('Restore', style: TextStyle(fontSize: 12)),
           style: TextButton.styleFrom(
             visualDensity: VisualDensity.compact,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1246,7 +1245,9 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
         ),
 
       // Secondary Actions More Menu
-      if (widget.onStatusChange != null || widget.onDelete != null)
+      if (widget.onStatusChange != null ||
+          widget.onArchive != null ||
+          (widget.onDelete != null && (widget.canDelete?.call(item) ?? true)))
         PopupMenuButton<String>(
           key: ValueKey('exercise-more-${item.id}'),
           tooltip: 'More actions',
@@ -1259,14 +1260,15 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
                   ? ExerciseCatalogStatus.inactive
                   : ExerciseCatalogStatus.active;
               widget.onStatusChange!(item, next);
-            } else if (action == 'restore' &&
-                widget.onStatusChange != null) {
+            } else if (action == 'restore' && widget.onStatusChange != null) {
               widget.onStatusChange!(item, ExerciseCatalogStatus.inactive);
             } else if (action == 'copy_id') {
               Clipboard.setData(ClipboardData(text: item.id));
               showToast(context, 'Copied ID: ${item.id}');
             } else if (action == 'delete' && widget.onDelete != null) {
               widget.onDelete!(item);
+            } else if (action == 'archive' && widget.onArchive != null) {
+              widget.onArchive!(item);
             }
           },
           itemBuilder: (context) => [
@@ -1309,7 +1311,25 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
                 ),
               ),
             ),
-            if (!item.archived && widget.onDelete != null)
+            if (!item.archived && widget.onArchive != null)
+              PopupMenuItem(
+                key: ValueKey('exercise-archive-${item.id}'),
+                value: 'archive',
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.archive_outlined, size: 16),
+                      SizedBox(width: 8),
+                      Text('Archive exercise'),
+                    ],
+                  ),
+                ),
+              ),
+            if (widget.onDelete != null &&
+                (widget.canDelete?.call(item) ?? true))
               PopupMenuItem(
                 key: ValueKey('exercise-delete-${item.id}'),
                 value: 'delete',
@@ -1370,7 +1390,7 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
+            Text(
               'No exercises found',
               style: TextStyle(
                 fontSize: 16,
@@ -1379,14 +1399,14 @@ class _ExerciseCatalogListState extends State<ExerciseCatalogList> {
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'No exercises match the selected filters or search keyword.',
               style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
             ),
             const SizedBox(height: 16),
             FilledButton.tonal(
               onPressed: _resetAllFilters,
-              child: const Text('Reset all filters'),
+              child: Text('Reset all filters'),
             ),
           ],
         ),

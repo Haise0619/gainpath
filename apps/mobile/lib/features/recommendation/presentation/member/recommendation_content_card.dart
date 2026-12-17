@@ -162,7 +162,7 @@ class _FeaturedRoutineCard extends StatelessWidget {
           child: Stack(
             children: [
               AspectRatio(
-                aspectRatio: useTallCover ? 16 / 9 : 2.5,
+                aspectRatio: useTallCover ? 16 / 9 : 2.0,
                 child: artwork,
               ),
               if (!useTallCover && level.isNotEmpty)

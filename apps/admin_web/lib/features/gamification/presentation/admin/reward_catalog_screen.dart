@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/validation/admin_input_validation.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import '../../../../navigation/admin_breadcrumb.dart';
@@ -577,6 +578,7 @@ class _RewardFormPageState extends State<_RewardFormPage> {
   Widget _form(BuildContext context) {
     return Form(
       key: _formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -590,8 +592,9 @@ class _RewardFormPageState extends State<_RewardFormPage> {
                   controller: _title,
                   decoration:
                       const InputDecoration(labelText: 'Title', isDense: true),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Enter a reward title.'
+                      : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -609,9 +612,10 @@ class _RewardFormPageState extends State<_RewardFormPage> {
                   controller: _imageUrl,
                   decoration: const InputDecoration(
                       labelText: 'Image URL', isDense: true),
-                  validator: (v) =>
-                      !widget.live && (v == null || v.trim().isEmpty)
-                          ? 'Required'
+                  validator: (v) => widget.live
+                      ? AdminInputValidation.rewardImage(v)
+                      : (v == null || v.trim().isEmpty)
+                          ? 'Enter an image URL.'
                           : null,
                 ),
                 const SizedBox(height: 12),

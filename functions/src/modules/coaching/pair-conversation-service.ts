@@ -6,6 +6,7 @@ import { allowed, integer, object } from './coach-availability-contracts';
 import { currentBookingMembership, requireBookingOrganization } from './booking-validation';
 import { storedBooking, type StoredBooking } from './booking-record';
 import type { ConversationStore, ConversationTransaction } from './pair-conversation-store';
+import { storedChatAttachment, type ChatAttachment } from './pair-chat-media-types';
 
 const FOLLOW_UP = 48 * 3600000;
 const PAGE = 50;
@@ -14,11 +15,11 @@ export interface ConversationContext {
   bookingId: string; kind: 'current' | 'next' | 'follow_up'; startAtMillis: number; endAtMillis: number;
   timeZone: string; durationMinutes: number; status: string; followUpUntilMillis?: number; dateLabel: string; followUpLabel?: string;
 }
-export interface PairMessage { id: string; orderKey: string; senderRole: 'member' | 'coach' | 'system'; text: string; sentAtMillis: number; sourceBookingId?: string; sourceBookingLabel?: string }
+export interface PairMessage { id: string; orderKey: string; senderRole: 'member' | 'coach' | 'system'; text: string; sentAtMillis: number; sourceBookingId?: string; sourceBookingLabel?: string; attachment?:ChatAttachment }
 interface Cursor { at: number; source: string; doc: string }
 export interface PairSummary { peerId: string; name: string; conversationId: string; preview?: string; updatedAtMillis?: number; unreadCount: number }
 export interface PairResponse {
-  schemaVersion: 2; conversationId: string; memberId: string; coachId: string; peerName: string; serverNowMillis: number;
+  schemaVersion: 2|3; conversationId: string; memberId: string; coachId: string; peerName: string; serverNowMillis: number;
   canSend: boolean; reason: string; context?: ConversationContext; messages: PairMessage[]; unreadCount: number;
   nextBefore?: string; conversations?: PairSummary[]; nextInboxCursor?: string;
 }
@@ -62,7 +63,7 @@ async function activeBranches(tx: ConversationTransaction, org: string, ids: rea
   const active = await Promise.all(ids.map(async id => (await tx.get(`orgs/${org}/branches/${id}`))?.status === 'active' ? id : null));
   return active.filter((id): id is string => id !== null);
 }
-export async function pairConversation(store: ConversationStore, auth: { uid: string; token: Record<string, unknown> } | undefined, raw: unknown, clock = Date.now): Promise<PairResponse> {
+export async function pairConversation(store: ConversationStore, auth: { uid: string; token: Record<string, unknown> } | undefined, raw: unknown, clock = Date.now, media:{includeMedia?:boolean;attachment?:ChatAttachment}={}): Promise<PairResponse> {
   requireVerifiedEmail(auth);
   const input = object(raw);
   allowed(input, ['schemaVersion', 'organizationId', 'bookingId', 'peerId', 'action', 'requestId', 'text', 'before', 'inboxCursor', 'markRead']);
@@ -82,7 +83,7 @@ export async function pairConversation(store: ConversationStore, auth: { uid: st
     await requireBookingOrganization(tx, org);
     if (!['member', 'coach'].includes(actor.role)) throw new DomainError('permission-denied', 'Only consultation participants can access conversations.');
     const branches = actor.role === 'coach' ? await activeBranches(tx, org, actor.branchIds) : undefined;
-    const empty: PairResponse = { schemaVersion: 2, conversationId: '', memberId: '', coachId: '', peerName: '', serverNowMillis: now, canSend: false, reason: '', messages: [], unreadCount: 0 };
+    const empty: PairResponse = { schemaVersion: media.includeMedia?3:2, conversationId: '', memberId: '', coachId: '', peerName: '', serverNowMillis: now, canSend: false, reason: '', messages: [], unreadCount: 0 };
     if (action === 'inbox') {
       if (sending || input.bookingId !== undefined || input.peerId !== undefined || before) throw new InputValidationError('Invalid inbox request.');
       const after = input.inboxCursor === undefined ? undefined : requiredIdentifier(input.inboxCursor, 'inboxCursor');
@@ -142,7 +143,7 @@ export async function pairConversation(store: ConversationStore, auth: { uid: st
     const peerName = name(person?.displayName ?? (person?.fields as any)?.displayName, actor.role === 'member' ? 'Coach' : 'Member');
     const receiptPath = `${root}/receipts/${keyOf(uid, request ?? 'read')}`;
     const receipt = sending ? await tx.get(receiptPath) : undefined;
-    const fingerprint = keyOf(org, member, coach, text);
+    const fingerprint = media.attachment?keyOf(org,member,coach,text,media.attachment.id):keyOf(org, member, coach, text);
     if (receipt && receipt.fingerprint !== fingerprint) throw new DomainError('already-exists', 'Request already used for another message.');
     if (sending && !receipt && !access.canSend) throw new DomainError('failed-precondition', access.reason);
     const candidates: { message: PairMessage; cursor: Cursor }[] = [];
@@ -155,7 +156,10 @@ export async function pairConversation(store: ConversationStore, auth: { uid: st
       for (const row of rows) {
         const m = row.data;
         if (!['member', 'coach'].includes(String(m.senderRole)) || typeof m.text !== 'string' || !m.text.trim() || m.text.length > 500 || !Number.isSafeInteger(m.sentAtMillis)) throw new DomainError('failed-precondition', 'Message history requires review.');
-        candidates.push({ message: { id: keyOf(source.source, row.id), orderKey: source.source + '/' + row.id, senderRole: source.booking && m.schemaVersion === 1 && m.senderRole === 'coach' && m.text.startsWith('[Automated Notice]: Session cancelled by coach.') ? 'system' : m.senderRole as 'member' | 'coach', text: m.text, sentAtMillis: Number(m.sentAtMillis), ...(source.booking ? { sourceBookingId: source.booking, sourceBookingLabel: source.label } : {}) }, cursor: { at: Number(m.sentAtMillis), source: source.source, doc: row.id } });
+        const attachment=m.attachment===undefined?undefined:storedChatAttachment(m.attachment);
+        const placeholder=attachment?.kind==='image'?'[Photo]':'[Video]';
+        const visibleText=attachment&&!media.includeMedia?(m.text===placeholder?placeholder:`${placeholder} ${m.text}`.slice(0,500)):m.text;
+        candidates.push({ message: { id: keyOf(source.source, row.id), orderKey: source.source + '/' + row.id, senderRole: source.booking && m.schemaVersion === 1 && m.senderRole === 'coach' && m.text.startsWith('[Automated Notice]: Session cancelled by coach.') ? 'system' : m.senderRole as 'member' | 'coach', text: visibleText, sentAtMillis: Number(m.sentAtMillis), ...(source.booking ? { sourceBookingId: source.booking, sourceBookingLabel: source.label } : {}),...(attachment&&media.includeMedia?{attachment}:{}) }, cursor: { at: Number(m.sentAtMillis), source: source.source, doc: row.id } });
       }
     }
     candidates.sort((a, b) => b.cursor.at - a.cursor.at || (a.cursor.source === b.cursor.source ? (a.cursor.doc === b.cursor.doc ? 0 : a.cursor.doc < b.cursor.doc ? 1 : -1) : a.cursor.source < b.cursor.source ? 1 : -1));
@@ -166,7 +170,7 @@ export async function pairConversation(store: ConversationStore, auth: { uid: st
     if (sending && !receipt) {
       if (count >= 1000000) throw new DomainError('resource-exhausted', 'Message limit reached.');
       const id = String(count + 1).padStart(10, '0');
-      const message = { senderRole: actor.role as 'member' | 'coach', text, sentAtMillis: now };
+      const message = { senderRole: actor.role as 'member' | 'coach', text, sentAtMillis: now,...(media.attachment?{attachment:storedChatAttachment(media.attachment)}:{}) };
       tx.create(`${root}/messages/${id}`, message);
       tx.create(receiptPath, { fingerprint, messageId: id, createdAtMillis: now });
       next.count = count + 1;
@@ -178,7 +182,7 @@ export async function pairConversation(store: ConversationStore, auth: { uid: st
       if (actor.role === 'member') next.memberRead = next.coachSent; else next.coachRead = next.memberSent;
     }
     if ((sending && !receipt) || (input.markRead === true && !before && state && (next.memberRead !== state.memberRead || next.coachRead !== state.coachRead))) tx.set(root, next);
-    return { schemaVersion: 2, conversationId: root.split('/').at(-1)!, memberId: member, coachId: coach, peerName, serverNowMillis: now, ...access, messages, unreadCount: Math.max(0, actor.role === 'member' ? next.coachSent - next.memberRead : next.memberSent - next.coachRead),
+    return { schemaVersion: media.includeMedia?3:2, conversationId: root.split('/').at(-1)!, memberId: member, coachId: coach, peerName, serverNowMillis: now, ...access, messages, unreadCount: Math.max(0, actor.role === 'member' ? next.coachSent - next.memberRead : next.memberSent - next.coachRead),
       ...(candidates.length > PAGE ? { nextBefore: Buffer.from(JSON.stringify(selected.at(-1)!.cursor)).toString('base64url') } : {}) };
   });
 }

@@ -1,6 +1,7 @@
 import {beforeEach, expect, it} from 'vitest';
 import {rewardCatalogCommand} from '../src/modules/gamification/reward-catalog-service';
 import {rewardsCommand} from '../src/modules/gamification/verified-rewards-service';
+import type {TransactionPort} from '../src/platform/firestore/store';
 import {seed, org, now, adminAuth, auth, identity, path} from './reward-journey-fixture';
 let store: ReturnType<typeof seed>;
 const admin = (action: string, fields = {}) => rewardCatalogCommand(store, adminAuth, {schemaVersion:1, organizationId:org, action, ...fields}, () => now);
@@ -76,6 +77,74 @@ it('removal blocks new redemption but keeps confirmed voucher retry/inspection a
   expect(await member('redeem',request)).toEqual(issued);
   await expect(member('redeem',{...request,requestId:'another'})).rejects.toThrow();
   expect((await member('voucher',{redemptionId:issued.redemption.redemptionId})).redemption).toMatchObject({status:'issued',points:137});
+});
+it('permanently deletes an unredeemed reward and both catalog index entries', async () => {
+  await admin('savePoints', input);
+  const request = {requestId:'delete',itemId:'bottle',baseItemRevision:1};
+  await expect(rewardCatalogCommand(store, auth, {
+    schemaVersion: 1, organizationId: org, action: 'deletePoints', ...request,
+  }, () => now)).rejects.toMatchObject({code:'permission-denied'});
+  await expect(admin('deletePoints', {...request,baseItemRevision:0})).rejects.toMatchObject({
+    code:'aborted', message:expect.stringContaining('Refresh'),
+  });
+  const result = await admin('deletePoints', request);
+  expect(await admin('deletePoints', request)).toEqual(result);
+  expect(store.documents.has(path('rewardItems','bottle'))).toBe(false);
+  expect(store.documents.get(path('rewardShops','current'))).toMatchObject({
+    itemIds:[], catalogItemIds:[],
+  });
+  expect((await admin('pointsOverview')).items).toEqual([]);
+});
+it('blocks deletion after a voucher is issued and preserves history through archive', async () => {
+  await admin('savePoints', input);
+  const redeem = {itemId:'bottle',requestId:'voucher',expectedPointCost:137,expectedItemRevision:1};
+  const issued = await member('redeem', redeem);
+  const before = structuredClone([...store.documents]);
+  await expect(admin('deletePoints', {requestId:'delete',itemId:'bottle',baseItemRevision:1}))
+    .rejects.toMatchObject({code:'failed-precondition',message:expect.stringMatching(/redemption.+Archive/)});
+  expect([...store.documents]).toEqual(before);
+  await admin('retirePoints', {requestId:'archive',itemId:'bottle',baseItemRevision:1});
+  await expect(admin('deletePoints', {requestId:'delete-archived',itemId:'bottle',baseItemRevision:2}))
+    .rejects.toMatchObject({code:'failed-precondition',message:expect.stringContaining('redemption')});
+  expect(await member('redeem', redeem)).toEqual(issued);
+  expect(store.documents.get(path('rewardBalances','member'))?.points).toBe(863);
+});
+it('permanent deletion removes only the matching legacy references without changing conversion', async () => {
+  await admin('configure',{requestId:'legacy',pointsPerUnit:500,unitValueMinor:50,enabled:true});
+  await admin('publish',{requestId:'publish',itemId:'item',draftRevision:1,baseItemRevision:0,pointCost:500,valueMinor:50,stockToAdd:10,validityDays:10,conditions:'Terms',collectionInstructions:'Desk'});
+  const before = structuredClone(store.documents.get(path('rewardPolicies','current'))!);
+  await admin('savePoints', input);
+  await admin('deletePoints', {requestId:'delete-legacy',itemId:'item',baseItemRevision:1});
+  expect(store.documents.get(path('rewardPolicies','current'))).toEqual({
+    ...before,itemIds:[],catalogItemIds:[],
+  });
+  expect((await admin('pointsOverview')).items).toEqual([expect.objectContaining({itemId:'bottle'})]);
+});
+it('retains the reward if redemption history cannot be checked', async () => {
+  await admin('savePoints', input);
+  const unavailable = {
+    transact: <T>(work: (tx: TransactionPort) => Promise<T>) =>
+      store.transact(tx => work({...tx, queryDocuments: undefined})),
+  };
+  await expect(rewardCatalogCommand(unavailable, adminAuth, {
+    schemaVersion: 1, organizationId: org, action: 'deletePoints',
+    requestId:'delete',itemId:'bottle',baseItemRevision:1,
+  }, () => now)).rejects.toMatchObject({
+    code: 'unavailable', message: expect.stringContaining('Redemption history'),
+  });
+  expect(store.documents.has(path('rewardItems','bottle'))).toBe(true);
+});
+it('cannot permanently delete a reward and issue its voucher concurrently', async () => {
+  await admin('savePoints', input);
+  const [deletion, issuance] = await Promise.allSettled([
+    admin('deletePoints', {requestId:'delete',itemId:'bottle',baseItemRevision:1}),
+    member('redeem', {requestId:'issue',itemId:'bottle',expectedPointCost:137,expectedItemRevision:1}),
+  ]);
+  expect(deletion.status).not.toBe(issuance.status);
+  const issued = issuance.status === 'fulfilled';
+  expect(store.documents.has(path('rewardItems','bottle'))).toBe(issued);
+  expect(store.documents.get(path('rewardBalances','member'))?.points)
+    .toBe(issued ? 863 : 1000);
 });
 it('invalid input and unauthorized Admin cannot create partial shop or item writes', async () => {
   const before=JSON.stringify([...store.documents]);

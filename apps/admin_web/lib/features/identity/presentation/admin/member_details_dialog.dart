@@ -5,6 +5,7 @@ import 'package:gainpath_domain/identity.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import 'package:gainpath_domain/membership.dart';
 import 'member_membership_verification_panel.dart';
+import 'admin_account_access_dialog.dart';
 
 class MemberDetailsDialog extends StatefulWidget {
   const MemberDetailsDialog({
@@ -12,11 +13,15 @@ class MemberDetailsDialog extends StatefulWidget {
     required this.memberId,
     required this.repository,
     this.verificationRepository,
+    this.accountAccessRequest,
+    this.onAccountChanged,
   });
 
   final String memberId;
   final AdminMemberDirectoryRepository repository;
   final MembershipVerificationRepository? verificationRepository;
+  final AdminAccountAccessRequest? accountAccessRequest;
+  final VoidCallback? onAccountChanged;
 
   @override
   State<MemberDetailsDialog> createState() => _MemberDetailsDialogState();
@@ -412,8 +417,16 @@ class _MemberDetailsDialogState extends State<MemberDetailsDialog> {
           !label.contains('workout') &&
           !label.contains('appointment') &&
           !label.contains('subscription') &&
-          !['gender', 'ageBracket', 'age', 'heightCm', 'weightKg', 'experience', 'activity', 'goals']
-              .contains(label);
+          ![
+            'gender',
+            'ageBracket',
+            'age',
+            'heightCm',
+            'weightKg',
+            'experience',
+            'activity',
+            'goals'
+          ].contains(label);
     }).toList();
 
     return Column(
@@ -466,63 +479,62 @@ class _MemberDetailsDialogState extends State<MemberDetailsDialog> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final isWide = constraints.maxWidth > 480;
-                    if (isWide) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _field('Email', details.member.email),
-                                _field('Member ID', details.member.id),
-                                _field('Organization', details.organizationId),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 24),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _field('Membership status',
-                                    details.member.statusLabel),
-                                _field(
-                                  'Branches',
-                                  details.branchIds.isEmpty
-                                      ? 'None recorded'
-                                      : details.branchIds.join(', '),
-                                ),
-                                _field('Joined (local time)',
-                                    _date(details.createdAtMillis)),
-                                _field('Last updated (local time)',
-                                    _date(details.updatedAtMillis)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    }
-                    return Column(
+                  if (isWide) {
+                    return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _field('Email', details.member.email),
-                        _field('Member ID', details.member.id),
-                        _field('Organization', details.organizationId),
-                        _field(
-                            'Membership status', details.member.statusLabel),
-                        _field(
-                          'Branches',
-                          details.branchIds.isEmpty
-                              ? 'None recorded'
-                              : details.branchIds.join(', '),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _field('Email', details.member.email),
+                              _field('Member ID', details.member.id),
+                              _field('Organization', details.organizationId),
+                            ],
+                          ),
                         ),
-                        _field('Joined (local time)',
-                            _date(details.createdAtMillis)),
-                        _field('Last updated (local time)',
-                            _date(details.updatedAtMillis)),
+                        const SizedBox(width: 24),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _field('Membership status',
+                                  details.member.statusLabel),
+                              _field(
+                                'Branches',
+                                details.branchIds.isEmpty
+                                    ? 'None recorded'
+                                    : details.branchIds.join(', '),
+                              ),
+                              _field('Joined (local time)',
+                                  _date(details.createdAtMillis)),
+                              _field('Last updated (local time)',
+                                  _date(details.updatedAtMillis)),
+                            ],
+                          ),
+                        ),
                       ],
                     );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _field('Email', details.member.email),
+                      _field('Member ID', details.member.id),
+                      _field('Organization', details.organizationId),
+                      _field('Membership status', details.member.statusLabel),
+                      _field(
+                        'Branches',
+                        details.branchIds.isEmpty
+                            ? 'None recorded'
+                            : details.branchIds.join(', '),
+                      ),
+                      _field('Joined (local time)',
+                          _date(details.createdAtMillis)),
+                      _field('Last updated (local time)',
+                          _date(details.updatedAtMillis)),
+                    ],
+                  );
                 },
               ),
               if (generalExtra.isNotEmpty) ...[
@@ -884,136 +896,158 @@ class _MemberDetailsDialogState extends State<MemberDetailsDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Member details',
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close member details',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-            const Text(
-              'Read-only organization membership record',
-              style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            if (_loading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(40),
-                  child: CircularProgressIndicator(),
-                ),
-              ),
-            if (_failed) ...[
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.dangerTint,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: AppColors.danger.withValues(alpha: 0.3)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline_rounded,
-                        color: AppColors.danger),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text(
-                        'Could not load this member. The record or your Admin access may have changed.',
-                        style: TextStyle(
-                          color: AppColors.danger,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                        ),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Member details',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
                       ),
                     ),
-                    TextButton(
-                      onPressed: _load,
-                      child: const Text('Retry'),
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close member details',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
               ),
-            ],
-            if (details != null) ...[
-              _buildHeroHeader(details),
-              const SizedBox(height: 14),
-              _buildTabBar(),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: IndexedStack(
-                    index: _selectedTab,
+              if (details != null &&
+                  !details.readOnly &&
+                  widget.accountAccessRequest != null)
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final changed = await showAdminAccountAccess(
+                      context,
+                      targetId: widget.memberId,
+                      targetRole: 'member',
+                      name: details.member.name,
+                      request: widget.accountAccessRequest!,
+                    );
+                    if (changed && mounted) {
+                      widget.onAccountChanged?.call();
+                      await _load();
+                    }
+                  },
+                  icon: const Icon(Icons.manage_accounts_outlined),
+                  label: const Text('Manage account'),
+                )
+              else
+                const Text(
+                  'Read-only organization membership record',
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+                ),
+              const SizedBox(height: 16),
+              if (_loading)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(40),
+                    child: CircularProgressIndicator(),
+                  ),
+                ),
+              if (_failed) ...[
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.dangerTint,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: AppColors.danger.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
                     children: [
-                      _buildOverviewTab(details, verification),
-                      _buildFitnessTab(details),
-                      _buildActivityTab(details),
+                      const Icon(Icons.error_outline_rounded,
+                          color: AppColors.danger),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'Could not load this member. The record or your Admin access may have changed.',
+                          style: TextStyle(
+                            color: AppColors.danger,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _load,
+                        child: const Text('Retry'),
+                      ),
                     ],
                   ),
                 ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            const Divider(height: 1),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                if (details != null)
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 38),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
+              ],
+              if (details != null) ...[
+                _buildHeroHeader(details),
+                const SizedBox(height: 14),
+                _buildTabBar(),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: IndexedStack(
+                      index: _selectedTab,
+                      children: [
+                        _buildOverviewTab(details, verification),
+                        _buildFitnessTab(details),
+                        _buildActivityTab(details),
+                      ],
                     ),
-                    icon: const Icon(Icons.copy_rounded, size: 14),
-                    label: const Text('Copy info'),
-                    onPressed: () {
-                      final summary = [
-                        'Member Name: ${details.member.name}',
-                        'Email: ${details.member.email}',
-                        'ID: ${details.member.id}',
-                        'Status: ${details.member.statusLabel}',
-                        'Organization: ${details.organizationId}',
-                        'Branches: ${details.branchIds.join(', ')}',
-                        'Joined: ${_date(details.createdAtMillis)}',
-                      ].join('\n');
-                      Clipboard.setData(ClipboardData(text: summary));
-                      showToast(context, 'Member information copied');
-                    },
-                  )
-                else
-                  const SizedBox.shrink(),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton(
-                      onPressed: _loading ? null : _load,
-                      child: const Text('Refresh details'),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Close'),
-                    ),
-                  ],
+                  ),
                 ),
               ],
-            ),
-          ],
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (details != null)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 14),
+                      label: const Text('Copy info'),
+                      onPressed: () {
+                        final summary = [
+                          'Member Name: ${details.member.name}',
+                          'Email: ${details.member.email}',
+                          'ID: ${details.member.id}',
+                          'Status: ${details.member.statusLabel}',
+                          'Organization: ${details.organizationId}',
+                          'Branches: ${details.branchIds.join(', ')}',
+                          'Joined: ${_date(details.createdAtMillis)}',
+                        ].join('\n');
+                        Clipboard.setData(ClipboardData(text: summary));
+                        showToast(context, 'Member information copied');
+                      },
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton(
+                        onPressed: _loading ? null : _load,
+                        child: const Text('Refresh details'),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Close'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-    ),);
+    );
   }
 }

@@ -74,12 +74,28 @@ void main() {
   Future<void> tapSave(WidgetTester tester) async {
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
   }
 
   String field(WidgetTester tester, Finder finder) =>
       tester.widget<TextFormField>(finder).controller!.text;
+
+  testWidgets('policy edits show unsaved status and restoring fields clears it',
+      (tester) async {
+    await show(tester, _Repository());
+    await tester.tap(find.text('Mini-game reward policy'));
+    await tester.pumpAndSettle();
+    final original = tester.widget<TextFormField>(points).controller!.text;
+    await tester.enterText(points, '77');
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved changes'), findsOneWidget);
+    await tester.enterText(points, original);
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved changes'), findsNothing);
+  });
 
   testWidgets(
       'loads lazily and saves only loaded disabled values with readback',
@@ -98,12 +114,16 @@ void main() {
     expect(find.text('Activate'), findsNothing);
     await tester.enterText(points, '25');
     await tester.enterText(cap, '55');
+    await tester.enterText(
+        find.byKey(const Key('mini-game-reach-points')), '35');
     await tapSave(tester);
     expect(repository.bases, [3]);
     expect(repository.submitted.single.enabled, isFalse);
     expect(repository.submitted.single.dailyPointsCap, 55);
-    expect(repository.submitted.single.games.single.points, 25);
-    expect(repository.submitted.single.games.single.dailyClaimLimit, 1);
+    expect(repository.submitted.single.games.first.points, 25);
+    expect(repository.submitted.single.games.first.dailyClaimLimit, 1);
+    expect(repository.submitted.single.games.last.gameId, 'reach-tap-v1');
+    expect(repository.submitted.single.games.last.points, 35);
     expect(repository.reads, 2);
     expect(find.text('Settings saved.'), findsOneWidget);
   });
@@ -134,7 +154,7 @@ void main() {
     await tester.enterText(cap, '0');
     await tapSave(tester);
     expect(repository.submitted.single.dailyPointsCap, 0);
-    expect(repository.submitted.single.games.single.dailyClaimLimit, 0);
+    expect(repository.submitted.single.games.first.dailyClaimLimit, 0);
   });
 
   testWidgets('uncertain saves reuse request only for the unchanged payload',

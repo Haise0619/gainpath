@@ -49,6 +49,12 @@ abstract interface class TutorialArchivingRepository {
   Future<void> archive(TutorialVideo tutorial);
 }
 
+/// Permanently deletes an exercise after the server verifies its references.
+abstract interface class TutorialDeletionRepository {
+  bool canDeleteExercise(TutorialVideo tutorial);
+  Future<void> deleteExercise(TutorialVideo tutorial);
+}
+
 /// Changes availability while retaining the catalog identity and saved content.
 abstract interface class TutorialCatalogStatusRepository {
   Future<TutorialVideo> setCatalogStatus(

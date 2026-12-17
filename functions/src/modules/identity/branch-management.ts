@@ -11,7 +11,7 @@ import { readAll } from '../../platform/firestore/store';
 type Actor = { uid: string; token: Record<string, unknown> } | undefined;
 type BranchRow = { id: string; data: DocumentData };
 export type BranchList = (org: string, activeOnly: boolean, afterId?: string) => Promise<BranchRow[]>;
-const textFields = ['description', 'address', 'city', 'state', 'postalCode', 'country', 'contactPhone', 'contactEmail', 'coverUrl'] as const;
+const textFields = ['description', 'address', 'city', 'state', 'postalCode', 'country', 'contactPhone', 'contactEmail', 'coverUrl', 'locationAddress', 'locationProvider', 'locationMatch'] as const;
 const time = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function object(value: unknown): DocumentData {
@@ -21,7 +21,7 @@ function object(value: unknown): DocumentData {
   return value as DocumentData;
 }
 
-function fields(raw: unknown): DocumentData {
+function fields(raw: unknown, previous?:DocumentData): DocumentData {
   const input = object(raw);
   const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : '';
   if (!displayName || displayName.length > 120 || !['active', 'inactive'].includes(String(input.status))) {
@@ -37,6 +37,18 @@ function fields(raw: unknown): DocumentData {
     }
     result[field] = value.trim();
   }
+  const changed=(key:string)=>result[key]!==undefined&&result[key]!==previous?.[key];
+  if(changed('contactEmail')&&result.contactEmail){
+    if(String(result.contactEmail).length>254||!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(String(result.contactEmail)))throw new DomainError('invalid-argument','Enter a valid contact email address.');
+  }
+  if(changed('contactPhone')&&result.contactPhone){
+    const phone=String(result.contactPhone).replace(/[\s().-]/g,'');
+    if(!/^\+[1-9]\d{6,14}$/.test(phone))throw new DomainError('invalid-argument','Enter a contact phone with a country code, for example +60123456789.');
+    result.contactPhone=phone;
+  }
+  const country=String(result.country??previous?.country??'').trim().toLowerCase();
+  const postcode=result.postalCode??previous?.postalCode;
+  if(['malaysia','my'].includes(country)&&(changed('postalCode')||changed('country'))&&postcode&&!/^\d{5}$/.test(String(postcode)))throw new DomainError('invalid-argument','Use a five-digit Malaysian postcode.');
   if ('latitude' in input || 'longitude' in input) {
     const { latitude, longitude } = input;
     if (latitude === null && longitude === null) Object.assign(result, { latitude, longitude });
@@ -61,8 +73,8 @@ function fields(raw: unknown): DocumentData {
       if (day.closed === true) return { closed: true };
       if (day.allDay === true) return { allDay: true };
       if (typeof day.open !== 'string' || typeof day.close !== 'string'
-        || !time.test(day.open) || !time.test(day.close) || day.open === day.close) {
-        throw new DomainError('invalid-argument', 'Use HH:mm times or select Closed / 24 hours.');
+        || !time.test(day.open) || !time.test(day.close) || day.close <= day.open) {
+        throw new DomainError('invalid-argument', 'Closing time must be later than opening time. Use HH:mm times or select Closed / 24 hours.');
       }
       return { open: day.open, close: day.close };
     });
@@ -203,7 +215,7 @@ export async function branchManagement(store: DocumentStore, list: BranchList, a
     if (input.create === true && old) throw new DomainError('already-exists', 'This branch ID already exists.');
     if (input.create !== true && !old) throw new DomainError('not-found', 'Branch not found.');
     const now = clock();
-    const data = { ...old, schemaVersion: old?.schemaVersion ?? 1, branchId: id, ...fields(input.branch),
+    const data = { ...old, schemaVersion: old?.schemaVersion ?? 1, branchId: id, ...fields(input.branch,old),
       createdAtMillis: old?.createdAtMillis ?? now, updatedAtMillis: now };
     tx.set(path, data);
     return { branch: view(id, data) };

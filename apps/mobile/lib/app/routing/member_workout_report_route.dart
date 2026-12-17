@@ -11,6 +11,8 @@ import '../../features/analytics/domain/member_workout_report.dart';
 import '../../features/analytics/presentation/member/workout_report_screen.dart';
 import '../../infrastructure/android_workout_report_exporter.dart';
 import '../di/local_member_progress_factory.dart';
+import '../../features/analytics/application/workout_check_in_report_loader.dart';
+import '../../infrastructure/firebase/firebase_member_measurements.dart';
 
 class MemberWorkoutReportRoute extends StatefulWidget {
   const MemberWorkoutReportRoute(
@@ -101,6 +103,10 @@ class _MemberWorkoutReportRouteState extends State<MemberWorkoutReportRoute> {
       source: state.snapshot,
       asOf: state.progress?.asOf ?? DateTime.now(),
       exporter: _exporter,
+      loadCheckIns: (report) => WorkoutCheckInReportLoader(
+          repository: () =>
+              createMemberMeasurements(widget.scope, () => _active() != null),
+          isCurrent: () => _active() != null).load(report),
       isCurrent: () => _active() != null,
       onRefresh: _load,
       loading: state.status == MemberProgressStatus.loading,

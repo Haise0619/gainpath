@@ -232,3 +232,22 @@ it('v2 Program freezes timed targets and nullable rest while v1 lists remain com
  const v2command=(action:string,fields={})=>workoutPrograms(store,admin,{schemaVersion:2,organizationId:org,action,...fields},{freshAuth,clock:()=>now});
  await v2command('saveDraft',{requestId:'savev2',expectedRevision:0,program:v2});const published=await v2command('publish',{requestId:'pubv2',expectedRevision:1,programId:'beginner'});expect(published.program.schemaVersion).toBe(2);const row=published.program.days[0].routineSnapshot.exercises[0];expect(row.durationSeconds).toBe(45);expect(row.restSeconds).toBe(30);expect(row).not.toHaveProperty('reps');expect(await command('list',{},member)).toEqual({programs:[],drafts:[]});expect((await v2command('adminList')).programs).toHaveLength(1);
 });
+
+it('unpublishes discovery without deleting versions and republishes the next version',async()=>{
+ await save();const first=await publish();const versionPath=p('workoutProgramVersions','beginner_v1');
+ const retained=structuredClone(store.documents.get(versionPath));
+ const input={requestId:'unpublish-1',programId:'beginner',expectedRevision:2};
+ await expect(command('unpublish',input,member)).rejects.toMatchObject({code:'permission-denied'});
+ expect(await command('unpublish',input)).toEqual({programId:'beginner',revision:3,published:false});
+ expect(await command('unpublish',input)).toEqual({programId:'beginner',revision:3,published:false});
+ expect((await command('list',{},member)).programs).toEqual([]);
+ expect((await command('adminList')).drafts[0].revision).toBe(3);
+ expect(store.documents.get(versionPath)).toEqual(retained);
+ await expect(command('publish',{requestId:'stale',programId:'beginner',expectedRevision:2})).rejects.toMatchObject({code:'aborted'});
+ await command('saveDraft',{requestId:'edit-after-unpublish',expectedRevision:3,program:program()});
+ expect((await command('list',{},member)).programs).toEqual([]);
+ const second=await command('publish',{requestId:'republish',programId:'beginner',expectedRevision:4});
+ expect(second.program.version).toBe(first.program.version+1);
+ expect((await command('list',{},member)).programs[0].version).toBe(2);
+ expect(store.documents.get(versionPath)).toEqual(retained);
+});

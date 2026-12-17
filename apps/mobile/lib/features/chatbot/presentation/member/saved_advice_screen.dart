@@ -76,9 +76,23 @@ class _SavedAdviceScreenState extends State<SavedAdviceScreen> {
                                         size: 18, color: AppColors.primary),
                                     const SizedBox(width: 12),
                                     Expanded(
-                                      child: SelectableText(t,
-                                          style: const TextStyle(
-                                              fontSize: 14.5, height: 1.45)),
+                                      child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                                'Saved snapshot — refresh records in chat before acting',
+                                                style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: AppColors.inkSoft)),
+                                            const SizedBox(height: 10),
+                                            AssistantMessageReplyView(
+                                                message: bloc
+                                                        ?.savedMessage(t) ??
+                                                    context
+                                                        .read<ChatRepository>()
+                                                        .savedMessage(t)),
+                                          ]),
                                     ),
                                     IconButton(
                                       tooltip: 'Remove saved advice',

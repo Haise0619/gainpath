@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import '../../../../navigation/google_integration.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
@@ -6,9 +7,11 @@ import 'package:gainpath_domain/content.dart';
 import 'package:gainpath_domain/coaching.dart';
 import 'package:gainpath_domain/identity.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../published_compliance_repository.dart';
 
 /// AD-M11.6 — System Settings. Mock mode retains all prototype tabs.
-/// Firebase mode supports facility names and compliance drafts; publication and member
+/// Live mode supports organization names, compliance drafts and a Reward Catalog link.
+/// Inactive operational controls and duplicate reward conversion are omitted. Publication and member
 /// consent remain separate from ordinary text authoring.
 ///
 /// Lives directly in the sidebar as an in-place content pane — the
@@ -20,8 +23,14 @@ import 'package:url_launcher/url_launcher.dart';
 /// right half of a wide desktop screen empty; this fills it with
 /// something actually useful instead of just stretching fields wider.
 class SystemSettingsScreen extends StatefulWidget {
-  const SystemSettingsScreen({super.key, this.live = false});
+  const SystemSettingsScreen(
+      {super.key,
+      this.live = false,
+      this.complianceCall,
+      this.onOpenRewardSettings});
   final bool live;
+  final VoidCallback? onOpenRewardSettings;
+  final ComplianceCall? complianceCall;
 
   @override
   State<SystemSettingsScreen> createState() => _SystemSettingsScreenState();
@@ -30,7 +39,7 @@ class SystemSettingsScreen extends StatefulWidget {
 class _SystemSettingsScreenState extends State<SystemSettingsScreen>
     with SingleTickerProviderStateMixin {
   late final _tabs =
-      TabController(length: 4, initialIndex: 0, vsync: this);
+      TabController(length: widget.live ? 3 : 4, initialIndex: 0, vsync: this);
 
   @override
   void dispose() {
@@ -48,7 +57,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen>
           Padding(
             padding: const EdgeInsets.fromLTRB(28, 24, 28, 0),
             child: Text('System settings',
-                style: Theme.of(context).textTheme.headlineMedium),
+                style: AdminPageHeadingStyle.title(context)),
           ),
           const SizedBox(height: 4),
           Padding(
@@ -75,11 +84,11 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen>
               indicatorSize: TabBarIndicatorSize.tab,
               labelStyle:
                   const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              tabs: const [
-                Tab(text: 'General'),
-                Tab(text: 'Reward conversion'),
-                Tab(text: 'Legal & compliance'),
-                Tab(text: 'Google integration'),
+              tabs: [
+                const Tab(text: 'General'),
+                if (!widget.live) const Tab(text: 'Reward conversion'),
+                const Tab(text: 'Legal & compliance'),
+                const Tab(text: 'Google integration'),
               ],
             ),
           ),
@@ -87,9 +96,14 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen>
             child: TabBarView(
               controller: _tabs,
               children: [
-                _GeneralPreferencesTab(live: widget.live),
-                _ConversionRateTab(live: widget.live),
-                _ComplianceDocumentTab(live: widget.live),
+                _GeneralPreferencesTab(
+                    live: widget.live,
+                    onOpenRewardSettings: widget.onOpenRewardSettings),
+                if (!widget.live) _ConversionRateTab(live: widget.live),
+                if (widget.complianceCall case final call?)
+                  _LegalDocumentsTab(call: call)
+                else
+                  _ComplianceDocumentTab(live: widget.live),
                 _GoogleIntegrationTab(live: widget.live),
               ],
             ),
@@ -172,8 +186,9 @@ class _SettingsTabLayout extends StatelessWidget {
 }
 
 class _GeneralPreferencesTab extends StatefulWidget {
-  const _GeneralPreferencesTab({this.live = false});
+  const _GeneralPreferencesTab({this.live = false, this.onOpenRewardSettings});
   final bool live;
+  final VoidCallback? onOpenRewardSettings;
 
   @override
   State<_GeneralPreferencesTab> createState() => _GeneralPreferencesTabState();
@@ -187,6 +202,11 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
   FacilityNameSnapshot? _original;
   bool _loading = false, _saving = false, _blocked = false;
   String? _error;
+  bool get _hasNameChanges =>
+      _original != null &&
+      _name.text.trim().isNotEmpty &&
+      _name.text.trim() != _original!.displayName.trim();
+
   @override
   void initState() {
     super.initState();
@@ -211,7 +231,7 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
     } catch (_) {
       if (mounted) {
         setState(() => _error =
-            'Could not load the facility name. Check your Admin access and reload.');
+            'Could not load the organization name. Check your Admin access and reload.');
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -234,14 +254,14 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
         _original = saved;
         _name.text = saved.displayName;
       });
-      showToast(context, 'Facility name saved.');
+      showToast(context, 'Organization name saved.');
     } on FormatException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on FacilitySettingsConflict {
       if (mounted) {
         setState(() {
           _blocked = true;
-          _error = 'Facility settings changed. Reload before saving again.';
+          _error = 'Organization settings changed. Reload before saving again.';
         });
       }
     } on FacilitySettingsSessionChanged {
@@ -256,7 +276,7 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
         setState(() {
           _blocked = true;
           _error =
-              'Save could not be verified. Reload to check the current facility name.';
+              'Save could not be verified. Reload to check the current organization name.';
         });
       }
     } finally {
@@ -278,7 +298,7 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
         form: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Eyebrow('Facility'),
+            Eyebrow(widget.live ? 'Organization' : 'Facility'),
             if (_loading) const LinearProgressIndicator(),
             if (_error != null)
               Padding(
@@ -289,7 +309,7 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
               child: Column(
                 children: [
                   _SettingsRow(
-                    label: 'Facility name',
+                    label: widget.live ? 'Organization name' : 'Facility name',
                     description: widget.live
                         ? 'Organization display name.'
                         : 'Shown across the console and member-facing receipts.',
@@ -301,70 +321,77 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                             isDense: true,
-                            labelText: widget.live ? 'Facility name' : null)),
+                            labelText:
+                                widget.live ? 'Organization name' : null)),
                   ),
-                  const Divider(height: 1),
-                  _SettingsRow(
-                    label: 'Timezone',
-                    description: widget.live
-                        ? 'Booking configuration is managed separately.'
-                        : 'Used for all scheduling and reporting.',
-                    control: widget.live
-                        ? const Text('Unchanged · not editable here')
-                        : DropdownButtonFormField<String>(
-                            initialValue: _timezone,
-                            isExpanded: true,
-                            decoration: const InputDecoration(isDense: true),
-                            items: const [
-                              DropdownMenuItem(
-                                  value: 'Asia/Kuala_Lumpur (GMT+8)',
-                                  child: Text('Asia/Kuala_Lumpur (GMT+8)')),
-                              DropdownMenuItem(
-                                  value: 'Asia/Singapore (GMT+8)',
-                                  child: Text('Asia/Singapore (GMT+8)')),
-                            ],
-                            onChanged: (v) =>
-                                setState(() => _timezone = v ?? _timezone),
-                          ),
-                  ),
+                  if (!widget.live) ...[
+                    const Divider(height: 1),
+                    _SettingsRow(
+                      label: 'Timezone',
+                      description: widget.live
+                          ? 'Booking configuration is managed separately.'
+                          : 'Used for all scheduling and reporting.',
+                      control: widget.live
+                          ? Text('Unchanged · not editable here')
+                          : DropdownButtonFormField<String>(
+                              initialValue: _timezone,
+                              isExpanded: true,
+                              decoration: const InputDecoration(isDense: true),
+                              items: const [
+                                DropdownMenuItem(
+                                    value: 'Asia/Kuala_Lumpur (GMT+8)',
+                                    child: Text('Asia/Kuala_Lumpur (GMT+8)')),
+                                DropdownMenuItem(
+                                    value: 'Asia/Singapore (GMT+8)',
+                                    child: Text('Asia/Singapore (GMT+8)')),
+                              ],
+                              onChanged: (v) =>
+                                  setState(() => _timezone = v ?? _timezone),
+                            ),
+                    ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            const Eyebrow('Availability'),
-            Panel(
-              child: _SettingsRow(
-                label: 'Maintenance mode',
-                description: widget.live
-                    ? 'Operational availability is managed separately.'
-                    : 'Shows a banner and blocks new bookings platform-wide.',
-                control: widget.live
-                    ? const Text('Not editable here')
-                    : Align(
-                        alignment: Alignment.centerLeft,
-                        child: Switch(
-                            value: _maintenance,
-                            onChanged: (v) => setState(() => _maintenance = v)),
-                      ),
+            if (!widget.live) ...[
+              const SizedBox(height: 20),
+              const Eyebrow('Availability'),
+              Panel(
+                child: _SettingsRow(
+                  label: 'Maintenance mode',
+                  description: widget.live
+                      ? 'Operational availability is managed separately.'
+                      : 'Shows a banner and blocks new bookings platform-wide.',
+                  control: widget.live
+                      ? Text('Not editable here')
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: Switch(
+                              value: _maintenance,
+                              onChanged: (v) =>
+                                  setState(() => _maintenance = v)),
+                        ),
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 24),
             if (widget.live)
               Wrap(spacing: 12, runSpacing: 8, children: [
                 FilledButton(
                     onPressed:
-                        _loading || _saving || _blocked || _original == null
+                        _loading || _saving || _blocked || !_hasNameChanges
                             ? null
                             : _save,
-                    child: Text(_saving ? 'Saving…' : 'Save facility name')),
+                    child:
+                        Text(_saving ? 'Saving…' : 'Save organization name')),
                 OutlinedButton(
                     onPressed: _loading || _saving ? null : _load,
-                    child: const Text('Reload facility name')),
+                    child: Text('Reload organization name')),
               ])
             else
               FilledButton(
                 onPressed: () => showToast(context, 'Preferences deployed.'),
-                child: const Text('Deploy changes'),
+                child: Text('Deploy changes'),
               ),
           ],
         ),
@@ -376,7 +403,7 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
               child: Column(
                 children: [
                   DetailRow(
-                      'Facility',
+                      widget.live ? 'Organization name' : 'Facility',
                       widget.live
                           ? (_original?.displayName ?? 'Unavailable')
                           : _name.text.isEmpty
@@ -394,10 +421,27 @@ class _GeneralPreferencesTabState extends State<_GeneralPreferencesTab> {
                 ],
               ),
             ),
+            if (widget.live && widget.onOpenRewardSettings != null) ...[
+              const SizedBox(height: 20),
+              const Eyebrow('Rewards'),
+              Panel(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(
+                        'Manage reward point costs and availability in Reward Catalog.'),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                        onPressed: widget.onOpenRewardSettings,
+                        icon: const Icon(Icons.open_in_new),
+                        label: Text('Open Reward Catalog')),
+                  ])),
+            ],
             const SizedBox(height: 14),
             if (widget.live)
               const Panel(
-                  child: Text('Only the facility display name is saved here.'))
+                  child:
+                      Text('Only the organization display name is saved here.'))
             else if (_maintenance)
               Panel(
                 background: AppColors.dangerTint,
@@ -518,7 +562,7 @@ class _ConversionRateTabState extends State<_ConversionRateTab> {
             const SizedBox(height: 24),
             FilledButton(
                 onPressed: widget.live ? null : _save,
-                child: const Text('Save conversion rate')),
+                child: Text('Save conversion rate')),
           ],
         ),
         rail: Column(
@@ -571,9 +615,59 @@ class _ConversionRateTabState extends State<_ConversionRateTab> {
   }
 }
 
+class _LegalDocumentsTab extends StatefulWidget {
+  const _LegalDocumentsTab({required this.call});
+  final ComplianceCall call;
+
+  @override
+  State<_LegalDocumentsTab> createState() => _LegalDocumentsTabState();
+}
+
+class _LegalDocumentsTabState extends State<_LegalDocumentsTab> {
+  String _selected = 'terms';
+  late final _repositories = {
+    for (final kind in legalDocumentNames.keys)
+      kind: PublishedComplianceRepository(kind, widget.call),
+  };
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 16, 28, 0),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final entry in {
+                  ...legalDocumentNames,
+                  'legacy': 'Existing draft'
+                }.entries)
+                  ChoiceChip(
+                    label: Text(entry.value),
+                    selected: _selected == entry.key,
+                    onSelected: (_) => setState(() => _selected = entry.key),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _ComplianceDocumentTab(
+              key: ValueKey(_selected),
+              live: true,
+              publicationRepository: _repositories[_selected],
+            ),
+          ),
+        ],
+      );
+}
+
 class _ComplianceDocumentTab extends StatefulWidget {
-  const _ComplianceDocumentTab({this.live = false});
+  const _ComplianceDocumentTab(
+      {super.key, this.live = false, this.publicationRepository});
   final bool live;
+  final PublishedComplianceRepository? publicationRepository;
 
   @override
   State<_ComplianceDocumentTab> createState() => _ComplianceDocumentTabState();
@@ -584,6 +678,16 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
   bool _loading = false, _saving = false, _blocked = false, _started = false;
   String? _error;
   bool get _busy => _loading || _saving;
+  ComplianceDocumentRepository get _repository =>
+      widget.publicationRepository ??
+      context.read<ComplianceDocumentRepository>();
+
+  bool get _hasDraftChanges {
+    final currentText = _snapshot?.current?.text.trim() ?? '';
+    final enteredText = _controller.text.trim();
+    if (enteredText.isEmpty) return false;
+    return enteredText != currentText;
+  }
 
   @override
   void didChangeDependencies() {
@@ -601,7 +705,7 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
       _error = null;
     });
     try {
-      final loaded = await context.read<ComplianceDocumentRepository>().load();
+      final loaded = await _repository.load();
       if (!mounted) return;
       setState(() {
         _snapshot = loaded;
@@ -625,8 +729,7 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
       _error = null;
     });
     try {
-      final saved = await context.read<ComplianceDocumentRepository>().save(
-          _snapshot!,
+      final saved = await _repository.save(_snapshot!,
           text: _controller.text,
           isArchived: isArchived ?? _snapshot!.current?.isArchived ?? false);
       if (!mounted) return;
@@ -677,6 +780,95 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
             'No video is ever recorded, stored, or transmitted off your device...',
   );
 
+  Future<void> _publishSavedDraft() async {
+    final repository = widget.publicationRepository!;
+    final snapshot = _snapshot;
+    if (snapshot?.current == null ||
+        _busy ||
+        _blocked ||
+        snapshot!.current!.isArchived ||
+        _controller.text.trim() != snapshot.current!.text) return;
+    final firstRelease = repository.publications.isEmpty;
+    var requireConsent = firstRelease;
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (_, update) => AlertDialog(
+          title: Text('Publish ${legalDocumentNames[repository.kind]}'),
+          content: SizedBox(
+            width: 460,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                  'Members will see the saved text. This release will be kept in version history.'),
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Require member consent'),
+                subtitle: Text(firstRelease
+                    ? 'The first release requires consent.'
+                    : 'Select this for an update that members must explicitly agree to.'),
+                value: requireConsent,
+                onChanged: firstRelease
+                    ? null
+                    : (value) => update(() => requireConsent = value == true),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text('Cancel')),
+            FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, requireConsent),
+                child: Text('Publish')),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null || _busy || !identical(snapshot, _snapshot))
+      return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final version =
+          await repository.publish(snapshot, requireConsent: choice);
+      if (!mounted) return;
+      await _load();
+      if (mounted)
+        showToast(context,
+            '${legalDocumentNames[repository.kind]} $version published.');
+    } catch (_) {
+      if (mounted)
+        setState(() => _error =
+            'Publication could not be confirmed. Reload to check the latest version.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _viewPublication(Map<String, dynamic> version) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+            '${legalDocumentNames[widget.publicationRepository!.kind]} ${version['version']}'),
+        content: SizedBox(
+            width: 640,
+            child: SingleChildScrollView(
+              child: SelectableText(version['text'] as String,
+                  style: const TextStyle(height: 1.5)),
+            )),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text('Close')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _publish() async {
     final ok = await confirmDialog(
       context,
@@ -711,7 +903,10 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
                 Expanded(
                   child: Text(
                       widget.live
-                          ? 'Privacy and liability draft for review.'
+                          ? (widget.publicationRepository == null
+                              ? 'Existing compliance draft'
+                              : legalDocumentNames[
+                                  widget.publicationRepository!.kind]!)
                           : 'Privacy and liability document shown during onboarding consent.',
                       style: Theme.of(context).textTheme.bodyLarge),
                 ),
@@ -742,6 +937,7 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
                       'No compliance draft has been saved. Enter text to create the first draft.')),
             TextField(
               controller: _controller,
+              onChanged: (_) => setState(() {}),
               enabled: !widget.live ||
                   (!_busy &&
                       !_blocked &&
@@ -777,10 +973,23 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
                 FilledButton(
                     onPressed: _busy ||
                             _blocked ||
-                            _snapshot?.current?.isArchived == true
+                            _snapshot?.current?.isArchived == true ||
+                            !_hasDraftChanges
                         ? null
                         : () => _save(),
                     child: Text(_saving ? 'Saving…' : 'Save draft version')),
+                if (widget.publicationRepository != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.publish_outlined),
+                    label: Text('Publish saved draft'),
+                    onPressed: _busy ||
+                            _blocked ||
+                            _snapshot?.current == null ||
+                            _snapshot!.current!.isArchived ||
+                            _controller.text.trim() != _snapshot!.current!.text
+                        ? null
+                        : _publishSavedDraft,
+                  ),
                 if (_snapshot?.current != null)
                   OutlinedButton(
                       onPressed: _busy || _blocked
@@ -794,15 +1003,39 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
             else
               FilledButton(
                   onPressed: _publish,
-                  child: const Text('Publish new version')),
+                  child: Text('Publish new version')),
           ],
         ),
         rail: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Eyebrow(widget.live
-                ? 'Version history · latest 20'
-                : 'Version history'),
+            if (widget.publicationRepository case final repository?) ...[
+              const Eyebrow('Published versions'),
+              Panel(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    if (repository.publications.isEmpty)
+                      const ListTile(title: Text('No published versions')),
+                    for (final (index, version)
+                        in repository.publications.indexed)
+                      ListTile(
+                        title: Text(index == 0
+                            ? '${version['version']} · Current'
+                            : version['version'] as String),
+                        subtitle: Text(version['requireConsent'] == true
+                            ? 'Consent required'
+                            : 'Routine update'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _viewPublication(version),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            Eyebrow(
+                widget.live ? 'Draft history · latest 20' : 'Version history'),
             Panel(
               padding: EdgeInsets.zero,
               child: Column(
@@ -839,24 +1072,35 @@ class _ComplianceDocumentTabState extends State<_ComplianceDocumentTab> {
 }
 
 class _GoogleIntegrationTab extends StatelessWidget {
- const _GoogleIntegrationTab({required this.live});
- final bool live;
- Future<Map<String,String>> _coaches(BuildContext context) async {
-  final repo = context.read<CoachProfileAdminRepository>();
-  final result = <String,String>{}, seen = <String>{};
-  String? cursor;
-  do {
-   final page = await repo.loadPublicPage(afterId: cursor);
-   for (final coach in page.items) { if (coach.isPublished) result[coach.id] = coach.fields.displayName; }
-   cursor = page.nextCursor;
-   if (cursor != null && !seen.add(cursor)) throw StateError('Coach directory cursor did not advance.');
-  } while (cursor != null);
-  return result;
- }
- @override
- Widget build(BuildContext context) => SingleChildScrollView(padding: const EdgeInsets.all(24),child: GoogleIntegrationPanel(
-  actions: googleIntegrationPanelActions(live ? context.read<GoogleIntegrationRepository>() : const DisconnectedGoogleIntegrationRepository()),
-  admin: true, demo: !live, loadCoaches: live ? () => _coaches(context) : null,
-  openAuthorization: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
- ));
+  const _GoogleIntegrationTab({required this.live});
+  final bool live;
+  Future<Map<String, String>> _coaches(BuildContext context) async {
+    final repo = context.read<CoachProfileAdminRepository>();
+    final result = <String, String>{}, seen = <String>{};
+    String? cursor;
+    do {
+      final page = await repo.loadPublicPage(afterId: cursor);
+      for (final coach in page.items) {
+        if (coach.isPublished) result[coach.id] = coach.fields.displayName;
+      }
+      cursor = page.nextCursor;
+      if (cursor != null && !seen.add(cursor))
+        throw StateError('Coach directory cursor did not advance.');
+    } while (cursor != null);
+    return result;
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: GoogleIntegrationPanel(
+        actions: googleIntegrationPanelActions(live
+            ? context.read<GoogleIntegrationRepository>()
+            : const DisconnectedGoogleIntegrationRepository()),
+        admin: true,
+        demo: !live,
+        loadCoaches: live ? () => _coaches(context) : null,
+        openAuthorization: (url) =>
+            launchUrl(url, mode: LaunchMode.externalApplication),
+      ));
 }

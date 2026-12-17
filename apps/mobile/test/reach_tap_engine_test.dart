@@ -279,7 +279,7 @@ void main() {
     }
     expect(e.hits, 1);
   });
-  test('countdown interruption automatically requires a full fresh alignment',
+  test('prolonged countdown interruption requires a full fresh alignment',
       () {
     final e = ReachTapEngine();
     var t = 1000000;
@@ -288,6 +288,9 @@ void main() {
     }
     expect(e.phase, ReachTapPhase.countdown);
     e.unavailable(t);
+    expect(e.phase, ReachTapPhase.countdown);
+    t += 450000;
+    e.tick(t);
     expect(e.phase, ReachTapPhase.trackingLost);
     final returnAt = t;
     for (; t < 10000000; t += 50000) {

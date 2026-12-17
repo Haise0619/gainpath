@@ -245,7 +245,7 @@ void main() {
     expect(m.activeSubscriptions, isNull);
     expect(m.monthly.fold<int>(0, (n, r) => n + r.minor), 23900);
     expect(s.totalRevenue!.minorUnits, 13900);
-    expect(m.csv().expand((r) => r).join(' '), contains('not settled cash'));
+    expect(m.csv().expand((r) => r).join(' '), contains('not represent settled funds'));
   });
   test('workout values from another range are never reused', () {
     final q = AdminReportQuery(
@@ -303,3 +303,4 @@ void main() {
     expect(t.takeException(), isNull);
   });
 }
+

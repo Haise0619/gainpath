@@ -1,11 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:gainpath_domain/coaching.dart';
 import 'package:gainpath_domain/gainpath_domain.dart'
-    show SessionScope, BookingException;
+    show SessionScope, BookingException, BookingCursor;
 import 'firebase_booking_repository.dart';
 import 'firebase_app_check_readiness.dart';
 
-class FirebaseModule9Repository implements Module9Repository {
+class FirebaseModule9Repository
+    implements Module9Repository, CoachEarningsRepository {
   FirebaseModule9Repository(
       {required SessionScope scope,
       required bool Function() isCurrent,
@@ -100,48 +101,66 @@ class FirebaseModule9Repository implements Module9Repository {
     return parseMemberNoticePage(data, _scope.organizationId);
   }
 
-  @override
-  Future<CoachReport> loadPerformance() async {
-    final data = await _call('getCoachPerformanceCommand', {});
-    if (data['coachId'] != _scope.userId ||
-        data['currency'] != 'MYR' ||
-        data['environment'] != 'sandbox') {
+  Future<T> _performance<T>(Map<String, dynamic> payload,
+      T Function(Map<String, dynamic>) parse) async {
+    final data = await _call('getCoachPerformanceCommand', payload);
+    try {
+      return parse(data);
+    } on FormatException {
       throw const BookingException('unsupported-payload');
     }
-    final sessions = (data['sessions'] as List)
-        .map((s) => CoachReportSession(
-            booking: Booking(
-                id: s['bookingId'] as String,
-                coachId: _scope.userId,
-                coachName: 'Coach',
-                memberName: s['memberName'] as String,
-                start: DateTime.fromMillisecondsSinceEpoch(
-                    s['startAtMillis'] as int),
-                durationMin: s['durationMinutes'] as int,
-                branch: s['branchId'] as String,
-                status: BookingStatus.values.firstWhere(
-                    (v) => v.name == s['status'],
-                    orElse: () => BookingStatus.cancelled),
-                fee: (s['coachMinor'] as int) / 100),
-            grossMinor: s['grossMinor'] as int,
-            coachMinor: s['coachMinor'] as int,
-            platformMinor: s['platformMinor'] as int,
-            reversedMinor: s['reversedMinor'] as int,
-            eligible: s['eligible'] as bool))
-        .toList();
-    return CoachReport(
-        firstDate: data['firstLocalDate'] as String,
-        throughDate: data['throughLocalDate'] as String,
-        policyVersion: data['policyVersion'] as String,
-        sessions: sessions,
-        reviewCount: data['reviewCount'] as int,
-        averageRating: (data['averageRating'] as num?)?.toDouble(),
-        coachBasisPoints: data['coachBasisPoints'] as int,
-        grossMinor: data['grossMinor'] as int,
-        coachMinor: data['coachMinor'] as int,
-        platformMinor: data['platformMinor'] as int,
-        reversedMinor: data['reversedMinor'] as int);
   }
+
+  @override
+  Future<CoachReport> loadPerformance() => _performance(
+      const {}, (data) => CoachReport.fromJson(data, coachId: _scope.userId));
+
+  @override
+  Future<CoachEarningsPage> loadEarningsHistory({
+    String? firstDate,
+    String? throughDate,
+    CoachEarningState? state,
+    String? memberId,
+    BookingCursor? cursor,
+    bool newestFirst = true,
+  }) =>
+      _performance({
+        'action': 'history',
+        if (firstDate != null) 'firstLocalDate': firstDate,
+        if (throughDate != null) 'throughLocalDate': throughDate,
+        if (state != null) 'state': state.wireValue,
+        if (memberId != null) 'memberId': memberId,
+        if (cursor != null) 'cursor': cursor.toJson(),
+        if (!newestFirst) 'newestFirst': false,
+      }, (data) {
+        final page = CoachEarningsPage.fromJson(data,
+            coachId: _scope.userId, newestFirst: newestFirst, after: cursor);
+        for (final row in page.records) {
+          final day =
+              coachMalaysiaDate(row.booking.start.millisecondsSinceEpoch);
+          if ((state != null && state != row.earningState) ||
+              (memberId != null && row.memberId != memberId) ||
+              (firstDate != null && day.compareTo(firstDate) < 0) ||
+              (throughDate != null && day.compareTo(throughDate) > 0)) {
+            throw const FormatException('Unexpected earnings filter response');
+          }
+        }
+        return page;
+      });
+
+  @override
+  Future<CoachEarningDetail> loadEarningDetail(String bookingId) =>
+      _performance(
+          {'action': 'detail', 'bookingId': bookingId},
+          (data) => CoachEarningDetail.fromJson(data,
+              coachId: _scope.userId,
+              organizationId: _scope.organizationId,
+              requestedBookingId: bookingId));
+
+  @override
+  Future<CoachReviewReport> loadCoachReviews() => _performance(
+      const {'action': 'reviews'},
+      (data) => CoachReviewReport.fromJson(data, coachId: _scope.userId));
 }
 
 /// Legacy notices retain their six fields; recommendation metadata is optional.
@@ -165,6 +184,8 @@ MemberNotice parseMemberNotice(Object? raw, String organizationId) {
       createdAt:
           DateTime.fromMillisecondsSinceEpoch(raw['createdAtMillis'] as int),
       bookingId: raw['bookingId'] as String?,
+      groupClassId:
+          raw['groupClassId'] is String ? raw['groupClassId'] as String : null,
       recommendation: raw['recommendation'] == null
           ? null
           : RecommendationNotice.parse(raw['recommendation'], organizationId));

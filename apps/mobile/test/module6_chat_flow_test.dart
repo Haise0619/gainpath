@@ -69,6 +69,26 @@ class LiveChat extends ChatRepository {
 }
 
 void main() {
+  testWidgets(
+      'quick questions fill an editable draft without sending or replacing it',
+      (tester) async {
+    final repo = LiveChat()..accepted = true;
+    await tester.pumpWidget(RepositoryProvider<ChatRepository>.value(
+        value: repo,
+        child: const MaterialApp(home: ChatbotScreen(connected: true))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-quick-meals')));
+    await tester.pumpAndSettle();
+    expect(repo.calls, 0);
+    final input = find.byType(TextField).first;
+    expect(tester.widget<TextField>(input).controller!.text,
+        'Suggest a balanced, healthy meal.');
+    await tester.enterText(input, 'My draft');
+    await tester.tap(find.byKey(const ValueKey('chat-quick-coaches')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, 'My draft');
+    expect(repo.calls, 0);
+  });
   for (final question in const [
     'Which equipment works my chest?',
     'How was my last workout?',
@@ -132,6 +152,7 @@ void main() {
     expect(find.textContaining('Not reserved or paid'), findsOneWidget);
     expect(reviews, 0);
     await tester.ensureVisible(find.text('Book session'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Book session'));
     expect(reviews, 1);
   });

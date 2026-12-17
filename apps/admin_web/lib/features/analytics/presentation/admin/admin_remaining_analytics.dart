@@ -1,3 +1,4 @@
+import 'report_table.dart';
 import 'report_metric_grid.dart';
 import 'admin_report_presentation.dart';
 import 'admin_workout_summary.dart';
@@ -76,7 +77,7 @@ class _AdminObservedSectionState extends State<AdminObservedSection> {
                           ? 'Loading recorded activity…'
                           : s.report?.observationsFailed == true
                               ? 'Recorded activity sources could not be verified. Retry this report.'
-                              : 'Recorded activity analytics awaits compatible server activation.')),
+                              : 'Recorded activity reports are currently unavailable.')),
                 if (r == null || s.error != null)
                   TextButton(
                       onPressed: () => _cubit!.load(),
@@ -121,7 +122,7 @@ class _AdminObservedSectionState extends State<AdminObservedSection> {
       ]),
       const SizedBox(height: 12),
       Text(
-          'Observation cutoff: ${r.asOf.toUtc().add(const Duration(hours: 8)).toIso8601String().replaceFirst('T', ' ').substring(0, 16)} Malaysia time. Current canonical active Members only.'),
+          'Observation cutoff: ${r.asOf.toUtc().add(const Duration(hours: 8)).toIso8601String().replaceFirst('T', ' ').substring(0, 16)} Malaysia time. Current active members only.'),
       const AdminReportDetails(
           child: Text(
               'Recorded check-ins, booking creation, server game starts and backed-up camera captures only. Missing backups or local-only activity do not prove inactivity. No login frequency or physical attendance telemetry.')),
@@ -199,31 +200,38 @@ class _AdminObservedSectionState extends State<AdminObservedSection> {
                               DateTime.parse('${d.date}T00:00:00Z'),
                           yValueMapper: (d, _) => d[key])
                   ])),
-        SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-                border: const TableBorder(
-                  horizontalInside:
-                      BorderSide(color: AppColors.hairline, width: 0.8),
-                ),
-                headingRowColor:
-                    WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                columns: [
-              DataColumn(
-                  label:
-                      Text(_weekly ? 'Week starting Monday' : 'Malaysia date')),
-              for (final label in AdminObservedActivity.sourceLabels.values)
-                DataColumn(label: Text(label)),
-              const DataColumn(label: Text('Unique Members'))
-            ], rows: [
-              for (final d in periods)
-                DataRow(cells: [
-                  DataCell(Text(d.date)),
-                  for (final key in AdminObservedActivity.sourceLabels.keys)
-                    DataCell(Text('${d[key]}')),
-                  DataCell(Text('${d['uniqueMembers']}'))
-                ])
-            ])),
+        ReportDetails(
+            count: periods.length,
+            child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ReportTable(
+                    table: DataTable(
+                        border: const TableBorder(
+                          horizontalInside:
+                              BorderSide(color: AppColors.hairline, width: 0.8),
+                        ),
+                        headingRowColor:
+                            WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                        columns: [
+                      DataColumn(
+                          label: Text(_weekly
+                              ? 'Week starting Monday'
+                              : 'Malaysia date')),
+                      for (final label
+                          in AdminObservedActivity.sourceLabels.values)
+                        DataColumn(label: Text(label)),
+                      const DataColumn(label: Text('Unique Members'))
+                    ],
+                        rows: [
+                      for (final d in periods)
+                        DataRow(cells: [
+                          DataCell(Text(d.date)),
+                          for (final key
+                              in AdminObservedActivity.sourceLabels.keys)
+                            DataCell(Text('${d[key]}')),
+                          DataCell(Text('${d['uniqueMembers']}'))
+                        ])
+                    ])))),
         const Text(
             'Weeks start Monday; boundary weeks contain selected dates only. Distinct Members are deduplicated within each period and must not be summed across days.'),
       ]
@@ -324,7 +332,7 @@ class _AdminPostureSectionState extends State<AdminPostureSection> {
                         [
                           'GainPath Estimated Form Scores',
                           r.fypSourceUnavailable
-                              ? 'Partial: canonical backups only; FYP source unavailable'
+                              ? 'Partial report: saved workouts only; simulated activity is unavailable'
                               : 'Provisional; not validated accuracy'
                         ],
                         [
@@ -441,8 +449,8 @@ class _AdminPostureSectionState extends State<AdminPostureSection> {
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: AppColors.primary
-                                      .withValues(alpha: 0.12),
+                                  color:
+                                      AppColors.primary.withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: const Icon(Icons.auto_awesome,
@@ -543,8 +551,8 @@ class _AdminPostureSectionState extends State<AdminPostureSection> {
                                     horizontal: 16, vertical: 8),
                                 child: Table(
                                   border: TableBorder(
-                                    horizontalInside: BorderSide(
-                                        color: Colors.grey.shade200),
+                                    horizontalInside:
+                                        BorderSide(color: Colors.grey.shade200),
                                   ),
                                   columnWidths: const {
                                     0: FlexColumnWidth(2),
@@ -613,8 +621,8 @@ class _AdminPostureSectionState extends State<AdminPostureSection> {
                                             padding: const EdgeInsets.all(8),
                                             child: Text(
                                               '${p.samples} samples',
-                                              style: const TextStyle(
-                                                  fontSize: 12),
+                                              style:
+                                                  const TextStyle(fontSize: 12),
                                             ),
                                           ),
                                         ],
@@ -758,7 +766,8 @@ class _AdminCoachActivitySectionState extends State<AdminCoachActivitySection> {
                     ])),
             SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: DataTable(
+                child: ReportTable(
+                    table: DataTable(
                   sortColumnIndex: _column,
                   sortAscending: _ascending,
                   columns: [
@@ -781,7 +790,7 @@ class _AdminCoachActivitySectionState extends State<AdminCoachActivitySection> {
                           DataCell(Text(coach[key!].toString())),
                       ]),
                   ],
-                )),
+                ))),
           ]
         ]));
   }

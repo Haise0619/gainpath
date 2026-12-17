@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:gainpath_ui/gainpath_ui.dart' show ClassCall, classRows;
 
-enum CalendarEventType { booking, availability, announcement }
+enum CalendarEventType { booking, availability, announcement, groupClass }
 
 @immutable
 class OperationsEvent {
@@ -70,6 +71,14 @@ class CalendarBranch {
 }
 
 @immutable
+class CalendarCoach {
+  const CalendarCoach(
+      {required this.id, required this.name, required this.active});
+  final String id, name;
+  final bool active;
+}
+
+@immutable
 class CalendarEventsResult {
   const CalendarEventsResult(this.events, this.unavailable);
   final List<OperationsEvent> events;
@@ -101,11 +110,13 @@ class CalendarInsightsResult {
 
 abstract interface class OperationsCalendarRepository {
   Future<List<CalendarBranch>> loadBranches();
+  Future<List<CalendarCoach>> loadCoaches();
   Future<CalendarEventsResult> loadEvents({
     required DateTime start,
     required DateTime end,
     required Set<CalendarEventType> types,
     String? branchId,
+    String? coachId,
   });
   Future<CalendarInsightsResult> loadInsights({
     required DateTime start,
@@ -120,9 +131,20 @@ typedef OperationsCalendarRequest = Future<Map<String, dynamic>> Function(
 /// Uses the same authenticated branch callable as the existing Admin module.
 class FirebaseOperationsCalendarRepository
     implements OperationsCalendarRepository {
-  const FirebaseOperationsCalendarRepository(this.request);
+  const FirebaseOperationsCalendarRepository(this.request, {this.groupClasses});
 
   final OperationsCalendarRequest request;
+  final ClassCall? groupClasses;
+
+  @override
+  Future<List<CalendarCoach>> loadCoaches() async {
+    final data = await request({'action': 'calendarCoaches'});
+    return List.unmodifiable((data['coaches'] as List).cast<Map>().map((row) =>
+        CalendarCoach(
+            id: _text(row['id']),
+            name: _text(row['name']),
+            active: row['active'] == true)));
+  }
 
   @override
   Future<List<CalendarBranch>> loadBranches() async {
@@ -156,13 +178,19 @@ class FirebaseOperationsCalendarRepository
     required DateTime end,
     required Set<CalendarEventType> types,
     String? branchId,
+    String? coachId,
   }) async {
     if (types.isEmpty) return const CalendarEventsResult([], {});
-    final data = await request({
-      'action': 'calendarEvents',
-      ..._range(start, end, branchId),
-      'types': types.map((type) => type.name).toList(),
-    });
+    final standard =
+        types.where((type) => type != CalendarEventType.groupClass);
+    final data = standard.isEmpty
+        ? <String, dynamic>{'events': [], 'unavailable': []}
+        : await request({
+            'action': 'calendarEvents',
+            ..._range(start, end, branchId),
+            if (coachId != null) 'coachId': coachId,
+            'types': standard.map((type) => type.name).toList(),
+          });
     final events = <String, OperationsEvent>{};
     for (final json in (data['events'] as List).cast<Map>()) {
       final event = OperationsEvent.fromJson(json);
@@ -171,6 +199,7 @@ class FirebaseOperationsCalendarRepository
           (event.type == CalendarEventType.announcement &&
               (event.branchIds.isEmpty || event.branchIds.contains(branchId)));
       if (!types.contains(event.type) ||
+          (coachId != null && event.coachId != coachId) ||
           !inBranch ||
           !event.end.isAfter(event.start) ||
           !event.start.isBefore(end) ||
@@ -179,11 +208,46 @@ class FirebaseOperationsCalendarRepository
       }
       events[event.id] = event;
     }
+    final unavailable = (data['unavailable'] as List)
+        .map((type) => CalendarEventType.values.byName(_text(type)))
+        .toSet();
+    if (types.contains(CalendarEventType.groupClass) && groupClasses != null) {
+      try {
+        final result = await groupClasses!('calendar', {
+          if (branchId != null) 'branchId': branchId,
+          if (coachId != null) 'coachId': coachId,
+          'startAtMillis': start.millisecondsSinceEpoch,
+          'endAtMillis': end.millisecondsSinceEpoch,
+        });
+        for (final row in classRows(result['classes'])) {
+          if ((coachId != null && row['coachId'] != coachId) ||
+              (branchId != null && row['branchId'] != branchId) ||
+              !_instant(row['startAtMillis']).isBefore(end) ||
+              !_instant(row['endAtMillis']).isAfter(start)) {
+            throw const FormatException(
+                'Class outside requested calendar scope.');
+          }
+          final id = row['id'] as String;
+          events['groupClass-$id'] = OperationsEvent(
+            id: 'groupClass-$id',
+            sourceId: id,
+            title: row['title'] as String,
+            type: CalendarEventType.groupClass,
+            start: _instant(row['startAtMillis']),
+            end: _instant(row['endAtMillis']),
+            status: row['status'] as String,
+            branchId: row['branchId'] as String,
+            coachId: row['coachId'] as String?,
+            description:
+                '${row['instructor']} · ${row['activeCount']}/${row['capacity']} registered',
+          );
+        }
+      } catch (_) {
+        unavailable.add(CalendarEventType.groupClass);
+      }
+    }
     return CalendarEventsResult(
-      List.unmodifiable(events.values),
-      Set.unmodifiable((data['unavailable'] as List)
-          .map((type) => CalendarEventType.values.byName(_text(type)))),
-    );
+        List.unmodifiable(events.values), Set.unmodifiable(unavailable));
   }
 
   @override

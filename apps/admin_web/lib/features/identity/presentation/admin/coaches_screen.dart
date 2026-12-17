@@ -1,3 +1,5 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
+import 'coach_member_reviews_panel.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'coach_provision_page.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import 'user_action_dialogs.dart';
 import '../../application/coach_directory_admin_cubit.dart';
 import 'coach_certification_review_panel.dart';
 import 'coach_review_discard_guard.dart';
+import 'admin_account_access_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 Widget _networkHero(String url,
@@ -44,6 +47,7 @@ class CoachesScreen extends StatefulWidget {
       this.discardGuard,
       this.onReviewChanged,
       this.branchRequest,
+      this.accountAccessRequest,
       this.addingCoach = false,
       this.onOpenAddCoach,
       this.onCloseAddCoach,
@@ -53,6 +57,7 @@ class CoachesScreen extends StatefulWidget {
   final int initialCoachGeneration;
   final CoachReviewDiscardGuard? discardGuard;
   final bool live;
+  final AdminAccountAccessRequest? accountAccessRequest;
   final Future<Map<String, dynamic>> Function(Map<String, Object?>)?
       branchRequest;
   final bool addingCoach;
@@ -118,16 +123,15 @@ class _CoachesScreenState extends State<CoachesScreen> {
       Map<String, Object?> input) async {
     final scope = context.read<CoachProfileAdminRepository>().scope;
     if (scope.datasetScope != null) {
-      throw StateError('Canonical Admin access is required.');
+      throw StateError('Organization administrator access is required.');
     }
     final request = {...input, 'organizationId': scope.organizationId};
     final branchRequest = widget.branchRequest;
     if (branchRequest != null) return branchRequest(request);
     final result = await firebaseCallable('branchManagementCommand',
-            options: HttpsCallableOptions(
-              timeout: const Duration(seconds: 50),
-            ))
-        .call<Map<String, dynamic>>(request);
+        options: HttpsCallableOptions(
+          timeout: const Duration(seconds: 50),
+        )).call<Map<String, dynamic>>(request);
     return result.data;
   }
 
@@ -190,20 +194,20 @@ class _CoachesScreenState extends State<CoachesScreen> {
     final next = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
-              title: const Text('Coach account created'),
-              content: const Text(
+              title: Text('Coach account created'),
+              content: Text(
                   'Ask the Coach to select Forgot password on the GainPath sign-in screen and use the new account email. They should verify their email after signing in. The profile is a draft.'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Back to Coaches')),
+                    child: Text('Back to Coaches')),
                 if (widget.onOpenSchedule != null)
                   TextButton(
                       onPressed: () => Navigator.pop(ctx, 'schedule'),
-                      child: const Text('Manage Schedule')),
+                      child: Text('Manage Schedule')),
                 FilledButton(
                     onPressed: () => Navigator.pop(ctx, 'profile'),
-                    child: const Text('View Profile')),
+                    child: Text('View Profile')),
               ],
             ));
     if (!mounted) return;
@@ -399,9 +403,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
           note: drafts[id]?.fields.yearsExperience == null
               ? null
               : '${drafts[id]!.fields.yearsExperience} yrs experience',
-          onTap: state.busy
-              ? null
-              : () => _guarded(() => _cubit!.review(id)),
+          onTap: state.busy ? null : () => _guarded(() => _cubit!.review(id)),
         ),
     ];
   }
@@ -451,7 +453,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
     }
     final loading = state.loading || (canProvision && _branchLoading);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 22, 28, 36),
+      padding: const EdgeInsets.fromLTRB(28, 24, 28, 32),
       children: [
         Text('Coach onboarding',
             style: Theme.of(context).textTheme.headlineSmall),
@@ -468,10 +470,11 @@ class _CoachesScreenState extends State<CoachesScreen> {
           children: [
             OutlinedButton(
               onPressed: _closeAddCoach,
-              child: const Text('Back to Coaches'),
+              child: Text('Back to Coaches'),
             ),
             if (canProvision && !loading)
-              FilledButton(onPressed: _loadBranches, child: const Text('Retry')),
+              FilledButton(
+                  onPressed: _loadBranches, child: Text('Retry')),
           ],
         ),
       ],
@@ -536,7 +539,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
       key: const ValueKey('coaches-page'),
       backgroundColor: Colors.transparent,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(28, 22, 28, 36),
+        padding: const EdgeInsets.fromLTRB(28, 24, 28, 32),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -597,19 +600,14 @@ class _CoachesScreenState extends State<CoachesScreen> {
               children: [
                 Text(
                   'Coach Management',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                        letterSpacing: -0.5,
-                      ),
+                  style: AdminPageHeadingStyle.title(context),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Manage coach profiles, branch assignments and verification.',
                   style: TextStyle(
                     color: AppColors.inkSoft,
-                    fontSize: 13.5,
+                    fontSize: 14,
                   ),
                 ),
               ],
@@ -632,7 +630,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                       ? null
                       : () => provisionCoachFlow(context, _refresh)),
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add Coach'),
+              label: Text('Add Coach'),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 minimumSize: const Size(0, 42),
@@ -698,8 +696,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
           child: Row(
             children: [
               ConstrainedBox(
-                constraints:
-                    const BoxConstraints(minWidth: 260, maxWidth: 360),
+                constraints: const BoxConstraints(minWidth: 260, maxWidth: 360),
                 child: Container(
                   height: 40,
                   decoration: BoxDecoration(
@@ -933,9 +930,8 @@ class _CoachesScreenState extends State<CoachesScreen> {
           padding: const EdgeInsets.only(bottom: 24),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final availableWidth = constraints.maxWidth.isFinite
-                  ? constraints.maxWidth
-                  : 1200.0;
+              final availableWidth =
+                  constraints.maxWidth.isFinite ? constraints.maxWidth : 1200.0;
               final int columns;
               if (availableWidth >= 1400) {
                 columns = 4;
@@ -1026,8 +1022,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                       ),
                       for (var i = 0; i < filtered.length; i++) ...[
                         if (i > 0)
-                          const Divider(
-                              height: 1, color: AppColors.hairline),
+                          const Divider(height: 1, color: AppColors.hairline),
                         Padding(
                           key: ValueKey(
                               'coach-card-${!isAllBranches && filtered[i].groups.contains(_selectedBranch) ? _selectedBranch : filtered[i].groups.first}-${filtered[i].id}'),
@@ -1042,10 +1037,8 @@ class _CoachesScreenState extends State<CoachesScreen> {
                                     _CoachAvatar(
                                       name: filtered[i].name,
                                       id: filtered[i].id,
-                                      imageUrl:
-                                          filtered[i].imageUrl,
-                                      photoPath:
-                                          filtered[i].photoPath,
+                                      imageUrl: filtered[i].imageUrl,
+                                      photoPath: filtered[i].photoPath,
                                       index: i,
                                       width: 36,
                                       height: 36,
@@ -1061,8 +1054,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                                             filtered[i].name,
                                             style: const TextStyle(
                                               fontSize: 13,
-                                              fontWeight:
-                                                  FontWeight.w600,
+                                              fontWeight: FontWeight.w600,
                                               color: AppColors.ink,
                                             ),
                                           ),
@@ -1094,8 +1086,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                                 child: Text(
                                   filtered[i]
                                       .branchIds
-                                      .map((id) =>
-                                          _branchNames[id] ?? id)
+                                      .map((id) => _branchNames[id] ?? id)
                                       .join(', '),
                                   style: const TextStyle(
                                     fontSize: 12,
@@ -1119,8 +1110,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                                 child: Row(
                                   children: [
                                     const Icon(Icons.star_rounded,
-                                        size: 14,
-                                        color: Color(0xFFF59E0B)),
+                                        size: 14, color: Color(0xFFF59E0B)),
                                     const SizedBox(width: 3),
                                     Text(
                                       filtered[i].rating != null
@@ -1137,8 +1127,8 @@ class _CoachesScreenState extends State<CoachesScreen> {
                               ),
                               Expanded(
                                 flex: 2,
-                                child: _coachStatusBadge(
-                                    filtered[i].statusLabel),
+                                child:
+                                    _coachStatusBadge(filtered[i].statusLabel),
                               ),
                               SizedBox(
                                 width: 170,
@@ -1149,34 +1139,27 @@ class _CoachesScreenState extends State<CoachesScreen> {
                                         foregroundColor: AppColors.ink,
                                         side: const BorderSide(
                                             color: AppColors.hairline),
-                                        padding: const EdgeInsets
-                                            .symmetric(horizontal: 8),
-                                        minimumSize:
-                                            const Size(0, 30),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8),
+                                        minimumSize: const Size(0, 30),
                                       ),
-                                      onPressed: () =>
-                                          _showCoachProfileDialog(
-                                              context,
-                                              filtered[i]),
-                                      child: const Text('View Profile',
+                                      onPressed: () => _showCoachProfileDialog(
+                                          context, filtered[i]),
+                                      child: Text('View Profile',
                                           style: TextStyle(fontSize: 11)),
                                     ),
                                     const SizedBox(width: 6),
                                     FilledButton(
                                       style: FilledButton.styleFrom(
-                                        backgroundColor:
-                                            AppColors.primary,
-                                        padding: const EdgeInsets
-                                            .symmetric(horizontal: 10),
-                                        minimumSize:
-                                            const Size(0, 30),
+                                        backgroundColor: AppColors.primary,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10),
+                                        minimumSize: const Size(0, 30),
                                       ),
                                       onPressed: filtered[i].onTap,
                                       child: Text(
-                                          filtered[i].actionLabel ??
-                                              'Review',
-                                          style: const TextStyle(
-                                              fontSize: 11)),
+                                          filtered[i].actionLabel ?? 'Review',
+                                          style: const TextStyle(fontSize: 11)),
                                     ),
                                   ],
                                 ),
@@ -1245,13 +1228,13 @@ class _CoachesScreenState extends State<CoachesScreen> {
                   onPressed: state.busy
                       ? null
                       : () => _cubit!.loadMore(publicPage: false),
-                  child: const Text('Load more drafts')),
+                  child: Text('Load more drafts')),
             if (state.publicCursor != null)
               TextButton(
                   onPressed: state.busy
                       ? null
                       : () => _cubit!.loadMore(publicPage: true),
-                  child: const Text('Load more public profiles')),
+                  child: Text('Load more public profiles')),
           ]),
       ],
     ];
@@ -1534,6 +1517,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                     : null,
               ),
               _reviewTabItem(3, 'Activity', Icons.history_rounded),
+              _reviewTabItem(4, 'Member reviews', Icons.star_outline_rounded),
             ],
           ),
         ),
@@ -1547,7 +1531,15 @@ class _CoachesScreenState extends State<CoachesScreen> {
         else if (_activeReviewTab == 2)
           _buildCertificationsTab(context, review)
         else if (_activeReviewTab == 3)
-          _buildActivityTab(context, review),
+          _buildActivityTab(context, review)
+        else if (_activeReviewTab == 4)
+          CoachMemberReviewsPanel(
+              key: ValueKey('reviews-${review.coachId}'),
+              coachId: review.coachId,
+              load: _branchCommand,
+              canRead: context
+                  .read<CoachProfileAdminRepository>()
+                  .canManageDirectory),
 
         const SizedBox(height: 16),
 
@@ -1683,7 +1675,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Current profile information displayed to athletes and members',
             style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
           ),
@@ -1727,7 +1719,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
             fields?.photoPath != null ? 'Photo attached' : 'No photo attached',
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Biography',
             style: TextStyle(
                 fontWeight: FontWeight.w600,
@@ -1784,7 +1776,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Business conditions required before publishing to directory',
             style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
           ),
@@ -1922,7 +1914,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const Text('Coach ID: ',
+              Text('Coach ID: ',
                   style: TextStyle(
                       fontSize: 12.5,
                       color: AppColors.inkSoft,
@@ -1997,7 +1989,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                       size: 36, color: AppColors.success),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Your published profile is up to date. No unpublished changes.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -2007,7 +1999,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Members are viewing the latest approved information for this coach in the directory.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
@@ -2016,7 +2008,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                 OutlinedButton.icon(
                   onPressed: () => setState(() => _showAllProfileFields = true),
                   icon: const Icon(Icons.visibility_outlined, size: 16),
-                  label: const Text('Show All Fields'),
+                  label: Text('Show All Fields'),
                 ),
               ],
             ),
@@ -2158,7 +2150,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Published (Current)',
                       style: TextStyle(
                           fontSize: 11.5,
@@ -2198,7 +2190,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Draft (Proposed)',
                       style: TextStyle(
                           fontSize: 11.5,
@@ -2329,7 +2321,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                       size: 36, color: AppColors.inkSoft),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'No administrative activity recorded yet.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
@@ -2339,7 +2331,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Historical timestamps will appear here as reviews and publication actions are taken.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
@@ -2370,7 +2362,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Chronological log of administrative decisions, publication updates, and profile revisions',
             style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
           ),
@@ -2440,7 +2432,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
           ],
           if (review.operationalSummary.isNotEmpty) ...[
             const Divider(height: 24, color: AppColors.hairline),
-            const Text(
+            Text(
               'Operational Notes',
               style: TextStyle(
                   fontWeight: FontWeight.w600,
@@ -2582,12 +2574,33 @@ class _CoachesScreenState extends State<CoachesScreen> {
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (widget.live &&
+                  !review.readOnly &&
+                  widget.accountAccessRequest != null)
+                OutlinedButton.icon(
+                  onPressed: state.busy
+                      ? null
+                      : () => _guarded(() async {
+                            final changed = await showAdminAccountAccess(
+                              context,
+                              targetId: review.coachId,
+                              targetRole: 'coach',
+                              name: review.draft?.fields.displayName ??
+                                  review.publication?.fields.displayName ??
+                                  'Coach ${review.coachId}',
+                              request: widget.accountAccessRequest!,
+                            );
+                            if (changed && mounted) await _cubit?.refresh();
+                          }),
+                  icon: const Icon(Icons.manage_accounts_outlined),
+                  label: Text('Manage account'),
+                ),
               OutlinedButton(
                 onPressed: !state.busy && widget.onOpenBookings != null
                     ? () =>
                         _guarded(() => widget.onOpenBookings!(review.coachId))
                     : null,
-                child: const Text('View bookings'),
+                child: Text('View bookings'),
               ),
               OutlinedButton.icon(
                 onPressed: !state.busy && widget.onOpenSchedule != null
@@ -2595,13 +2608,13 @@ class _CoachesScreenState extends State<CoachesScreen> {
                         _guarded(() => widget.onOpenSchedule!(review.coachId))
                     : null,
                 icon: const Icon(Icons.calendar_month_outlined),
-                label: const Text('View schedule'),
+                label: Text('View schedule'),
               ),
               TextButton(
                 onPressed: state.busy
                     ? null
                     : () => _guarded(() => _cubit!.review(review.coachId)),
-                child: const Text('Discard and reload review'),
+                child: Text('Discard and reload review'),
               ),
               OutlinedButton(
                 onPressed: !review.readOnly &&
@@ -2615,7 +2628,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                   foregroundColor: Colors.red.shade700,
                   side: BorderSide(color: Colors.red.shade300),
                 ),
-                child: const Text('Deactivate directory profile'),
+                child: Text('Deactivate directory profile'),
               ),
               Tooltip(
                 message: review.canPublish && !review.hasPublishableChanges
@@ -2643,7 +2656,7 @@ class _CoachesScreenState extends State<CoachesScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Text('Publish profile'),
+                      : Text('Publish profile'),
                 ),
               ),
             ],
@@ -3354,10 +3367,12 @@ class _CoachCard extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 7, vertical: 2),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.08),
+                                color:
+                                    AppColors.primary.withValues(alpha: 0.08),
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
-                                    color: AppColors.primary.withValues(alpha: 0.18)),
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.18)),
                               ),
                               child: Text(
                                 entry.specialty,
@@ -3536,7 +3551,7 @@ class _CoachCard extends StatelessWidget {
                     ),
                   ),
                   onPressed: () => _showCoachProfileDialog(context, entry),
-                  child: const Text(
+                  child: Text(
                     'View Profile',
                     style: TextStyle(
                       fontSize: 11,
@@ -3711,7 +3726,7 @@ void _showCoachProfileDialog(BuildContext context, _CoachEntry coach) {
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    child: const Text('Close'),
+                    child: Text('Close'),
                   ),
                   if (coach.onTap != null) ...[
                     const SizedBox(width: 10),

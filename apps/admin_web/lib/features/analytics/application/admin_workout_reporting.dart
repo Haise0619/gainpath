@@ -167,7 +167,7 @@ class AdminWorkoutReport {
       if (fypSourceUnavailable)
         [
           'Source status',
-          'Partial: canonical backups only; FYP source unavailable'
+          'Partial report: saved workouts only; simulated activity is unavailable'
         ],
       if (mixedSources) ...[
         [

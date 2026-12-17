@@ -175,6 +175,14 @@ class WorkoutPerformanceScreen extends StatelessWidget {
             child: SizedBox(
               height: 220,
               child: SfCircularChart(
+                tooltipBehavior: TooltipBehavior(
+                    enable: true,
+                    builder: (data, point, series, pointIndex, seriesIndex) =>
+                        Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                                '${data.label}: ${(data.ratio * 100).toStringAsFixed(1)}%',
+                                style: const TextStyle(color: Colors.white)))),
                 legend: const Legend(
                   isVisible: true,
                   position: LegendPosition.right,

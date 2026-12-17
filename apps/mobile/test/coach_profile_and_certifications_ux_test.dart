@@ -93,8 +93,33 @@ CoachProfessionalProfile _fixtureProfile() => CoachProfessionalProfile(
       updatedAtMillis: 1700000000000,
     );
 
+class _LiveBranchGateway extends CoachAccountGatewayFake implements CoachAccountMetricsSource {
+  int loads = 0;
+  @override
+  Future<CoachAccountMetrics> loadMetrics() async {
+    loads++;
+    return const CoachAccountMetrics(branch: 'GainPath 2 · Main Branch', branchNames: {'b2': 'GainPath 2', 'main': 'Main Branch'});
+  }
+}
+
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+
+  testWidgets('editor loads live branch names instead of placeholder metrics', (tester) async {
+    tester.view.physicalSize = const Size(400, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final controller = CoachProfileCubit(repository: ProfileFake()..profile = _fixtureProfile(), isCurrent: () => true);
+    addTearDown(controller.close);
+    await controller.reload();
+    final gateway = _LiveBranchGateway();
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.build(), home: EditCoachProfileScreen(controller: controller, accountRepository: gateway)));
+    await tester.pumpAndSettle();
+    expect(gateway.metrics.branch, isNull);
+    expect(gateway.loads, 1);
+    expect(find.text('GainPath 2 · Main Branch'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   group('EditCoachProfileScreen render responsiveness', () {
     for (final width in [320.0, 360.0]) {
@@ -180,7 +205,7 @@ void main() {
           await tester.scrollUntilVisible(
             find.text('UPLOAD CERTIFICATION'),
             300,
-            scrollable: find.byType(Scrollable).first,
+            scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first,
           );
           expect(find.text('UPLOAD CERTIFICATION'), findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -216,7 +241,7 @@ void main() {
           await tester.scrollUntilVisible(
             find.text('UPLOAD CERTIFICATION'),
             300,
-            scrollable: find.byType(Scrollable).first,
+            scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first,
           );
           expect(find.text('UPLOAD CERTIFICATION'), findsOneWidget);
           expect(tester.takeException(), isNull);

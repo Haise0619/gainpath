@@ -108,7 +108,7 @@ class AdminReportingSnapshot {
   factory AdminReportingSnapshot.unavailable({
     required AdminReportQuery query,
     String reason =
-        'This reporting metric has no live backend service connected.',
+        'This report is currently unavailable.',
   }) =>
       AdminReportingSnapshot(
         query: query,
@@ -140,7 +140,10 @@ class AdminReportingSnapshot {
 abstract class AdminReportingGateway {
   Future<AdminReportingSnapshot> load(AdminReportQuery query);
 }
-abstract interface class UnifiedAdminReportingPresentation {bool get unified;}
+
+abstract interface class UnifiedAdminReportingPresentation {
+  bool get unified;
+}
 
 /// Marks the connected operational dataset without coupling UI to Firebase.
 abstract interface class OperationalAdminReportingGateway

@@ -108,7 +108,9 @@ class _RecommendationsState extends State<MemberRecommendationsView> {
       _next = null;
       _load();
     } else if (!oldWidget.visible && widget.visible) {
-      _load();
+      // Keep the loaded feed usable while checking for new recommendations.
+      // Initial loads and pending user actions retain their existing busy state.
+      _load(quiet: !_loading);
       _afterWorkoutRefresh?.cancel();
       if (widget.updates == null) _refreshAfterReturn(0);
     } else if (!widget.visible) {
@@ -620,7 +622,7 @@ class _RecommendationSkeleton extends StatelessWidget {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
-                height: 144,
+                height: 175,
                 decoration: BoxDecoration(
                     color: AppColors.primaryTint,
                     borderRadius: BorderRadius.circular(16))),

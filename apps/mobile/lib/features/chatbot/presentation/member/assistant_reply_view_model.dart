@@ -44,11 +44,11 @@ sealed class AssistantReplyViewModel {
     if (attachment is CoachAvailabilityAttachment) {
       return CoachActionReply._(_ReplyData(
           title: attachment.items.isEmpty
-              ? 'No open times found'
+              ? 'No open times in these results'
               : 'Available coaching sessions',
           conclusion: attachment.items.isEmpty
-              ? 'No eligible 60-minute times were found for ${attachment.localDate} (${attachment.timeZone}). Choose another date to check again.'
-              : 'These times are available for ${attachment.localDate} (${attachment.timeZone}). Nothing is reserved.',
+              ? 'No eligible 60-minute times were found in the checked results for ${attachment.localDate} (${attachment.timeZone}). Choose another date to check again.'
+              : 'These checked times are available for ${attachment.localDate} (${attachment.timeZone}). Nothing is reserved.',
           availability: attachment,
           sources: message.sources));
     }
@@ -58,7 +58,7 @@ sealed class AssistantReplyViewModel {
     if (attachment is CoachDirectoryAttachment) {
       if (attachment.coaches.isEmpty) {
         return ErrorRetryReply._(_ReplyData(
-            title: 'No coaches available',
+            title: 'No coaches in these results',
             conclusion: message.text,
             retryLabel: 'Refresh coaches',
             sources: message.sources));
@@ -72,13 +72,16 @@ sealed class AssistantReplyViewModel {
           sources: message.sources));
     }
     if (attachment is FitnessFactsAttachment) {
-      final noWorkout = const ['Your last workout', 'Your training snapshot']
-              .contains(attachment.title) &&
+      final kind = _factsKind(attachment);
+      final noWorkout = const [
+            FitnessFactsKind.workoutSummary,
+            FitnessFactsKind.trainingInsight
+          ].contains(kind) &&
           !attachment.facts.any((f) => const [
                 'Exercise',
                 'Routine',
                 'Available exercise captures'
-              ].contains(f.label));
+              ].contains(f.key));
       if (noWorkout || attachment.facts.isEmpty && attachment.actions.isEmpty) {
         return ErrorRetryReply._(_ReplyData(
             title: noWorkout ? 'No saved workouts available' : attachment.title,
@@ -88,16 +91,15 @@ sealed class AssistantReplyViewModel {
             sources: _sources(message, attachment),
             actions: attachment.actions));
       }
-      if (attachment.actions
-              .any((a) => a.target == FitnessFactTarget.membership) ||
-          attachment.title == 'Your membership' ||
-          attachment.title == 'Membership') {
+      if (kind == FitnessFactsKind.membership) {
         return _membership(message, attachment);
       }
-      if (attachment.title == 'Your last workout') {
+      if (kind == FitnessFactsKind.workoutSummary ||
+          kind == FitnessFactsKind.workoutDetails) {
         return _workout(message, attachment);
       }
-      if (attachment.title == 'Your training snapshot') {
+      if (kind == FitnessFactsKind.trainingInsight ||
+          kind == FitnessFactsKind.progress) {
         return _insight(message, attachment);
       }
       return _recommendation(message, attachment);
@@ -188,6 +190,17 @@ class _ReplyData {
   final String? caption;
 }
 
+// Compatibility for already persisted legacy cards only. Explicit kinds always win.
+FitnessFactsKind _factsKind(FitnessFactsAttachment facts) {
+  if (facts.kind != FitnessFactsKind.general) return facts.kind;
+  return switch (facts.title) {
+    'Your membership' || 'Membership' => FitnessFactsKind.membership,
+    'Your last workout' => FitnessFactsKind.workoutSummary,
+    'Your training snapshot' => FitnessFactsKind.trainingInsight,
+    _ => FitnessFactsKind.general,
+  };
+}
+
 List<String> _sources(ChatMessage message, FitnessFactsAttachment facts) => {
       if (facts.subtitle.isNotEmpty) facts.subtitle,
       ...message.sources
@@ -195,7 +208,7 @@ List<String> _sources(ChatMessage message, FitnessFactsAttachment facts) => {
 
 FitnessFact? _fact(FitnessFactsAttachment facts, String label) {
   for (final fact in facts.facts) {
-    if (fact.label == label) return fact;
+    if (fact.key == label) return fact;
   }
   return null;
 }
@@ -216,7 +229,7 @@ MembershipReply _membership(ChatMessage message, FitnessFactsAttachment facts) {
       plan != null && const ['Free', 'Basic', 'Premium'].contains(plan.value);
   final tier = known ? plan.value : 'Unknown';
   final historical = facts.facts.any((f) =>
-          f.label == 'Source' && f.value.toLowerCase().contains('cached')) ||
+          f.key == 'Source' && f.value.toLowerCase().contains('cached')) ||
       facts.subtitle.toLowerCase().contains('historical cache');
   final status = historical
       ? 'Historical snapshot'
@@ -238,7 +251,7 @@ MembershipReply _membership(ChatMessage message, FitnessFactsAttachment facts) {
     'Requested plan'
   ];
   final published =
-      facts.facts.where((f) => !metadata.contains(f.label)).toList();
+      facts.facts.where((f) => !metadata.contains(f.key)).toList();
   final focus = requested ?? (known ? tier : null);
   final matching = focus == null || focus == 'Compare plans'
       ? <FitnessFact>[]
@@ -281,9 +294,11 @@ MembershipReply _membership(ChatMessage message, FitnessFactsAttachment facts) {
           ? 'Published ${focus!} benefits'
           : requested != null || verified == null
               ? 'Published plan options'
-              : 'Your verified benefits',
+              : historical
+                  ? 'Saved benefits'
+                  : 'Your verified benefits',
       stats: [
-        AssistantReplyStat('Current plan', tier),
+        AssistantReplyStat(historical ? 'Recorded plan' : 'Current plan', tier),
         AssistantReplyStat(verifiedExpiry ? 'Expires' : 'Status',
             verifiedExpiry ? expiry.value : status)
       ],
@@ -301,7 +316,7 @@ WorkoutSummaryReply _workout(
   final type = _fact(facts, 'Saved record type')?.value;
   final status = _fact(facts, 'Status')?.value ??
       type ??
-      (name?.label == 'Exercise' ? 'Saved exercise capture' : null);
+      (name?.key == 'Exercise' ? 'Saved exercise capture' : null);
   final primary = <FitnessFact>[];
   final notes = <String>[];
   for (final label in [
@@ -327,7 +342,7 @@ WorkoutSummaryReply _workout(
           ? 'Your unfinished routine is ${name.value}.'
           : type == 'Completed routine'
               ? 'Your latest completed workout is ${name.value}.'
-              : 'Your latest saved ${name.label == 'Routine' ? 'routine' : 'exercise'} is ${name.value}.';
+              : 'Your latest saved ${name.key == 'Routine' ? 'routine' : 'exercise'} is ${name.value}.';
   return WorkoutSummaryReply._(_ReplyData(
       title: type == 'Unfinished routine'
           ? 'Unfinished workout'
@@ -348,7 +363,7 @@ TrainingInsightReply _insight(
   // The shape is produced by FitnessAssistantContext, not by model prose.
   final groups = facts.facts
       .where((f) =>
-          f.label.contains(' · ') &&
+          f.key.contains(' · ') &&
           (f.value.contains('comparable captures') ||
               f.value == 'Not assessed'))
       .toList();
@@ -368,7 +383,7 @@ TrainingInsightReply _insight(
       stats.add(AssistantReplyStat('Comparable captures', match[2]!));
       final index = facts.facts.indexOf(group);
       if (index + 1 < facts.facts.length &&
-          facts.facts[index + 1].label == 'Limited observed change') {
+          facts.facts[index + 1].key == 'Limited observed change') {
         // The following fact belongs to this exact compatible group. Do not
         // accidentally pair another exercise/version group's change.
         stats.add(AssistantReplyStat('Observed change',
@@ -413,12 +428,13 @@ RecommendationReply _recommendation(
     ChatMessage message, FitnessFactsAttachment facts) {
   final highlights = <String>[];
   final details = <FitnessFact>[];
-  final existingRecommendation = facts.title == 'Why these recommendations?' ||
+  final existingRecommendation = _factsKind(facts) ==
+          FitnessFactsKind.recommendation ||
       facts.actions.any((a) => a.target == FitnessFactTarget.recommendation);
   String? recordedConclusion;
   for (final fact in facts.facts) {
     if (const ['Your stated goals', 'Matching basis', 'Record note', 'Source']
-        .contains(fact.label)) {
+        .contains(fact.key)) {
       details.add(fact);
       continue;
     }
@@ -440,8 +456,16 @@ RecommendationReply _recommendation(
     }
     details.add(fact);
   }
+  final metricFacts = const [
+    FitnessFactsKind.bodyComposition,
+    FitnessFactsKind.healthMetrics,
+    FitnessFactsKind.mealSummary
+  ].contains(facts.kind);
   return RecommendationReply._(_ReplyData(
       title: facts.title,
+      stats: metricFacts
+          ? facts.facts.take(4).map((f) => AssistantReplyStat(f.label, f.value))
+          : const [],
       conclusion: recordedConclusion ??
           (facts.facts.isEmpty
               ? message.text

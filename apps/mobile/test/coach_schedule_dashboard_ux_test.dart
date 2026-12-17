@@ -168,6 +168,7 @@ void main() {
     await tester.pumpWidget(createTestWidget(
       onOpenMessages: () => messagesOpened = true,
       onNotes: (b) => notesTarget = b.id,
+      onMessage: (b) {},
     ));
     await tester.pumpAndSettle();
 
@@ -202,6 +203,19 @@ void main() {
     // 5. Next session highlight card
     expect(find.text('NEXT UP'), findsOneWidget);
     expect(find.text('with David Miller'), findsOneWidget);
+
+    // Verify Message and Details button heights in the next up card are consistent
+    final nextUpMessageBtn = find.ancestor(
+      of: find.text('Message').first,
+      matching: find.byType(OutlinedButton),
+    );
+    final nextUpDetailsBtn = find.ancestor(
+      of: find.text('Details').first,
+      matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+    );
+    final messageHeight = tester.getSize(nextUpMessageBtn).height;
+    final detailsHeight = tester.getSize(nextUpDetailsBtn).height;
+    expect(messageHeight, equals(detailsHeight));
 
     // 6. Appointments list
     expect(find.text('Appointments'), findsOneWidget);
@@ -354,7 +368,7 @@ void main() {
     expect(find.text('CONSULTATION NOTES'), findsOneWidget);
 
     // Section 7: Form History
-    expect(find.text('FORM HISTORY & MEASUREMENTS'), findsOneWidget);
+    expect(find.text('FORM HISTORY'), findsOneWidget);
     expect(find.text('View Form History'), findsOneWidget);
 
     // Section 8: Management Actions (Cancel session)

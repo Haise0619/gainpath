@@ -270,10 +270,12 @@ void main() {
     expect(find.textContaining('No compliance draft has been saved.'),
         findsOneWidget);
     await tester.enterText(find.byType(TextField), 'First compliance draft');
+    await tester.pump();
     await tester.tap(find.text('Save draft version'));
     await tester.pumpAndSettle();
     expect(db.records[path]!['status'], 'draft');
     await tester.enterText(find.byType(TextField), 'Edited compliance draft');
+    await tester.pump();
     await tester.tap(find.text('Save draft version'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Archive draft'));
@@ -297,21 +299,62 @@ void main() {
         true);
     await tester.tap(find.text('General'));
     await tester.pumpAndSettle();
-    expect(find.text('Save facility name'), findsOneWidget);
+    expect(find.text('Save organization name'), findsOneWidget);
     expect(find.byType(Switch), findsNothing);
-    await tester.tap(find.text('Reward conversion'));
-    await tester.pumpAndSettle();
-    expect(
-        find.text(
-            'Reward conversion policy is managed by organization operations and is read-only in this console.'),
-        findsOneWidget);
-    expect(
-        tester
-            .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Save conversion rate'))
-            .onPressed,
-        isNull);
+    expect(find.text('Reward conversion'), findsNothing);
+    expect(find.text('Save conversion rate'), findsNothing);
   });
+  testWidgets('admin publishes a saved typed draft with explicit confirmation',
+      (tester) async {
+    tester.view.physicalSize = const Size(1450, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var published = false;
+    await tester.pumpWidget(MaterialApp(
+      home: SystemSettingsScreen(
+        live: true,
+        complianceCall: (action, input) async {
+          if (action == 'publish') {
+            expect(input,
+                {'kind': 'privacy', 'baseRevision': 1, 'requireConsent': true});
+            published = true;
+            return {'version': 'v1.0'};
+          }
+          return {
+            'draft': {
+              'text': 'Test privacy text.',
+              'revision': 1,
+              'updatedAtMillis': 1795500000000,
+              'isArchived': false,
+            },
+            'draftHistory': [],
+            'history': [
+              if (published)
+                {
+                  'version': 'v1.0',
+                  'text': 'Test privacy text.',
+                  'requireConsent': true
+                },
+            ],
+          };
+        },
+      ),
+    ));
+    await tester.tap(find.text('Legal & compliance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Privacy Policy'));
+    await tester.pumpAndSettle();
+    expect(published, false);
+    await tester.ensureVisible(find.text('Publish saved draft'));
+    await tester.tap(find.text('Publish saved draft'));
+    await tester.pumpAndSettle();
+    expect(published, false);
+    await tester.tap(find.widgetWithText(FilledButton, 'Publish'));
+    await tester.pumpAndSettle();
+    expect(published, true);
+    expect(find.text('v1.0 · Current'), findsOneWidget);
+  });
+
   testWidgets('stale draft save is blocked until reload without false success',
       (tester) async {
     await repo.save(await repo.load(), text: 'Original', isArchived: false);
@@ -330,6 +373,7 @@ void main() {
     db.records[path]!['text'] = 'Another editor';
     db.records[path]!['revision'] = 2;
     await tester.enterText(find.byType(TextField), 'Stale');
+    await tester.pump();
     await tester.tap(find.text('Save draft version'));
     await tester.pumpAndSettle();
     expect(

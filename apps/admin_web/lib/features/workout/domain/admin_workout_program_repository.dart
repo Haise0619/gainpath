@@ -1,7 +1,7 @@
 import 'package:gainpath_domain/workout.dart';
 
 class AdminProgramDraft {
-  const AdminProgramDraft(this.program, this.revision,{this.readOnly=false});
+  const AdminProgramDraft(this.program, this.revision, {this.readOnly = false});
   final bool readOnly;
   final WorkoutProgram program;
   final int revision;
@@ -9,7 +9,10 @@ class AdminProgramDraft {
 
 class ProgramRoutineChoice {
   ProgramRoutineChoice(
-      {required this.id, required this.title, required this.snapshot, this.readOnly=false});
+      {required this.id,
+      required this.title,
+      required this.snapshot,
+      this.readOnly = false});
   final bool readOnly;
   final String id;
   final String title;
@@ -35,5 +38,10 @@ abstract interface class AdminWorkoutProgramRepository {
   Future<int> saveDraft(WorkoutProgram program,
       {required int expectedRevision, required String requestId});
   Future<AdminProgramDraft> publish(String programId,
+      {required int expectedRevision, required String requestId});
+}
+
+abstract interface class AdminWorkoutProgramUnpublisher {
+  Future<int> unpublish(String programId,
       {required int expectedRevision, required String requestId});
 }

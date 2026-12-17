@@ -22,7 +22,7 @@ void main() {
         const AdminAppCheckConfig(
                 mode: 'production', siteKey: 'public-site-key')
             .provider(),
-        isA<ReCaptchaV3Provider>());
+        isA<ReCaptchaEnterpriseProvider>());
   });
   test('unknown mode fails explicitly', () {
     expect(() => const AdminAppCheckConfig(mode: 'typo').provider(),

@@ -28,7 +28,7 @@ class AdminOperationalReport extends StatelessWidget {
           Text('Admin operational reports',
               style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 6),
-          const Text('Organization-wide · Malaysia dates · Sandbox payments'),
+          const Text('Organization-wide · Malaysia dates'),
           const SizedBox(height: 12),
           Wrap(
               spacing: 8,
@@ -96,9 +96,11 @@ class AdminOperationalReport extends StatelessWidget {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text(state.errorMessage ??
-                      s?.unavailableReason ??
-                      'Operational reports await backend activation.'),
+                  Text(
+                      state.errorMessage ??
+                          s?.unavailableReason ??
+                          'Operational reports are currently unavailable. Please refresh to retry.',
+                      style: const TextStyle(color: AppColors.danger)),
                   const Text(
                       'No cached sample totals or partial financial aggregates are shown.'),
                   TextButton(
@@ -118,7 +120,7 @@ class AdminOperationalReport extends StatelessWidget {
               return Wrap(spacing: 12, runSpacing: 12, children: [
                 _metric(
                     context,
-                    'Confirmed Sandbox receipts',
+                    'Recorded payments',
                     _money(s.totalRevenue!.minorUnits),
                     '${ops.confirmedCount} cleared, confirmed transactions',
                     width),
@@ -126,13 +128,13 @@ class AdminOperationalReport extends StatelessWidget {
                     context,
                     'Current active Member accounts',
                     '${s.activeMembersCount}',
-                    'Current canonical organization membership',
+                    'Current organization membership',
                     width),
                 _metric(
                     context,
                     'Current active Coach accounts',
                     '${s.activeCoachesCount}',
-                    'Current canonical organization membership',
+                    'Current organization membership',
                     width),
                 _metric(
                     context,
@@ -157,7 +159,7 @@ class AdminOperationalReport extends StatelessWidget {
             ]),
             const SizedBox(height: 8),
             const Text(
-                'Confirmed receipts exclude reconciliation, refund-review and completed-refund cases. These are Sandbox collected amounts, not accounting revenue, profit or Coach payouts. Review/refunded buckets use original clearance dates and do not represent refund cash flow.'),
+                'Confirmed receipts exclude reconciliation, refund-review and completed-refund cases. These are test-payment amounts, not accounting revenue, profit or Coach payouts. Review/refunded buckets use original clearance dates and do not represent refund cash flow.'),
             const SizedBox(height: 16),
             Panel(
                 child: Column(
@@ -215,6 +217,7 @@ class AdminOperationalReport extends StatelessWidget {
               SizedBox(
                   height: 240,
                   child: SfCartesianChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                       primaryXAxis: CategoryAxis(labelRotation: -45),
                       primaryYAxis: NumericAxis(minimum: 0, decimalPlaces: 0),
                       legend: const Legend(

@@ -1,0 +1,6 @@
+﻿package,lines_hit,lines_found,line_coverage_pct
+gainpath_pose,2906,3012,96.48
+gainpath_data,1023,1186,86.26
+gainpath_identity,146,190,76.84
+gainpath_ui,3591,5579,64.37
+gainpath_domain,2581,4114,62.74

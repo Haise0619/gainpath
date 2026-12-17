@@ -98,6 +98,12 @@ final _events = [
 typedef _Query = ({DateTime start, DateTime end, String? branch});
 
 class _Repository implements OperationsCalendarRepository {
+  final coachQueries = <String?>[];
+  @override
+  Future<List<CalendarCoach>> loadCoaches() async => const [
+        CalendarCoach(id: 'fixture-coach', name: 'Same Name', active: true),
+        CalendarCoach(id: 'archived-coach', name: 'Same Name', active: false),
+      ];
   final events = <OperationsEvent>[..._events];
   final eventQueries = <_Query>[];
   final insightQueries = <_Query>[];
@@ -118,8 +124,10 @@ class _Repository implements OperationsCalendarRepository {
     required DateTime end,
     required Set<CalendarEventType> types,
     String? branchId,
+    String? coachId,
   }) async {
     eventQueries.add((start: start, end: end, branch: branchId));
+    coachQueries.add(coachId);
     final next = nextEvents;
     if (next != null) {
       nextEvents = null;
@@ -128,6 +136,7 @@ class _Repository implements OperationsCalendarRepository {
     return CalendarEventsResult(
       events.where((event) {
         if (!types.contains(event.type) ||
+            (coachId != null && event.coachId != coachId) ||
             unavailableEvents.contains(event.type) ||
             !event.start.isBefore(end) ||
             !event.end.isAfter(start)) {
@@ -290,6 +299,37 @@ class _Harness {
 }
 
 void main() {
+  testWidgets(
+      'coach filter disambiguates names and isolates cache and stale requests',
+      (tester) async {
+    final repository = _Repository();
+    await _Harness(repository).mount(tester);
+    await _choose(tester, 'Coach filter', 'Same Name (fixture-coach)');
+    expect(repository.coachQueries.last, 'fixture-coach');
+    expect(
+        find.textContaining('gym-wide announcements hidden'), findsOneWidget);
+    final pending = Completer<CalendarEventsResult>();
+    repository.nextEvents = pending.future;
+    PopupMenuButton<String?> coachMenu() =>
+        tester.widget<PopupMenuButton<String?>>(find.byWidgetPredicate((w) =>
+            w is PopupMenuButton<String?> && w.tooltip == 'Coach filter'));
+    // Dispatch a second selection while the previous request is still pending.
+    coachMenu().onSelected!('archived-coach');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(repository.coachQueries.last, 'archived-coach');
+    expect(find.text('Same Name (archived-coach) (Inactive)'), findsOneWidget);
+    coachMenu().onSelected!('');
+    await _settle(tester);
+    pending.complete(const CalendarEventsResult([], {}));
+    await _settle(tester);
+    expect(find.text('Jackson Tan'), findsWidgets);
+    await _choose(tester, 'Coach filter', 'Same Name (fixture-coach)');
+    await _tap(tester, find.text('Insights'));
+    expect(find.textContaining('Insights cover all coaches'), findsOneWidget);
+    expect(find.byTooltip('Coach filter'), findsNothing);
+  });
   testWidgets('requests visible month, week and day in Malaysia Time',
       (tester) async {
     final repository = _Repository();
@@ -370,8 +410,9 @@ void main() {
     final repository = _Repository()
       ..unavailableEvents.add(CalendarEventType.availability);
     await _Harness(repository).mount(tester, width: 1024, height: 768);
-    expect(find.textContaining('Coach availability could not load'),
-        findsOneWidget);
+    expect(find.textContaining('Coach availability could not load'), findsOneWidget);
+    final error = find.textContaining('Coach availability could not load');
+    expect(tester.widget<Text>(error).style?.color, AppColors.danger);
     await _tap(tester, find.byTooltip('Event filters'));
     await _tap(
         tester,
@@ -406,7 +447,7 @@ void main() {
       branch: 'east',
     ));
     expect(find.textContaining('Gym Visits could not load'), findsOneWidget);
-    await _choose(tester, 'Heatmap metric', 'Confirmed Sandbox Receipts (MYR)');
+    await _choose(tester, 'Heatmap metric', 'Recorded payments (MYR)');
     expect(find.text('MYR 494.25'), findsWidgets);
     await _tap(tester, find.text('View Full Report'));
     expect(harness.reports, [('east', DateTime.utc(2026, 11, 23))]);
@@ -494,7 +535,7 @@ void main() {
     }
     await _tap(tester, find.text('Insights'));
     await harness.capture(tester, '09-insights-gym-visits');
-    await _choose(tester, 'Heatmap metric', 'Confirmed Sandbox Receipts (MYR)');
+    await _choose(tester, 'Heatmap metric', 'Recorded payments (MYR)');
     await harness.capture(tester, '10-insights-coaching-receipts');
     await _tap(tester, find.text('Schedule'));
     await _choose(tester, 'Calendar view', 'Month');
@@ -504,6 +545,8 @@ void main() {
     tester.view.physicalSize = const Size(1024, 768);
     await _settle(tester);
     await harness.capture(tester, '12-responsive-1024');
+    await _choose(tester, 'Coach filter', 'Same Name (fixture-coach)');
+    await harness.capture(tester, '13-coach-filter-1024');
     expect(tester.takeException(), isNull);
   }, skip: !const bool.fromEnvironment('CAPTURE_OPERATIONS_CALENDAR'));
 }

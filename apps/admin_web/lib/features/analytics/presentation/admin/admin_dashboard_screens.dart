@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -40,7 +41,7 @@ class AdminDashboardScreen extends StatefulWidget {
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool _operational = false;
   static const _ranges = ['Today', 'This week', 'This month', 'Last 90 days'];
-  String _range = 'Today';
+  String _range = 'Last 90 days';
   AdminReportingCubit? _reportingCubit;
 
   static const _revenueTrend = [
@@ -93,10 +94,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       try {
         final gateway = context.read<AdminReportingGateway>();
         _operational = gateway is OperationalAdminReportingGateway;
-        if(gateway is UnifiedAdminReportingPresentation && (gateway as UnifiedAdminReportingPresentation).unified) _range='Last 90 days';
         _reportingCubit = AdminReportingCubit(
-            gateway: gateway,
-            initialQuery: _rangeQuery(_range))
+            gateway: gateway, initialQuery: _rangeQuery(_range))
           ..load();
       } catch (_) {}
     }
@@ -115,7 +114,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ? 1
           : range == 'This week'
               ? local.weekday
-              : range=='Last 90 days'?90:local.day;
+              : range == 'Last 90 days'
+                  ? adminDefaultReportDays
+                  : local.day;
       return operationalDateQuery(DateTime.now(), days: days);
     }
     final now = DateTime.now();
@@ -124,7 +125,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ? today
         : range == 'This week'
             ? today.subtract(Duration(days: now.weekday - 1))
-            : range=='Last 90 days'?today.subtract(const Duration(days:89)):DateTime(now.year, now.month, 1);
+            : range == 'Last 90 days'
+                ? today.subtract(const Duration(days: 89))
+                : DateTime(now.year, now.month, 1);
     return AdminReportQuery(range: DateTimeRange(start: start, end: now));
   }
 
@@ -148,17 +151,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ? '${snapshot!.totalBookingsCount}'
         : '—';
     return [
-      [
-        _operational ? 'Confirmed Sandbox receipts' : 'Total revenue',
-        revenue,
-        '—'
-      ],
+      [_operational ? 'Cleared collections' : 'Total revenue', revenue, '—'],
       [
         _operational ? 'Current active Members' : 'Active members',
         members,
         '—'
       ],
-      ['Bookings in range', bookings, '—'],
+      ['Bookings created', bookings, '—'],
       [
         'Current active Coaches',
         snapshot?.activeCoachesCount?.toString() ?? '-',
@@ -176,12 +175,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return series.map((point) => point.value.toInt()).toList();
   }
 
-  List<int> _getRevenueTrend(AdminReportingSnapshot? snapshot) {
+  List<num> _getRevenueTrend(AdminReportingSnapshot? snapshot) {
     if (!widget.live) {
       return _revenueTrend;
     }
     if (snapshot?.revenueTrend != null && snapshot!.revenueTrend!.length >= 2) {
-      return snapshot.revenueTrend!.map((p) => p.value.toInt()).toList();
+      return snapshot.revenueTrend!.map((p) => p.value).toList();
     }
     return const [];
   }
@@ -204,9 +203,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Widget _buildContent(BuildContext context, AdminReportingSnapshot? snapshot,
       {AdminReportingState? reportingState}) {
-    final gateway=widget.live?context.read<AdminReportingGateway>():null;
-    if(reportingState!=null&&gateway is UnifiedAdminReportingPresentation&&(gateway as UnifiedAdminReportingPresentation).unified){
-      return Scaffold(backgroundColor:Colors.transparent,body:BusinessDashboard(state:reportingState,range:_range,ranges:_ranges,onRange:_onRangeSelected,onRefresh:_reportingCubit!.refresh));
+    final gateway = widget.live ? context.read<AdminReportingGateway>() : null;
+    if (reportingState != null &&
+        gateway is UnifiedAdminReportingPresentation &&
+        (gateway as UnifiedAdminReportingPresentation).unified) {
+      return Scaffold(
+          backgroundColor: Colors.transparent,
+          body: BusinessDashboard(
+              state: reportingState,
+              range: _range,
+              ranges: _ranges,
+              onRange: _onRangeSelected,
+              onRefresh: _reportingCubit!.refresh));
     }
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -233,10 +241,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 ? (widget.liveSession?.organizationId
                                             .isNotEmpty ==
                                         true
-                                    ? 'GainPath — ${widget.liveSession!.organizationId}'
-                                    : 'GainPath Console')
+                                    ? 'Dashboard overview'
+                                    : 'Dashboard overview')
                                 : 'GainPath, Kulim',
-                            style: Theme.of(context).textTheme.headlineMedium,
+                            style: AdminPageHeadingStyle.title(context),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -288,15 +296,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 if (snapshot?.operations != null)
                   OriginalReportContext(snapshot: snapshot!),
                 Wrap(
-                  spacing: 14,
-                  runSpacing: 14,
+                  spacing: 16,
+                  runSpacing: 16,
                   children: _getKpis(snapshot)
-                      .map((s) =>
-                          _KpiCard(label: s[0], value: s[1], delta: s[2]))
+                      .map((s) => _KpiCard(
+                          label: s[0],
+                          value: s[1],
+                          delta: s[2],
+                          width: constraints.maxWidth >= 1100
+                              ? (constraints.maxWidth - 104) / 4
+                              : constraints.maxWidth >= 650
+                                  ? (constraints.maxWidth - 72) / 2
+                                  : constraints.maxWidth - 56))
                       .toList(),
                 ),
                 const SizedBox(height: 24),
-                if(snapshot?.unified!=null) UnifiedBusinessSection(snapshot:snapshot!),
+                if (snapshot?.unified != null)
+                  UnifiedBusinessSection(snapshot: snapshot!),
                 wide
                     ? Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,18 +363,28 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 if (_operational)
                   OriginalBookingBars(days: snapshot?.operations?.daily ?? [])
                 else
-                  BarChart(hourlySessions, height: 150),
+                  BarChart(hourlySessions,
+                      height: 150,
+                      seriesLabel: 'Sessions',
+                      unit: 'sessions',
+                      labels: widget.live
+                          ? snapshot?.hourlySessions
+                              ?.map((p) => p.label)
+                              .toList()
+                          : null),
                 if (widget.live &&
                     (_operational
                         ? snapshot?.operations?.daily.isEmpty ?? true
                         : hourlySessions.isEmpty))
-                  const Text('—')
+                  Text(snapshot == null
+                      ? 'Booking data unavailable'
+                      : 'No bookings recorded in this period')
               ]),
               const SizedBox(height: 10),
               Text(
                 widget.live
                     ? (_operational && snapshot?.operations != null
-                        ? '${snapshot!.totalBookingsCount} bookings created · ${snapshot.operations!.scheduledStarts} confirmed/completed scheduled starts in range. Not gym occupancy.'
+                        ? '${snapshot!.totalBookingsCount} bookings created · ${snapshot.operations!.scheduledStarts} confirmed/completed scheduled starts in this period.'
                         : hourlySessions.isNotEmpty
                             ? 'Tracked session volume for this reporting window.'
                             : 'Hourly session metrics are unavailable in this environment.')
@@ -369,7 +395,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        Eyebrow(_operational ? 'Confirmed Sandbox receipts' : 'Revenue trend'),
+        Eyebrow(_operational ? 'Cleared collections' : 'Revenue trend'),
         Panel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -381,7 +407,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     displayRevenue,
                     style: const TextStyle(
                         fontSize: 24,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         color: AppColors.primary),
                   ),
                   const SizedBox(width: 8),
@@ -404,8 +430,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 OriginalReceiptTrend(snapshot: snapshot!)
               else
                 Stack(alignment: Alignment.center, children: [
-                  TrendChart(trend),
-                  if (widget.live && trend.isEmpty) const Text('—')
+                  TrendChart.data([
+                    for (var i = 0; i < trend.length; i++)
+                      ChartDatum(
+                          categoryLabel: widget.live &&
+                                  i < (snapshot?.revenueTrend?.length ?? 0)
+                              ? snapshot!.revenueTrend![i].label
+                              : 'Observation ${i + 1}',
+                          seriesLabel: 'Revenue',
+                          value: trend[i],
+                          unit: 'MYR',
+                          decimalPlaces: 2)
+                  ]),
+                  if (widget.live && trend.isEmpty) Text('—')
                 ]),
               if (widget.live && !_operational) ...[
                 const SizedBox(height: 10),
@@ -517,7 +554,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       Icons.receipt_long_rounded,
                       AppColors.inkSoft,
                       'Refund requests',
-                      'Review booking payments, bill recovery and Sandbox refunds',
+                      'Review booking payments, bill recovery and refund requests',
                       onTap: widget.onOpenRefunds,
                     ),
                     const Divider(height: 1, indent: 62),
@@ -599,34 +636,34 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
         const SizedBox(height: 20),
         Container(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: AppColors.heroGradient,
-            borderRadius: BorderRadius.circular(18),
+            color: AppColors.surface,
+            border: Border.all(color: AppColors.hairline),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.groups_rounded, color: Colors.white, size: 22),
+              const Icon(Icons.groups_rounded,
+                  color: AppColors.inkSoft, size: 20),
               const SizedBox(height: 12),
               Text(
                 widget.live
                     ? 'Connected Organization'
                     : '9 coaches, 284 members',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Colors.white, fontWeight: FontWeight.w700),
+                    color: AppColors.ink, fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 4),
               Text(
                 widget.live
                     ? (widget.liveSession != null
-                        ? 'Connected as ${widget.liveSession!.displayName ?? widget.liveSession!.email} (${widget.liveSession!.organizationId}). Live console governance active.'
-                        : 'Facility is operating under connected organization governance.')
+                        ? 'Connected as ${widget.liveSession!.displayName ?? widget.liveSession!.email} (${widget.liveSession!.organizationId}). Administrator access is active.'
+                        : 'Organization administration is connected.')
                     : 'Facility is trending 12% above last month\'s active member count.',
                 style: TextStyle(
-                    fontSize: 12.5,
-                    color: Colors.white.withValues(alpha: 0.85),
-                    height: 1.4),
+                    fontSize: 12.5, color: AppColors.inkSoft, height: 1.4),
               ),
             ],
           ),
@@ -640,15 +677,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       {VoidCallback? onTap}) {
     return ListTile(
       leading: Container(
-        width: 38,
-        height: 38,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
           color: color == AppColors.danger
               ? AppColors.dangerTint
               : AppColors.accentTint,
           borderRadius: BorderRadius.circular(11),
         ),
-        child: Icon(icon, size: 19, color: color),
+        child: Icon(icon, size: 20, color: color),
       ),
       title: Text(title, style: Theme.of(context).textTheme.titleMedium),
       subtitle: Text(subtitle,
@@ -664,12 +701,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return ListTile(
       onTap: onTap,
       leading: Container(
-        width: 38,
-        height: 38,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
             color: AppColors.primaryTint,
             borderRadius: BorderRadius.circular(11)),
-        child: Icon(icon, size: 19, color: AppColors.primary),
+        child: Icon(icon, size: 20, color: AppColors.primary),
       ),
       title: Text(title, style: Theme.of(context).textTheme.titleMedium),
       subtitle: Text(subtitle,
@@ -684,15 +721,19 @@ class _KpiCard extends StatelessWidget {
   final String label;
   final String value;
   final String delta;
+  final double width;
   const _KpiCard(
-      {required this.label, required this.value, required this.delta});
+      {required this.label,
+      required this.value,
+      required this.delta,
+      this.width = 258});
 
   bool get _positive => delta.trim().startsWith('+');
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 258,
+      width: width,
       child: Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -702,10 +743,14 @@ class _KpiCard extends StatelessWidget {
             Text(value,
                 style: const TextStyle(
                     fontSize: 26,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     color: AppColors.ink)),
-            const SizedBox(height: 8),
-            _DeltaTag(delta: delta, positive: _positive),
+            if (delta.trim().isNotEmpty &&
+                delta.trim() != '—' &&
+                delta.trim() != '-') ...[
+              const SizedBox(height: 8),
+              _DeltaTag(delta: delta, positive: _positive),
+            ],
           ],
         ),
       ),
@@ -767,7 +812,7 @@ class _ProcessVoucherScreenState extends State<ProcessVoucherScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Process voucher')),
+      appBar: AppBar(title: Text('Process voucher')),
       body: PageBody(
         children: [
           Text('Enter or scan the code the member is showing you.',
@@ -797,7 +842,7 @@ class _ProcessVoucherScreenState extends State<ProcessVoucherScreen> {
               }
               setState(() => _found = true);
             },
-            child: const Text('Look up code'),
+            child: Text('Look up code'),
           ),
           if (_found) ...[
             const SizedBox(height: 24),
@@ -832,7 +877,7 @@ class _ProcessVoucherScreenState extends State<ProcessVoucherScreen> {
                 Navigator.pop(context);
                 showToast(context, 'Voucher redeemed. Hand over the reward.');
               },
-              child: const Text('Confirm and hand over reward'),
+              child: Text('Confirm and hand over reward'),
             ),
           ],
         ],

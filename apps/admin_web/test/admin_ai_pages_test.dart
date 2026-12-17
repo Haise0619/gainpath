@@ -289,6 +289,27 @@ void main() {
             .every((d) => d.routineId == 'foundation'),
         isTrue);
   });
+  testWidgets('unavailable outreach search reason is readable on hover', (t) async {
+    const reason = 'Current analysis permission or data is unavailable for this member. Refresh the member access and try again.';
+    final repo = AdminAiRepository(organizationId:'gainpath',isCurrent:()=>true,invoke:(op,input)async{
+      if(op=='admin.ai.members') return {'members':[]};
+      if(op=='admin.ai.member.search') return {'members':[{'memberId':'kirito','name':'kirito','canAnalyze':false,'reason':reason}]};
+      throw StateError('Unexpected operation: $op');
+    });
+    await open(t,AiMemberOutreachPage(repository:repo),width:1200);
+    await t.enterText(find.byType(TextField).first,'kirito');
+    await t.tap(find.byTooltip('Search members'));await t.pumpAndSettle();
+    final tooltip=find.byWidgetPredicate((w)=>w is Tooltip && w.message==reason);
+    expect(tooltip,findsOneWidget);
+    final text=find.descendant(of:tooltip,matching:find.byType(Text));
+    expect(t.widget<Text>(text).overflow,TextOverflow.ellipsis);
+    final mouse=await t.createGesture(kind:ui.PointerDeviceKind.mouse);await mouse.addPointer(location:Offset.zero);
+    await mouse.moveTo(t.getCenter(tooltip));await t.pump(const Duration(milliseconds:600));await t.pumpAndSettle();
+    expect(find.text(reason),findsNWidgets(2));
+    expect(find.byTooltip('Analyze search result'),findsOneWidget);
+    await mouse.removePointer();
+  });
+
   testWidgets(
       'planner calls only on Generate and applies to the existing Exercise editor',
       (t) async {
@@ -404,7 +425,7 @@ void main() {
     await tester.tap(find.text('North Gym').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'fixture');
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Search members'));
+    await tester.tap(find.byTooltip('Search members'));
     await tester.pumpAndSettle();
     expect(listScopes, [null, 'north']);
     expect(searchScopes, ['north']);
@@ -532,13 +553,17 @@ void main() {
     await capture(t, key, 'exercise-expanded');
     expect(t.takeException(), isNull);
   });
-  for (final (failed, width) in [
-    (true, 1400.0),
-    (false, 1400.0),
-    (false, 420.0)
+  for (final (failed, width, scale) in [
+    (true, 1400.0, 1.0),
+    (false, 1400.0, 1.0),
+    (false, 420.0, 1.3),
+    (false, 1024.0, 1.0),
+    (false, 1280.0, 1.0),
+    (false, 1366.0, 1.25),
+    (false, 1536.0, 1.5),
   ]) {
     testWidgets(
-        'Outreach search outside Top 10, goal labels and generation $failed at $width',
+        'Outreach search outside Top 10, goal labels and generation $failed at $width (scale $scale)',
         (t) async {
       var generations = 0, sends = 0;
       final repo = AdminAiRepository(
@@ -600,10 +625,9 @@ void main() {
           });
       final key = GlobalKey();
       await open(t, AiMemberOutreachPage(repository: repo),
-          key: key, width: width, scale: width < 600 ? 1.3 : 1);
+          key: key, width: width, scale: scale);
       await t.enterText(find.byType(TextField).first, 'Module 13 TEST');
-      final searchButton =
-          find.widgetWithText(OutlinedButton, 'Search members');
+      final searchButton = find.byTooltip('Search members');
       await t.ensureVisible(searchButton);
       await t.tap(searchButton);
       await t.pumpAndSettle();

@@ -17,6 +17,19 @@ export class FirestoreWorkoutSessionReader implements WorkoutSessionQueryReader 
       .get();
     return snapshot.docs.map(doc => doc.data());
   }
+
+  async readMemberBackups(org: string, memberId: string, limit: number): Promise<DocumentData[]> {
+    const snapshot = await this.db
+      .collection(`orgs/${org}/members/${memberId}/workoutBackups`)
+      .where('kind', '==', 'session')
+      .orderBy('updatedAtMillis', 'desc')
+      .limit(limit)
+      .get();
+    return snapshot.docs.map(doc => {
+      const data = doc.data();
+      return doc.id === data.key ? data : {};
+    });
+  }
 }
 
 export const getClientPostureHistoryCommand = onCall({ enforceAppCheck: true }, async request => {

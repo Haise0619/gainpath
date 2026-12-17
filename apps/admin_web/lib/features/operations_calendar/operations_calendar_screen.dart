@@ -33,10 +33,21 @@ String _dateKey(DateTime date) =>
 
 enum _CalendarView { month, week, day }
 
-enum _EventFilter { booking, availability, announcement, inactiveBookings }
+enum _EventFilter {
+  booking,
+  availability,
+  announcement,
+  groupClass,
+  inactiveBookings
+}
 
 typedef _CalendarRange = ({DateTime start, DateTime end});
-typedef _EventScope = ({_CalendarRange range, String? branch, int types});
+typedef _EventScope = ({
+  _CalendarRange range,
+  String? branch,
+  String? coach,
+  int types
+});
 typedef _InsightScope = ({_CalendarRange range, String? branch});
 
 /// Read-only access to the calendar of the active admin organization.
@@ -45,6 +56,7 @@ class OperationsCalendarScreen extends StatefulWidget {
     super.key,
     required this.repository,
     this.initialBranchId,
+    this.groupClassesRevision = 0,
     required this.onOpenSource,
     required this.onOpenCoach,
     required this.onOpenReport,
@@ -53,6 +65,7 @@ class OperationsCalendarScreen extends StatefulWidget {
 
   final OperationsCalendarRepository repository;
   final String? initialBranchId;
+  final int groupClassesRevision;
   final ValueChanged<OperationsEvent> onOpenSource;
   final ValueChanged<OperationsEvent> onOpenCoach;
   final void Function(String? branchId, DateTime date) onOpenReport;
@@ -74,6 +87,10 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
   late DateTime _selected;
   late _CalendarRange _scheduleRange;
   late String? _branchId = widget.initialBranchId;
+  String? _coachId;
+  List<CalendarCoach>? _coaches;
+  bool _coachError = false;
+  int _coachGeneration = 0;
   _CalendarView _view = _CalendarView.month;
   _Metric _metric = _Metric.visits;
   var _insights = false;
@@ -109,6 +126,7 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
     _selected = _today;
     _createCalendar();
     unawaited(_loadBranches());
+    unawaited(_loadCoaches());
     _queueLoad();
   }
 
@@ -156,12 +174,19 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
       _eventCache.clear();
       _insightCache.clear();
       _branches = null;
+      _coaches = null;
+      _coachId = null;
+      unawaited(_loadCoaches());
       unawaited(_loadBranches());
+    }
+    if (oldWidget.groupClassesRevision != widget.groupClassesRevision) {
+      _eventCache.clear();
     }
     if (oldWidget.initialBranchId != widget.initialBranchId) {
       _branchId = widget.initialBranchId;
     }
     if (oldWidget.repository != widget.repository ||
+        oldWidget.groupClassesRevision != widget.groupClassesRevision ||
         oldWidget.initialBranchId != widget.initialBranchId) {
       _queueLoad();
     }
@@ -195,6 +220,43 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
         setState(() => _branchError = true);
       }
     }
+  }
+
+  Future<void> _loadCoaches() async {
+    final generation = ++_coachGeneration;
+    try {
+      final coaches = await widget.repository.loadCoaches();
+      if (!mounted || generation != _coachGeneration) return;
+      final sorted = [...coaches]..sort((a, b) {
+          if (a.active != b.active) return a.active ? -1 : 1;
+          final order = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return order == 0 ? a.id.compareTo(b.id) : order;
+        });
+      setState(() {
+        _coaches = sorted;
+        _coachError = false;
+      });
+    } catch (_) {
+      if (mounted && generation == _coachGeneration) {
+        setState(() => _coachError = true);
+      }
+    }
+  }
+
+  String _coachLabel(CalendarCoach coach) {
+    final duplicate = _coaches
+            ?.where((c) => c.name.toLowerCase() == coach.name.toLowerCase())
+            .length !=
+        1;
+    return '${coach.name}${duplicate ? ' (${coach.id})' : ''}${coach.active ? '' : ' (Inactive)'}';
+  }
+
+  String get _coachName {
+    if (_coachId == null) return 'All coaches';
+    for (final coach in _coaches ?? const <CalendarCoach>[]) {
+      if (coach.id == _coachId) return _coachLabel(coach);
+    }
+    return 'Selected coach unavailable';
   }
 
   void _onCalendarRangeChanged() {
@@ -240,6 +302,7 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
     final scope = (
       range: _scheduleRange,
       branch: _branchId,
+      coach: _coachId,
       types: types.fold<int>(0, (mask, type) => mask | (1 << type.index)),
     );
     final cached = force ? null : _eventCache.read(scope);
@@ -263,6 +326,7 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
         end: scope.range.end,
         types: types,
         branchId: scope.branch,
+        coachId: scope.coach,
       );
     } catch (_) {
       result = CalendarEventsResult(const [], types);
@@ -383,6 +447,7 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
     _eventCache.clear();
     _insightCache.clear();
     unawaited(_loadBranches());
+    unawaited(_loadCoaches());
     _queueLoad(force: true);
   }
 
@@ -654,6 +719,26 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
             onSelected: (value) => setState(() => _metric = value),
           )
         else ...[
+          _CalendarMenu<String?>(
+            icon: Icons.person_outline,
+            label: _coachName,
+            tooltip: 'Coach filter',
+            items: [
+              const PopupMenuItem<String?>(
+                  value: '', child: Text('All coaches')),
+              for (final coach in _coaches ?? const <CalendarCoach>[])
+                PopupMenuItem<String?>(
+                    value: coach.id, child: Text(_coachLabel(coach))),
+            ],
+            onSelected: (value) {
+              final next = value == '' ? null : value;
+              if (next == _coachId) return;
+              setState(() => _coachId = next);
+              _queueLoad();
+            },
+          ),
+          if (_coachId != null)
+            const Text('Coach events only · gym-wide announcements hidden'),
           _CalendarMenu<_EventFilter>(
             icon: Icons.filter_list_rounded,
             label: _enabled.length == CalendarEventType.values.length
@@ -866,6 +951,14 @@ class _OperationsCalendarScreenState extends State<OperationsCalendarScreen> {
       );
 
   Iterable<Widget> _feedback() sync* {
+    if (_coachError && !_insights) {
+      yield _Feedback('The coach directory could not load.',
+          retry: _loadCoaches);
+    }
+    if (_insights && _coachId != null) {
+      yield const _Feedback(
+          'Insights cover all coaches in the selected branch. The coach filter applies to Schedule only.');
+    }
     if (_branchError) {
       yield _Feedback('The branch directory could not load.',
           retry: _loadBranches);

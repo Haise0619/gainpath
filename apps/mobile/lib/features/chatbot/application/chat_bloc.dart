@@ -118,6 +118,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           pendingAdvice: Set.unmodifiable(_saving),
           revision: state.revision + 1);
 
+  ChatMessage savedMessage(String text) => _chat.savedMessage(text);
+
   String _error(Object error) => error is ChatFailure
       ? error.message
       : 'Unable to complete this request. Please try again.';

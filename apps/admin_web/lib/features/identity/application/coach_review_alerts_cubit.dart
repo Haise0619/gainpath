@@ -2,17 +2,23 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gainpath_domain/identity.dart';
 
 class CoachReviewAlert {
-  const CoachReviewAlert(this.coachId, this.name, this.updatedAtMillis);
+  const CoachReviewAlert(
+      this.coachId, this.name, this.updatedAtMillis, this.revision);
   final String coachId, name;
   final int updatedAtMillis;
+  final int revision;
 }
 
 class CoachReviewAlertsState {
   const CoachReviewAlertsState(
-      {this.items = const [], this.loading = false, this.error});
+      {this.items = const [],
+      this.loading = false,
+      this.error,
+      this.accessLost = false});
   final List<CoachReviewAlert> items;
   final bool loading;
   final String? error;
+  final bool accessLost;
 }
 
 /// Derived from canonical drafts/publications: no duplicate notification store
@@ -33,10 +39,13 @@ class CoachReviewAlertsCubit extends Cubit<CoachReviewAlertsState> {
       late final List<CoachProfessionalProfile> drafts;
       late final List<PublishedCoachProfile> publicProfiles;
       // Each cursor chain remains sequential; the two collections are independent.
+      final source = repository;
+      final publicationPage = source is CoachReviewNotificationSource
+          ? (source as CoachReviewNotificationSource).loadReviewPublicationPage
+          : repository.loadPublicPage;
       await Future.wait<void>([
         _loadPages(repository.loadDraftPage).then((items) => drafts = items),
-        _loadPages(repository.loadPublicPage)
-            .then((items) => publicProfiles = items),
+        _loadPages(publicationPage).then((items) => publicProfiles = items),
       ]);
       if (isClosed) return;
       final publications = {for (final item in publicProfiles) item.id: item};
@@ -55,10 +64,11 @@ class CoachReviewAlertsCubit extends Cubit<CoachReviewAlertsState> {
         for (final review in reviews) {
           final latest = review.draft;
           if (review.targetMembershipEligible &&
+              !review.readOnly &&
               latest != null &&
               (review.publication?.sourceRevision ?? 0) < latest.revision) {
-            alerts.add(CoachReviewAlert(
-                latest.id, latest.fields.displayName, latest.updatedAtMillis));
+            alerts.add(CoachReviewAlert(latest.id, latest.fields.displayName,
+                latest.updatedAtMillis, latest.revision));
           }
         }
       }
@@ -69,9 +79,11 @@ class CoachReviewAlertsCubit extends Cubit<CoachReviewAlertsState> {
       if (!isClosed) {
         emit(CoachReviewAlertsState(items: List.unmodifiable(alerts)));
       }
-    } catch (_) {
+    } catch (error) {
       if (!isClosed) {
-        emit(const CoachReviewAlertsState(
+        emit(CoachReviewAlertsState(
+            accessLost: error is CoachRepositoryException &&
+                error.code == 'permission-denied',
             error: 'Could not check Coach updates. Retry.'));
       }
     } finally {

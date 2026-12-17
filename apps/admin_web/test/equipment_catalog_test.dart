@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/media/video_preview.dart';
 // ignore_for_file: subtype_of_sealed_class
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -226,6 +227,41 @@ void main() {
             firestore: db,
             auth: _Auth())
       });
+  testWidgets('sorting equipment moves each image with its equipment identity',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await repo.saveEquipment(equipment());
+    final first = db.records['orgs/o/gymEquipment/created']!;
+    first['name'] = 'Alpha';
+    first['imageUrl'] = 'https://example.test/alpha.png';
+    db.records['orgs/o/gymEquipment/zulu'] = {
+      ...first,
+      'name': 'Zulu',
+      'imageUrl': 'https://example.test/zulu.png'
+    };
+    await tester.pumpWidget(RepositoryProvider<EquipmentRepository>.value(
+        value: repo,
+        child: MaterialApp(
+            theme: AppTheme.build(), home: const EquipmentCatalogScreen())));
+    await tester.pumpAndSettle();
+    final alpha = find.byKey(const ValueKey('equipment-card-created'));
+    final zulu = find.byKey(const ValueKey('equipment-card-zulu'));
+    final alphaImage = find.byKey(
+        const ValueKey('equipment-image-https://example.test/alpha.png'));
+    final imageElement = tester.element(alphaImage);
+    expect(tester.getTopLeft(alpha).dx, lessThan(tester.getTopLeft(zulu).dx));
+    await tester.tap(find.text('Name (A–Z)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name (Z–A)').last);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(zulu).dx, lessThan(tester.getTopLeft(alpha).dx));
+    expect(find.descendant(of: alpha, matching: alphaImage), findsOneWidget);
+    expect(tester.element(alphaImage), same(imageElement));
+    expect((tester.widget<Image>(alphaImage).image as NetworkImage).url,
+        'https://example.test/alpha.png');
+  });
   test(
       'equipment create/edit/read-back preserves identity and unchanged fields',
       () async {
@@ -350,10 +386,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byType(TextFormField).at(0), 'Fixture equipment');
-    await tester.enterText(find.byType(TextFormField).at(1), 'Legs');
-    await tester.enterText(find.byType(TextFormField).at(2), 'Legs');
-    await tester.enterText(
-        find.byType(TextFormField).at(3), 'Fixture description');
+    await tester.tap(find.byKey(const ValueKey('equipment-category')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cardio Equipment').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Muscle group'), 'Legs');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Description'), 'Fixture description');
     await tester.tap(find.text('Choose image'));
     await tester.pumpAndSettle();
     expect(find.text('Discard selected image'), findsOneWidget);
@@ -375,6 +413,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Selected: tutorial.mp4'), findsOneWidget);
     expect(videos.uploads, 0);
+    await tester.tap(find.text('Preview tutorial'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ContentVideoPreview>(find.byType(ContentVideoPreview)).bytes, isNotNull);
+    expect(videos.uploads, 0);
+    await tester.tap(find.byTooltip('Close preview'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ContentVideoPreview), findsNothing);
     await tester.tap(find.text('Choose image'));
     await tester.pumpAndSettle();
     expect(find.text('New image selected. Save changes to apply it.'),
@@ -401,6 +446,11 @@ void main() {
         'https://example.test/tutorial.mp4');
     expect(
         db.records['orgs/o/gymEquipment/created']!['name'], 'Edited equipment');
+    await tester.tap(find.text('Preview tutorial'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ContentVideoPreview>(find.byType(ContentVideoPreview)).url, 'https://example.test/tutorial.mp4');
+    await tester.tap(find.byTooltip('Close preview'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(db.records['orgs/o/gymEquipment/created']!['isActive'], true);

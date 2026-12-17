@@ -12,7 +12,10 @@ class BookingListState {
 
 class BookingListCubit extends Cubit<BookingListState> {
   BookingListCubit(
-      {required this.repository, required this.isCurrent, this.coachId, this.branchId})
+      {required this.repository,
+      required this.isCurrent,
+      this.coachId,
+      this.branchId})
       : super(const BookingListState());
   final BookingListRepository repository;
   final bool Function() isCurrent;
@@ -51,14 +54,13 @@ class BookingListCubit extends Cubit<BookingListState> {
         throw const BookingException('failed-precondition');
       }
       final page = branch != null
-          ? await (source as BranchBookingListRepository).loadBranch(
-              branch,
+          ? await (source as BranchBookingListRepository).loadBranch(branch,
               firstLocalDate: more ? previous.page!.firstLocalDate : null,
               cursor: more ? previous.page!.nextCursor : null)
           : await source.load(
-          coachId: coachId,
-          firstLocalDate: more ? previous.page!.firstLocalDate : null,
-          cursor: more ? previous.page!.nextCursor : null);
+              coachId: coachId,
+              firstLocalDate: more ? previous.page!.firstLocalDate : null,
+              cursor: more ? previous.page!.nextCursor : null);
       if (_current(generation)) {
         emit(BookingListState(
             page: page,

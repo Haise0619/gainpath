@@ -9,11 +9,13 @@ class AdminCoachScheduleView extends StatefulWidget {
   const AdminCoachScheduleView(
       {super.key,
       required this.repository,
+      this.onReturn,
       required this.coachId,
       required this.isCurrent,
       this.branchRequest,
       this.initialBranchId,
       this.initialLocalDate});
+  final VoidCallback? onReturn;
   final CoachAvailabilityRepository repository;
   final String coachId;
   final String? initialBranchId, initialLocalDate;
@@ -312,23 +314,50 @@ class _AdminCoachScheduleViewState extends State<AdminCoachScheduleView> {
     }
   }
 
+  Widget _limit(String label, String value) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label,
+            style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+        const SizedBox(height: 6),
+        Text(value,
+            style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 20,
+                color: AppColors.ink)),
+      ]);
+
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('Coach schedule'), actions: [
-        if (widget.branchRequest != null)
-          TextButton(
-            onPressed: _saving ? null : _editAssignments,
-            child: const Text('Edit assigned branches'),
-          ),
-        IconButton(
-            tooltip: 'Refresh schedule',
-            onPressed: () {
-              roster = null;
-              _loadBranchNames();
-              _load();
-            },
-            icon: const Icon(Icons.refresh))
-      ]),
+      appBar: AppBar(
+          title: const Text('Coach schedule'),
+          bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(44),
+              child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                      onPressed: _saving
+                          ? null
+                          : widget.onReturn ??
+                              () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.arrow_back, size: 18),
+                      label: Text(widget.onReturn != null
+                          ? 'Back to Coach Profile Review'
+                          : 'Return')))),
+          actions: [
+            if (widget.branchRequest != null)
+              TextButton(
+                onPressed: _saving ? null : _editAssignments,
+                child: const Text('Edit assigned branches'),
+              ),
+            IconButton(
+                tooltip: 'Refresh schedule',
+                onPressed: () {
+                  roster = null;
+                  _loadBranchNames();
+                  _load();
+                },
+                icon: const Icon(Icons.refresh))
+          ]),
       body: FutureBuilder<CoachAvailabilityContext>(
           future: future,
           builder: (context, snapshot) {
@@ -390,54 +419,125 @@ class _AdminCoachScheduleViewState extends State<AdminCoachScheduleView> {
                       }
                       final schedule = snapshot.data!,
                           weekly = schedule.weeklyAvailability;
-                      return Panel(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            const Eyebrow('Roster scheduling limits'),
-                            DetailRow(
-                                'Maximum bookable hours per day',
-                                weekly == null
-                                    ? '-'
-                                    : '${weekly.dailyCapacityHours} hours'),
-                            DetailRow(
-                                'Advance booking window',
-                                weekly == null
-                                    ? '-'
-                                    : '${weekly.advanceBookingWindowDays} days'),
-                            const SizedBox(height: 12),
-                            const Eyebrow('Recurring working hours'),
-                            if (weekly == null)
-                              const Text('-')
-                            else
-                              for (final day in weekly.schedule)
-                                DetailRow(
-                                    [
-                                      'Mon',
-                                      'Tue',
-                                      'Wed',
-                                      'Thu',
-                                      'Fri',
-                                      'Sat',
-                                      'Sun'
-                                    ][day.dayOfWeek - 1],
-                                    day.isActive
-                                        ? '${_minutes(day.startMinute)} – ${_minutes(day.endMinute)} · ${day.branchId}'
-                                        : 'Off'),
-                            const SizedBox(height: 12),
-                            const Eyebrow('Time off and breaks'),
-                            if (schedule.exceptions.isEmpty)
-                              const Text('No blocked time exceptions.')
-                            else
-                              for (final block in schedule.exceptions)
-                                ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(
-                                        '${block.startLabel ?? _utc(block.startAtMillis)} – ${block.endLabel ?? _utc(block.endAtMillis)}'),
-                                    subtitle: Text(block.reason.isEmpty
-                                        ? '-'
-                                        : block.reason)),
-                          ]));
+                      return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Panel(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                  Text('Booking limits',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium),
+                                  const SizedBox(height: 16),
+                                  Wrap(spacing: 40, runSpacing: 16, children: [
+                                    _limit(
+                                        'Maximum per day',
+                                        weekly == null
+                                            ? 'Not configured'
+                                            : '${weekly.dailyCapacityHours} hours'),
+                                    _limit(
+                                        'Advance booking',
+                                        weekly == null
+                                            ? 'Not configured'
+                                            : '${weekly.advanceBookingWindowDays} days'),
+                                  ]),
+                                ])),
+                            const SizedBox(height: 16),
+                            Panel(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                  Text('Weekly working hours',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium),
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                      'Recurring schedule · Malaysia time (MYT)',
+                                      style:
+                                          TextStyle(color: AppColors.inkSoft)),
+                                  const SizedBox(height: 16),
+                                  if (weekly == null)
+                                    const Text('No weekly hours configured.')
+                                  else
+                                    for (final day in weekly.schedule)
+                                      Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 14, horizontal: 12),
+                                          decoration: const BoxDecoration(
+                                              border: Border(
+                                                  bottom: BorderSide(
+                                                      color:
+                                                          AppColors.hairline))),
+                                          child: Wrap(
+                                              spacing: 24,
+                                              runSpacing: 8,
+                                              children: [
+                                                SizedBox(
+                                                    width: 100,
+                                                    child: Text(
+                                                        [
+                                                          'Monday',
+                                                          'Tuesday',
+                                                          'Wednesday',
+                                                          'Thursday',
+                                                          'Friday',
+                                                          'Saturday',
+                                                          'Sunday'
+                                                        ][day.dayOfWeek - 1],
+                                                        style: const TextStyle(
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .w600))),
+                                                Text(
+                                                    day.isActive
+                                                        ? '${_minutes(day.startMinute)} – ${_minutes(day.endMinute)}'
+                                                        : 'Off',
+                                                    style: TextStyle(
+                                                        color: day.isActive
+                                                            ? AppColors.ink
+                                                            : AppColors
+                                                                .inkSoft)),
+                                                if (day.isActive)
+                                                  Text(_name(day.branchId),
+                                                      style: const TextStyle(
+                                                          color: AppColors
+                                                              .primary)),
+                                              ])),
+                                ])),
+                            const SizedBox(height: 16),
+                            Panel(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                  Text('Time off & breaks',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium),
+                                  const SizedBox(height: 12),
+                                  if (schedule.exceptions.isEmpty)
+                                    const Text(
+                                        'No time off or breaks scheduled.')
+                                  else
+                                    for (final block in schedule.exceptions)
+                                      ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: const Icon(
+                                              Icons.event_busy_outlined,
+                                              color: AppColors.inkSoft),
+                                          title: Text(block.reason.isEmpty
+                                              ? 'Blocked time'
+                                              : block.reason),
+                                          subtitle: Text(
+                                              '${block.startLabel ?? _utc(block.startAtMillis)} – ${block.endLabel ?? _utc(block.endAtMillis)}')),
+                                ])),
+                            const SizedBox(height: 24),
+                          ]);
                     }),
               if (_saving) const LinearProgressIndicator(),
               Row(children: [
@@ -460,36 +560,83 @@ class _AdminCoachScheduleViewState extends State<AdminCoachScheduleView> {
                         next.compareTo(through) > 0 ? null : () => _load(next),
                     child: const Text('Next 7 days'))
               ]),
-              for (final day in data.days) ...[
-                Text(day.localDate,
-                    style: Theme.of(context).textTheme.titleMedium),
-                if (day.editable &&
-                    day.boundaries.isNotEmpty &&
-                    branches.isNotEmpty)
-                  TextButton(
-                    onPressed: _saving ? null : () => _edit(data, day, null),
-                    child: const Text('Add availability'),
-                  ),
-                if (!day.windows.any(
-                    (w) => branchFilter == null || w.branchId == branchFilter))
-                  const Text('No permitted availability windows.'),
-                for (final w in day.windows.where(
-                    (w) => branchFilter == null || w.branchId == branchFilter))
-                  ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                          '${day.labelFor(w.startAtMillis)} – ${day.labelFor(w.endAtMillis)}'),
-                      subtitle: Wrap(
-                          children: [Chip(label: Text(_name(w.branchId)))]),
-                      trailing: day.editable && day.boundaries.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'Edit availability',
-                              onPressed:
-                                  _saving ? null : () => _edit(data, day, w),
-                              icon: const Icon(Icons.edit_outlined),
-                            )
-                          : null)
-              ],
+              const SizedBox(height: 12),
+              Text('Availability · ${_dateTitle(first)}',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              const Text('Times shown in Malaysia time (MYT).',
+                  style: TextStyle(color: AppColors.inkSoft)),
+              const SizedBox(height: 16),
+              for (final day in data.days)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Panel(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                        Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 12,
+                            runSpacing: 8,
+                            children: [
+                              Text(_dateTitle(day.localDate),
+                                  style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.ink)),
+                              if (day.editable &&
+                                  day.boundaries.isNotEmpty &&
+                                  branches.isNotEmpty)
+                                TextButton.icon(
+                                    onPressed: _saving
+                                        ? null
+                                        : () => _edit(data, day, null),
+                                    icon: const Icon(Icons.add, size: 18),
+                                    label: const Text('Add availability')),
+                            ]),
+                        const Divider(height: 24),
+                        if (!day.windows.any((w) =>
+                            branchFilter == null || w.branchId == branchFilter))
+                          const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                  'No availability for the selected branches.',
+                                  style: TextStyle(color: AppColors.inkSoft))),
+                        for (final w in day.windows.where((w) =>
+                            branchFilter == null || w.branchId == branchFilter))
+                          Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Row(children: [
+                                const Icon(Icons.schedule_outlined,
+                                    size: 20, color: AppColors.primary),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                      Text(
+                                          '${day.labelFor(w.startAtMillis).replaceAll(RegExp(r'\s+GMT.*$'), '')} – ${day.labelFor(w.endAtMillis).replaceAll(RegExp(r'\s+GMT.*$'), '')}',
+                                          style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.ink)),
+                                      const SizedBox(height: 4),
+                                      Text(_name(w.branchId),
+                                          style: const TextStyle(
+                                              color: AppColors.inkSoft)),
+                                    ])),
+                                if (day.editable && day.boundaries.isNotEmpty)
+                                  IconButton(
+                                      tooltip: 'Edit availability',
+                                      onPressed: _saving
+                                          ? null
+                                          : () => _edit(data, day, w),
+                                      icon: const Icon(Icons.edit_outlined)),
+                              ])),
+                      ])),
+                ),
             ]);
           }));
 }
@@ -498,3 +645,31 @@ String _minutes(int value) =>
     '${(value ~/ 60).toString().padLeft(2, '0')}:${(value % 60).toString().padLeft(2, '0')}';
 String _utc(int value) =>
     '${DateTime.fromMillisecondsSinceEpoch(value, isUtc: true).toIso8601String()} UTC';
+
+String _dateTitle(String date) {
+  final day = DateTime.parse(date);
+  const weekdays = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday'
+  ];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec'
+  ];
+  return '${weekdays[day.weekday - 1]}, ${day.day} ${months[day.month - 1]} ${day.year}';
+}

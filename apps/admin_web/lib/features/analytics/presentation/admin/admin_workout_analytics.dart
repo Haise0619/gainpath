@@ -1,3 +1,5 @@
+import 'report_print_view.dart';
+import 'report_table.dart';
 import 'dart:math' as math;
 import 'report_metric_grid.dart';
 import 'package:flutter/material.dart';
@@ -114,6 +116,17 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
             ),
             if (widget.compact)
               IconButton(
+                  tooltip: 'Export workout PDF',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: report == null || state.loading
+                      ? null
+                      : () => showAdminProjectionPrint(context,
+                          title: 'Workout analytics',
+                          query: report.query,
+                          capturedAt: report.capturedAt,
+                          rows: report.toCsv())),
+            if (widget.compact)
+              IconButton(
                 tooltip: 'Export workout CSV',
                 onPressed: report == null
                     ? null
@@ -166,8 +179,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                   controls,
                   if (state.loading && report != null)
                     const LinearProgressIndicator(),
-                  if (state.error != null && report != null)
-                    Text(state.error!),
+                  if (state.error != null && report != null) Text(state.error!),
                   const SizedBox(height: 10),
                   content,
                 ],
@@ -242,7 +254,8 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _buildTabItem(FitnessTab.overview, 'Overview', Icons.dashboard_outlined),
+            _buildTabItem(
+                FitnessTab.overview, 'Overview', Icons.dashboard_outlined),
             const SizedBox(width: 4),
             _buildTabItem(FitnessTab.exerciseAnalytics, 'Exercise Analytics',
                 Icons.fitness_center_outlined),
@@ -323,15 +336,15 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
       children: [
         if (r.fypSourceUnavailable)
           const Text(
-              'Partial report. Canonical backups are available. Refresh to retry the FYP source.'),
+              'Partial report. Some activity sources could not be loaded. Refresh to retry.'),
         ReportMetricGrid(children: [
           SizedBox(
               width: 175,
               child: StatTile('${t.sessions}', r.sessionLabel, compact: true)),
           SizedBox(
               width: 175,
-              child: StatTile('${t.completedRoutineDays}',
-                  'Completed routine attempts',
+              child: StatTile(
+                  '${t.completedRoutineDays}', 'Completed routine attempts',
                   compact: true)),
           SizedBox(
               width: 175,
@@ -348,7 +361,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
         ]),
         const SizedBox(height: 12),
         Text(
-          '${r.coverage['membersWithBackups']} / ${r.coverage['activeMembers']} current active Members have ${r.mixedSources ? 'source observations' : r.fictional ? 'fictional observations' : 'backup records'} · '
+          '${r.coverage['membersWithBackups']} / ${r.coverage['activeMembers']} current active Members have ${r.mixedSources ? 'source observations' : r.fictional ? 'recorded observations' : 'backup records'} · '
           '${r.coverage['membersWithActivity']} with activity in range.',
           style: text.bodySmall,
         ),
@@ -401,7 +414,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
-                      'Partial report. Canonical backups are available. Refresh to retry the FYP source.',
+                      'Partial report. Some activity sources could not be loaded. Refresh to retry.',
                       style: TextStyle(fontSize: 13, color: Color(0xFF92400E)),
                     ),
                   ),
@@ -474,9 +487,10 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '${r.coverage['membersWithBackups']} / ${r.coverage['activeMembers']} current active Members have ${r.mixedSources ? 'source observations' : r.fictional ? 'fictional observations' : 'backup records'} · '
+                  '${r.coverage['membersWithBackups']} / ${r.coverage['activeMembers']} current active Members have ${r.mixedSources ? 'source observations' : r.fictional ? 'recorded observations' : 'backup records'} · '
                   '${r.coverage['membersWithActivity']} with activity in range.',
-                  style: text.bodySmall?.copyWith(color: const Color(0xFF475569)),
+                  style:
+                      text.bodySmall?.copyWith(color: const Color(0xFF475569)),
                 ),
               ),
             ],
@@ -522,12 +536,14 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                   ),
                   const SizedBox(height: 12),
                   if (r.daily.isNotEmpty)
-                    _trend(r.trend(weekly: _weekly), sessionLabel: r.sessionLabel)
+                    _trend(r.trend(weekly: _weekly),
+                        sessionLabel: r.sessionLabel)
                   else
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 40),
                       child: Center(
-                        child: NoFilteredData(message: 'No activity dates to chart.'),
+                        child: NoFilteredData(
+                            message: 'No activity dates to chart.'),
                       ),
                     ),
                   const SizedBox(height: 8),
@@ -535,7 +551,8 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                     _weekly
                         ? 'Weeks start Monday; boundary weeks include only the selected date range.'
                         : 'Malaysia calendar dates with recorded activity. Gaps have no source activity.',
-                    style: text.bodySmall?.copyWith(color: const Color(0xFF64748B)),
+                    style: text.bodySmall
+                        ?.copyWith(color: const Color(0xFF64748B)),
                   ),
                 ],
               ),
@@ -579,7 +596,8 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                   const SizedBox(height: 14),
                   Text(
                     'Completion is device-reported and requires all day targets, including manual targets. Routine dates use finish time, or last update when unfinished/unknown. Resuming can move a record between periods. Sessions use end time and are counted once, separately from routine summaries.',
-                    style: text.bodySmall?.copyWith(color: const Color(0xFF64748B)),
+                    style: text.bodySmall
+                        ?.copyWith(color: const Color(0xFF64748B)),
                   ),
                 ],
               ),
@@ -718,14 +736,12 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                               Text(
                                 reportExerciseName(f.exerciseId, r),
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13),
+                                    fontWeight: FontWeight.w600, fontSize: 13),
                               ),
                               Text(
                                 '${f.cameraView.toUpperCase()} VIEW · ${f.scoredSessions} scored sessions',
                                 style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xFF64748B)),
+                                    fontSize: 11, color: Color(0xFF64748B)),
                               ),
                             ],
                           ),
@@ -793,7 +809,8 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                             : r.fictional
                                 ? 'Recorded dates do not prove physical camera activity or attendance.'
                                 : 'Latest backups only; archived revisions are excluded. Current active Member census is not historical attendance. Source scan ${r.scanStartedAt.toUtc().toIso8601String()} to ${r.capturedAt.toUtc().toIso8601String()}; these bounded reads are not one atomic snapshot.',
-                        style: text.bodySmall?.copyWith(color: const Color(0xFF475569)),
+                        style: text.bodySmall
+                            ?.copyWith(color: const Color(0xFF475569)),
                       ),
                       const SizedBox(height: 8),
                       const Text(
@@ -801,7 +818,10 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                         '• Movement observations are descriptive and do not constitute physical camera verification or attendance.\n'
                         '• AI form score estimates are provisional and calculated exclusively within compatible rule/model/view groups.\n'
                         '• Routine attempt completion requires meeting all assigned day targets, including manual entries.',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B), height: 1.5),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                            height: 1.5),
                       ),
                     ],
                   ),
@@ -827,7 +847,9 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
     // Filter and sort the movement library
     var filtered = r.exercises.where((e) {
       if (_exerciseSearchQuery.isEmpty) return true;
-      return e.name.toLowerCase().contains(_exerciseSearchQuery.toLowerCase()) ||
+      return e.name
+              .toLowerCase()
+              .contains(_exerciseSearchQuery.toLowerCase()) ||
           e.exerciseId
               .toLowerCase()
               .contains(_exerciseSearchQuery.toLowerCase());
@@ -880,7 +902,8 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                     const SizedBox(height: 2),
                     Text(
                       'Supported AI-tracking exercise variants and catalog movement performance across active workout sessions.',
-                      style: text.bodySmall?.copyWith(color: const Color(0xFF64748B)),
+                      style: text.bodySmall
+                          ?.copyWith(color: const Color(0xFF64748B)),
                     ),
                   ],
                 ),
@@ -933,7 +956,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
               const SizedBox(height: 14),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: DataTable(
+                child: ReportTable(table: DataTable(
                   headingRowColor:
                       WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                   columns: const [
@@ -964,7 +987,8 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                           ),
                           DataCell(Text('${byId[entry.key]?.sessions ?? 0}')),
                           DataCell(Text('${byId[entry.key]?.fullReps ?? 0}')),
-                          DataCell(Text('${byId[entry.key]?.partialReps ?? 0}')),
+                          DataCell(
+                              Text('${byId[entry.key]?.partialReps ?? 0}')),
                           DataCell(
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -986,7 +1010,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                         ],
                       ),
                   ],
-                ),
+                )),
               ),
               const SizedBox(height: 10),
               Text(
@@ -1080,13 +1104,14 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
                   child: Center(
-                    child: Text('No measured sessions or manual sets in range.'),
+                    child:
+                        Text('No measured sessions or manual sets in range.'),
                   ),
                 )
               else
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: DataTable(
+                  child: ReportTable(table: DataTable(
                     headingRowColor:
                         WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                     columns: const [
@@ -1141,7 +1166,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                           ],
                         ),
                     ],
-                  ),
+                  )),
                 ),
             ],
           ),
@@ -1267,7 +1292,8 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
                     const SizedBox(height: 2),
                     Text(
                       'Provisional movement-form estimates from compatible scoring groups.',
-                      style: text.bodySmall?.copyWith(color: const Color(0xFF64748B)),
+                      style: text.bodySmall
+                          ?.copyWith(color: const Color(0xFF64748B)),
                     ),
                   ],
                 ),
@@ -1483,7 +1509,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
     };
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: DataTable(
+      child: ReportTable(table: DataTable(
         headingRowHeight: 38,
         dataRowMinHeight: 38,
         dataRowMaxHeight: 44,
@@ -1506,7 +1532,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
               ],
             ),
         ],
-      ),
+      )),
     );
   }
 
@@ -1548,8 +1574,7 @@ class _AdminWorkoutAnalyticsState extends State<AdminWorkoutAnalytics> {
             minimum: 0,
             decimalPlaces: 0,
             interval: days.every((day) =>
-                    day.sessions <= 5 &&
-                    day.totals.completedRoutineDays <= 5)
+                    day.sessions <= 5 && day.totals.completedRoutineDays <= 5)
                 ? 1
                 : null,
           ),

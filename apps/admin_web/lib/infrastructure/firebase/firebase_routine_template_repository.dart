@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:gainpath_domain/workout.dart';
 import 'package:gainpath_domain/gainpath_domain.dart' show SessionScope;
 import 'firebase_function_transport.dart';
+import 'firebase_content_deletion.dart';
 import 'firebase_exercise_media_store.dart';
 
 String buildPublishRoutineRequestId({
@@ -22,6 +23,7 @@ class FirebaseRoutineTemplateRepository
     implements
         RoutineTemplateRepository,
         RoutineArchivingRepository,
+        RoutineDeletionRepository,
         RoutineCoverRepository {
   FirebaseRoutineTemplateRepository({
     required this.scope,
@@ -459,6 +461,40 @@ class FirebaseRoutineTemplateRepository
     _v2Ids.add(id);
     _pendingV2Commands.remove(commandKey);
     return result;
+  }
+
+  @override
+  bool canDeleteRoutine(RoutineBlueprint blueprint) {
+    final baseline = blueprint.editBaseline;
+    return scope.datasetScope == null &&
+        !blueprint.readOnly &&
+        baseline is _RoutineBaseline &&
+        identical(baseline.lifetime, _lifetime) &&
+        baseline.id == blueprint.id &&
+        baseline.membership['role'] == 'admin';
+  }
+
+  @override
+  Future<void> deleteRoutine(RoutineBlueprint blueprint) async {
+    if (_saving) throw const RoutineSaveFailed();
+    _requireCurrentUser();
+    if (!canDeleteRoutine(blueprint)) {
+      throw const RoutineEditAuthorizationChanged();
+    }
+    final baseline = blueprint.editBaseline! as _RoutineBaseline;
+    _saving = true;
+    try {
+      await deleteCatalogEntry(
+        scope: scope,
+        action: 'deleteRoutineTemplate',
+        itemId: blueprint.id,
+        baseline: baseline.document,
+        checkSession: _requireCurrentUser,
+        functions: _functions,
+      );
+    } finally {
+      _saving = false;
+    }
   }
 
   @override

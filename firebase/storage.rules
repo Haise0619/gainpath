@@ -48,6 +48,30 @@ service firebase.storage {
         && request.auth.token.auth_time >= user.accountLifecycle.sessionNotBeforeSeconds);
     }
 
+    match /orgs/{orgId}/pairChatMediaStaged/{conversationId}/{mediaId} {
+      function reservation() {
+        return firestore.get(/databases/(default)/documents/orgs/$(orgId)/coachingConversations/$(conversationId)/chatMediaReservations/$(mediaId)).data;
+      }
+      function owner(r) {
+        return request.auth != null && conversationId.matches('[a-f0-9]{64}') && mediaId.matches('[a-f0-9]{64}')
+          && request.auth.token.email_verified == true && memberSessionActive(request.auth.uid)
+          && request.auth.uid == r.ownerUid && r.status == 'reserved'
+          && r.storagePath == 'orgs/' + orgId + '/pairChatMediaStaged/' + conversationId + '/' + mediaId
+          && request.time.toMillis() < r.expiresAtMillis;
+      }
+      allow create: if owner(reservation()) && resource == null
+        && request.resource.size > 0 && request.resource.size == reservation().declaredBytes
+        && request.resource.size <= (reservation().declaredType == 'video/mp4' ? 50 : 10) * 1024 * 1024
+        && request.resource.contentType == reservation().declaredType
+        && request.resource.contentType in ['image/jpeg','image/png','image/webp','video/mp4'];
+      allow get: if owner(reservation());
+      allow update, delete, list: if false;
+    }
+    // Published chat media is served by the App Check authenticated range callable.
+    match /orgs/{orgId}/pairChatMediaPublished/{conversationId}/{mediaId} {
+      allow read, write: if false;
+    }
+
     // FR-1.7: private immutable Member photo objects; clearing removes only the reference.
     match /orgs/{orgId}/memberProfilePhotos/{ownerUid}/{imageId} {
       function memberPhotoOwner() {

@@ -56,3 +56,15 @@ it('Reach receipts reconcile into existing spendable history with game-specific 
  const history=await readPointsHistory(store,auth,org,async()=>({claims:[],awards:[],adjustments:[],redemptions:[],participation:[{id:r.award.awardId,data:r.award}]}),()=>at);
  expect(history.reconciled).toBe(true);expect(history.entries).toHaveLength(1);expect(history.entries[0]).toMatchObject({title:'Reach & Tap participation',points:20,wallet:'spendable'});
 });
+
+it('saved Reach settings control new awards while historical receipts remain immutable',async()=>{
+ const id='a'.repeat(32);completed(id,'reach-tap-v1');const original=await call('reach-tap-v1','claimParticipation',{attemptId:id});
+ at+=86400000;
+ store.documents.set(`orgs/${org}/miniGameRewardPolicies/current`,{schemaVersion:1,organizationId:org,revision:2,version:'mini-game-rewards-v2',enabled:false,timezone:'Asia/Kuala_Lumpur',dailyPointsCap:80,games:[{gameId:'move-catch-v1',points:25,dailyClaimLimit:1},{gameId:'reach-tap-v1',points:35,dailyClaimLimit:1}],updatedAtMillis:at});
+ completed('b'.repeat(32),'reach-tap-v1');const awarded=await call('reach-tap-v1','claimParticipation',{attemptId:'b'.repeat(32)});
+ expect(awarded.award.points).toBe(35);expect(awarded.overview.policy.dailyPointsCap).toBe(80);
+ expect(()=>validateParticipationHistoryReceipt(awarded.award,org,'member',awarded.award.awardId)).not.toThrow();
+ expect((await call('reach-tap-v1','claimParticipation',{attemptId:id})).award).toEqual(original.award);
+ at+=86400000;const policy=store.documents.get(`orgs/${org}/miniGameRewardPolicies/current`)!;policy.games[1].dailyClaimLimit=0;
+ completed('c'.repeat(32),'reach-tap-v1');expect((await call('reach-tap-v1','claimParticipation',{attemptId:'c'.repeat(32)})).result.status).toBe('game-disabled');
+});

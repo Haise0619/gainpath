@@ -1,4 +1,5 @@
 export 'src/app_frame.dart';
+export 'src/shared/charts/chart_datum.dart';
 export 'src/backend_startup_error_app.dart';
 export 'src/theme.dart';
 export 'src/tokens/app_theme.dart';
@@ -17,3 +18,5 @@ export 'src/shared/widgets/branch_map.dart';
 export 'src/shared/widgets/gym_branch_switcher_sheet.dart';
 export 'src/shared/widgets/gym_details_screen.dart';
 export 'src/shared/widgets/announcement_card.dart';
+export 'src/shared/widgets/support_requests_page.dart';
+export 'src/shared/widgets/group_classes.dart';

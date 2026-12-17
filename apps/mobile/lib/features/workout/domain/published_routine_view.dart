@@ -85,6 +85,17 @@ class PublishedRoutine {
   /// Explicit between-exercise prescription, independent of per-set rest.
   final int? betweenExerciseRestSeconds;
 
+  PublishedRoutine withCoverImageUrl(String url) => PublishedRoutine(
+      id: id,
+      sourceBlueprintId: sourceBlueprintId,
+      title: title,
+      estimatedMinutes: estimatedMinutes,
+      exercises: exercises,
+      difficulty: difficulty,
+      coverImageUrl: url,
+      schemaVersion: schemaVersion,
+      betweenExerciseRestSeconds: betweenExerciseRestSeconds);
+
   static PublishedRoutine fromDocument(String id, Map<String, dynamic> data) {
     final betweenRest = data['betweenExerciseRestSeconds'];
     if (betweenRest != null &&

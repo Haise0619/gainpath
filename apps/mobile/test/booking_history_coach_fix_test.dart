@@ -55,9 +55,82 @@ class HistoryBookings implements BookingListRepository {
       });
 }
 
+class PagedCoachHistory extends HistoryBookings
+    implements CoachBookingHistoryRepository {
+  var olderRequests = 0;
+  var newestRequests = 0;
+
+  @override
+  Future<BookingPage> loadCoachHistory(
+      {required String coachId,
+      String? firstLocalDate,
+      BookingCursor? cursor}) async {
+    if (cursor != null && ++olderRequests == 1) {
+      throw const BookingException('unavailable');
+    }
+    if (cursor == null) newestRequests++;
+    final records = cursor == null
+        ? [
+            for (var i = 0; i < 8; i++)
+              {
+                ...bookingJson('new-$i', DateTime.utc(2026, 11, 8 - i, 2, 30)),
+                'memberDisplayName': i == 0 ? 'Newest Member' : 'Recent $i',
+              },
+          ]
+        : [
+            {
+              ...bookingJson('older', DateTime.utc(2026, 10, 31, 2, 30)),
+              'memberDisplayName': 'Older Member',
+            },
+          ];
+    return BookingPage.fromJson({
+      ...pageJson(),
+      'serverNowMillis': serverNow,
+      'firstLocalDate': firstLocalDate ?? '2026-10-09',
+      'throughLocalDate': '2026-11-08',
+      'records': records,
+      if (cursor == null)
+        'nextCursor': {
+          'bookingId': records.last['bookingId'],
+          'startAtMillis': records.last['startAtMillis'],
+        },
+    }, newestFirst: true);
+  }
+}
+
 void main() {
   testWidgets(
-      'history categories stay on one horizontally scrollable row at large text',
+      'Coach History opens on the newest record and scrolls into older pages with a footer retry',
+      (tester) async {
+    final repo = PagedCoachHistory();
+    await tester.pumpWidget(shell(LiveBookingListView(
+        repository: repo, coachId: 'coach', isCurrent: () => true)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Newest Member'), findsOneWidget);
+    expect(find.text('Load more bookings'), findsNothing);
+    expect(repo.newestRequests, 1);
+    expect(repo.olderRequests, 0);
+
+    final list = find.byKey(const ValueKey('coach-history-list'));
+    final scrollable =
+        find.descendant(of: list, matching: find.byType(Scrollable));
+    final retry = find.text('Retry loading older bookings');
+    await tester.scrollUntilVisible(retry, 350, scrollable: scrollable);
+    await tester.pumpAndSettle();
+    expect(repo.olderRequests, 1);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Older Member'), 200,
+        scrollable: scrollable);
+    expect(repo.olderRequests, 2);
+    expect(find.text('Load more bookings'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'history filter button and modal bottom sheet work at 320 width and scale 2',
       (tester) async {
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
@@ -72,23 +145,17 @@ void main() {
         LiveBookingListView(repository: repo, isCurrent: () => true),
         scale: 2));
     await tester.pumpAndSettle();
-    final row = find.byKey(const ValueKey('booking-history-filters'));
-    expect(row, findsOneWidget);
-    expect(tester.widget<SingleChildScrollView>(row).scrollDirection,
-        Axis.horizontal);
-    final y = tester.getTopLeft(find.byKey(const ValueKey('filter_all'))).dy;
-    for (final key in [
-      'filter_past',
-      'filter_expired',
-      'filter_completed',
-      'filter_cancelled'
-    ]) {
-      expect(tester.getTopLeft(find.byKey(ValueKey(key))).dy, y);
-    }
-    await tester.drag(row, const Offset(-280, 0));
+    final filterButton = find.byKey(const ValueKey('booking-filter-button'));
+    expect(filterButton, findsOneWidget);
+    await tester.tap(filterButton);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('filter_expired')));
-    await tester.tap(find.byKey(const ValueKey('filter_expired')));
+    final filterExpired = find.byKey(const ValueKey('filter_expired'));
+    await tester.ensureVisible(filterExpired);
+    await tester.tap(filterExpired);
+    await tester.pumpAndSettle();
+    final applyBtn = find.text('Apply Filters');
+    await tester.ensureVisible(applyBtn);
+    await tester.tap(applyBtn);
     await tester.pumpAndSettle();
     expect(find.text('Expired'), findsWidgets);
     expect(find.text('Session ended'), findsNothing);

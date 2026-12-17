@@ -25,6 +25,8 @@ void main() {
             imageUrl: '',
             muscleGroup: '')
       ]);
+  final beforeMidnight = DateTime.utc(2026, 11, 27, 15, 59);
+  final midnight = DateTime.utc(2026, 11, 27, 16);
   RoutineCheckpoint checkpoint({String? signature, bool finished = false}) =>
       RoutineCheckpoint(
           id: 'a',
@@ -33,8 +35,19 @@ void main() {
           planSignature: signature ?? routinePlanSignature(routine),
           day: 1,
           selectedIndex: 0,
-          updatedAtMicros: 1,
+          updatedAtMicros: beforeMidnight.microsecondsSinceEpoch,
           finished: finished);
+  test('free draft expires at Malaysia midnight and saved history stays valid',
+      () {
+    final draft = checkpoint();
+    expect(draft.expiredFreeDraftAt(beforeMidnight), isFalse);
+    expect(draft.expiredFreeDraftAt(midnight), isTrue);
+    expect(checkpoint(finished: true).expiredFreeDraftAt(midnight), isFalse);
+    final view = WorkoutHubAttempt.fromCheckpoints(
+        scope: scope, routine: routine, checkpoints: [draft], now: midnight);
+    expect(view.actionLabel, 'Start workout');
+    expect(view.completed, 0);
+  });
   test('only compatible checkpoints offer continue', () {
     expect(
         WorkoutHubAttempt.fromCheckpoints(
@@ -44,12 +57,14 @@ void main() {
         WorkoutHubAttempt.fromCheckpoints(
             scope: scope,
             routine: routine,
+            now: beforeMidnight,
             checkpoints: [checkpoint(signature: 'old')]).actionLabel,
         'Start workout');
     expect(
         WorkoutHubAttempt.fromCheckpoints(
             scope: scope,
             routine: routine,
+            now: beforeMidnight,
             checkpoints: [checkpoint()]).actionLabel,
         'Continue workout');
   });
@@ -57,6 +72,7 @@ void main() {
     final view = WorkoutHubAttempt.fromCheckpoints(
         scope: scope,
         routine: routine,
+        now: beforeMidnight,
         checkpoints: [checkpoint(finished: true)]);
     expect(view.actionLabel, 'Resume Unfinished Exercises');
     expect(view.resumeUnfinished, isTrue);
@@ -86,6 +102,7 @@ void main() {
     final view = WorkoutHubAttempt.fromCheckpoints(
         scope: scope,
         routine: routine,
+        now: beforeMidnight,
         checkpoints: [base.copyWith(attempt: attempt)]);
     expect(view.actionLabel, 'Start workout');
     expect(view.startsNewAttempt, isTrue);

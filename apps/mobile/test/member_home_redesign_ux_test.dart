@@ -99,6 +99,7 @@ void main() {
     VoidCallback? onStartWorkout,
     VoidCallback? onOpenBookings,
     VoidCallback? onOpenCoaches,
+    VoidCallback? onOpenRewards,
     VoidCallback? onOpenPlan,
     VoidCallback? onOpenProgress,
     VoidCallback? onOpenEquipment,
@@ -123,6 +124,7 @@ void main() {
           onStartWorkout: onStartWorkout,
           onOpenBookings: onOpenBookings,
           onOpenCoaches: onOpenCoaches,
+          onOpenRewards: onOpenRewards,
           onOpenPlan: onOpenPlan,
           onOpenProgress: onOpenProgress,
           onOpenEquipment: onOpenEquipment,
@@ -274,13 +276,37 @@ void main() {
     await tester.tap(moreButton);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Coaches'));
-    expect(openedCoaches, isTrue);
     expect(find.text('Rewards'), findsOneWidget);
     expect(find.text('Ranking'), findsOneWidget);
     expect(find.text('Mini-games'), findsOneWidget);
     expect(find.text('Membership'), findsOneWidget);
     expect(find.text('Saved tips'), findsOneWidget);
+    await tester.tap(find.text('Coaches'));
+    await tester.pumpAndSettle();
+    expect(openedCoaches, isTrue);
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('Rewards shortcut closes the sheet before switching tabs', (tester) async {
+    tester.view.physicalSize = const Size(1000, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var opened = 0;
+    await tester.pumpWidget(buildScreen(routine: testRoutine, progress: testProgress,
+      onOpenRewards: () => opened++));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('More shortcuts'));
+    await tester.tap(find.text('More shortcuts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rewards'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.tap(find.text('More shortcuts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
   });
 
   testWidgets(

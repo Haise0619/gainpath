@@ -29,10 +29,28 @@ class RevenueSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if(snapshot?.unified!=null)return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[UnifiedBusinessSection(snapshot:snapshot!,anchorKey:anchorKey),if(snapshot?.commerce!=null)ExpansionTile(title:const Text('Financial details'),subtitle:const Text('Plan filters, collections, payment states and comparisons'),children:[AdminCommerceSection(anchorKey:GlobalKey(),report:snapshot!.commerce!,coach:false)])]);
+    if (snapshot?.unified != null)
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        UnifiedBusinessSection(snapshot: snapshot!, anchorKey: anchorKey),
+        if (snapshot?.commerce != null)
+          ExpansionTile(
+              title: const Text('Financial details'),
+              subtitle: const Text(
+                  'Plan filters, collections, payment states and comparisons'),
+              children: [
+                AdminCommerceSection(
+                    anchorKey: GlobalKey(),
+                    report: snapshot!.commerce!,
+                    coach: false)
+              ])
+      ]);
     if (snapshot?.commerce != null) {
-      return Column(children:[AdminCommerceSection(
-          anchorKey: anchorKey, report: snapshot!.commerce!, coach: false),if(snapshot!.unified!=null)UnifiedBusinessSection(snapshot:snapshot!)]);
+      return Column(children: [
+        AdminCommerceSection(
+            anchorKey: anchorKey, report: snapshot!.commerce!, coach: false),
+        if (snapshot!.unified != null)
+          UnifiedBusinessSection(snapshot: snapshot!)
+      ]);
     }
     final ops = snapshot?.operations;
     return ReportSection(
@@ -40,10 +58,10 @@ class RevenueSection extends StatelessWidget {
       title: 'Membership & Revenue',
       subtitle: ops == null
           ? 'Income and tier split'
-          : 'Confirmed Sandbox receipts · original clearance dates',
+          : 'Cleared collections by payment clearance date',
       live: live,
       tagLabel: ops != null
-          ? 'Sandbox · filtered'
+          ? 'Selected dates'
           : live
               ? 'Unavailable'
               : null,
@@ -51,10 +69,7 @@ class RevenueSection extends StatelessWidget {
       exportEnabled: ops != null || !live,
       exportRows: ops != null
           ? () => [
-                [
-                  'GainPath confirmed Sandbox receipts',
-                  'Not net revenue or payouts'
-                ],
+                ['Cleared collections', 'Not net revenue or payouts'],
                 ['Timezone', 'Asia/Kuala_Lumpur'],
                 [
                   'Start inclusive UTC',
@@ -123,6 +138,7 @@ class RevenueSection extends StatelessWidget {
                       message:
                           'Membership tier split is unavailable in this release.')
                   : SfCircularChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                       legend: const Legend(
                           isVisible: true,
                           position: LegendPosition.right,
@@ -158,7 +174,7 @@ class RevenueSection extends StatelessWidget {
                 Expanded(
                   child: Text(
                     ops != null
-                        ? 'These are Sandbox receipts, not net revenue or payouts. Membership-tier and per-branch financial splits remain unavailable.'
+                        ? 'Collections reflect recorded payments. Net revenue, payouts, and breakdowns by membership tier or branch are unavailable.'
                         : 'Per-coach and per-branch revenue is broken down in the Overview section above.',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
@@ -245,6 +261,7 @@ class RewardsSection extends StatelessWidget {
                       message:
                           'Weekly redemptions reporting is unavailable in this release.')
                   : SfCartesianChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                       plotAreaBorderWidth: 0,
                       primaryXAxis: const CategoryAxis(
                         majorGridLines: MajorGridLines(width: 0),
@@ -290,6 +307,7 @@ class RewardsSection extends StatelessWidget {
                       message:
                           'Reward redemption distribution is unavailable in this release.')
                   : SfCircularChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                       legend: const Legend(
                           isVisible: true,
                           position: LegendPosition.right,

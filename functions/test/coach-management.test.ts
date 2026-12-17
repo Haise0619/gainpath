@@ -103,3 +103,33 @@ it('photo proxy enforces lifecycle session barrier after reactivation and fails 
  store.documents.get('users/member')!.accountLifecycle=lifecycle;
  await expect(getCoachPublishedPhoto(store,session(11),command,async()=>{store.documents.get('users/member')!.accountLifecycle={...lifecycle,revocationPending:true};return download();})).rejects.toMatchObject({code:'permission-denied'});
 });
+
+it('refreshes only the caller’s scope from current branches', async () => {
+ const store = setup();
+ const command = { ...base, action: 'refreshReadScope' };
+ const path = 'orgs/o/coachReadScopes/coach';
+ await saveCoachAccountSettings(store, auth(), command);
+ expect(store.documents.get(path)).toEqual({
+   schemaVersion: 1, organizationId: 'o', userId: 'coach', role: 'coach',
+   validatedBranchIds: ['main'],
+ });
+ store.documents.set('orgs/o/branches/new', { status: 'active' });
+ store.documents.set('orgs/o/members/coach', { organizationId: 'o', role: 'coach', status: 'active', branchIds: ['new', 'main'] });
+ await saveCoachAccountSettings(store, auth(), command);
+ expect(store.documents.get(path)?.validatedBranchIds).toEqual(['new', 'main']);
+ const before = new Map(store.documents);
+ await saveCoachAccountSettings(store, auth(), command);
+ expect(store.documents).toEqual(before);
+});
+
+it('rejects unauthorized scope refresh and stale sessions', async () => {
+ const store = setup();
+ const command = { ...base, action: 'refreshReadScope' };
+ await expect(saveCoachAccountSettings(store, auth('member'), command)).rejects.toMatchObject({ code: 'permission-denied' });
+ await expect(saveCoachAccountSettings(store, auth(), { ...command, userId: 'other' })).rejects.toThrow();
+ store.documents.set('users/coach', { organizationId: 'o', accountLifecycle: { schemaVersion: 1, state: 'active', revocationPending: false, revision: 2, requestedAtMillis: 2000, sessionNotBeforeSeconds: 3 } });
+ await expect(saveCoachAccountSettings(store, { uid: 'coach', token: { email_verified: true, auth_time: 2 } }, command)).rejects.toMatchObject({ code: 'permission-denied' });
+ store.documents.set('orgs/o/branches/main', { status: 'inactive' });
+ await expect(saveCoachAccountSettings(store, { uid: 'coach', token: { email_verified: true, auth_time: 3 } }, command)).rejects.toMatchObject({ code: 'permission-denied' });
+ expect([...store.documents.keys()].filter(path => path.includes('/coachReadScopes/'))).toEqual([]);
+});

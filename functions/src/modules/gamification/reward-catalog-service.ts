@@ -29,7 +29,7 @@ function published(d: DocumentData | undefined, org: string, itemId: string) {
   return {itemId, title: d.title, category: typeof d.category === 'string' ? d.category : 'Merchandise', pointCost: d.pointCost, valueMinor: d.valueMinor, stock: d.stock, revision: d.revision, active: d.active, ...details};
 }
 export async function rewardCatalogCommand(store: DocumentStore, auth: Auth, raw: unknown, clock: () => number = Date.now): Promise<{schemaVersion:number;organizationId:string;confirmed?:boolean;items?:DocumentData[];policy?:DocumentData|null}> {
-  if (raw && typeof raw === 'object' && ['pointsOverview','savePoints','retirePoints'].includes(String((raw as DocumentData).action))) {
+  if (raw && typeof raw === 'object' && ['pointsOverview','savePoints','retirePoints','deletePoints'].includes(String((raw as DocumentData).action))) {
     return pointsRewardCatalogCommand(store,auth,raw,clock);
   }
   requireVerifiedEmail(auth);

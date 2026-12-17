@@ -84,8 +84,10 @@ class RoutineJourneyController extends ChangeNotifier {
         return await action();
       } catch (_) {
         if (authorized) {
-          error =
-              'Routine progress could not be saved. Retry before continuing.';
+          error = !isScheduled &&
+                  _checkpoint?.expiredFreeDraftAt(DateTime.now()) == true
+              ? 'This free workout expired. Return to Workout to start again.'
+              : 'Routine progress could not be saved. Retry before continuing.';
         }
         rethrow;
       } finally {
@@ -99,6 +101,13 @@ class RoutineJourneyController extends ChangeNotifier {
 
   Future<void> _save(RoutineCheckpoint next) async {
     _guard();
+    final current = _checkpoint;
+    final now = DateTime.now();
+    if (!isScheduled &&
+        (next.expiredFreeDraftAt(now) ||
+            (current?.id == next.id && current!.expiredFreeDraftAt(now)))) {
+      throw StateError('This free workout expired. Start a new workout.');
+    }
     next = next.copyWith(attempt: _snapshot(next));
     if (store case final RevisionedRoutineJourneyStore revisioned) {
       await revisioned.saveRevision(next,
@@ -117,7 +126,10 @@ class RoutineJourneyController extends ChangeNotifier {
   Future<void> openLatest() => isScheduled
       ? openProgramAttempt(_scheduledAttemptId!, _scheduledDay!)
       : _run(() async {
-          final checkpoints = await _freeCheckpoints();
+          final now = DateTime.now();
+          final checkpoints = (await _freeCheckpoints())
+              .where((c) => !c.startedBeforeMalaysiaDay(now))
+              .toList();
           await _openDay(
               checkpoints.isEmpty ? days.first : checkpoints.first.day,
               checkpoints);
@@ -128,13 +140,15 @@ class RoutineJourneyController extends ChangeNotifier {
     final scheduledIds =
         (await programStore?.load())?.scheduledAttemptIds ?? const <String>{};
     _guard();
+    final now = DateTime.now();
     return checkpoints
         .where((checkpoint) =>
             checkpoint.scope == scope &&
             checkpoint.routineId == routine.id &&
             checkpoint.planSignature == _signature &&
             days.contains(checkpoint.day) &&
-            !scheduledIds.contains(checkpoint.id))
+            !scheduledIds.contains(checkpoint.id) &&
+            !checkpoint.expiredFreeDraftAt(now))
         .toList()
       ..sort((a, b) => b.updatedAtMicros.compareTo(a.updatedAtMicros));
   }
@@ -146,7 +160,9 @@ class RoutineJourneyController extends ChangeNotifier {
     _checkpoint = null;
     _history = [];
     final candidates = compatible ?? await _freeCheckpoints();
-    final existing = candidates.where((checkpoint) => checkpoint.day == day);
+    final now = DateTime.now();
+    final existing = candidates.where((checkpoint) =>
+        checkpoint.day == day && !checkpoint.startedBeforeMalaysiaDay(now));
     _guard();
     if (existing.isEmpty) {
       await _newAttempt();

@@ -172,7 +172,7 @@ class AdminObservedActivity {
           retention
               ? 'GainPath recorded engagement recency'
               : 'GainPath observable activity',
-          'Current canonical active Member cohort'
+          'Current active member cohort'
         ],
         ['Timezone', 'Asia/Kuala_Lumpur'],
         ['Start inclusive UTC', query.range.start.toUtc().toIso8601String()],

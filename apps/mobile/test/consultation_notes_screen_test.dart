@@ -33,6 +33,40 @@ final booking = Booking(
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  testWidgets('member sees pending notes without coach authoring controls',
+      (tester) async {
+    final repo = NotesFake();
+    await tester.pumpWidget(MaterialApp(
+        home: ConsultationNotesScreen(
+            booking: booking, repository: repo, isCurrent: () => true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Consultation notes pending'), findsOneWidget);
+    expect(find.text('Coach'), findsWidgets);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Insert outline'), findsNothing);
+    expect(find.text('Publish notes'), findsNothing);
+    expect(find.text('Client'), findsNothing);
+    expect(repo.calls, isEmpty);
+  });
+  testWidgets('member reads published notes without an editor', (tester) async {
+    final repo = NotesFake()
+      ..result = const ConsultationNotesResult(
+          bookingId: 'booking-1',
+          status: 'completed',
+          canPublish: false,
+          text: 'Keep the movement controlled.\nRest between sets.',
+          publishedAtMillis: 1791000000000);
+    await tester.pumpWidget(MaterialApp(
+        home: ConsultationNotesScreen(
+            booking: booking, repository: repo, isCurrent: () => true)));
+    await tester.pumpAndSettle();
+    expect(find.text('Keep the movement controlled.\nRest between sets.'),
+        findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Insert outline'), findsNothing);
+    expect(find.text('Publish notes'), findsNothing);
+    expect(repo.calls, isEmpty);
+  });
   testWidgets(
       'publish waits for server, preserves failed draft and retries same intent',
       (tester) async {
@@ -42,7 +76,10 @@ void main() {
     final repo = NotesFake()..pending = Completer();
     await tester.pumpWidget(MaterialApp(
         home: ConsultationNotesScreen(
-            booking: booking, repository: repo, isCurrent: () => true)));
+            isCoach: true,
+            booking: booking,
+            repository: repo,
+            isCurrent: () => true)));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byType(TextField), 'Controlled movement improved.');
@@ -68,7 +105,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Published notes'), findsOneWidget);
     expect(find.text('Publish notes'), findsNothing);
-    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+    expect(find.byType(TextField), findsNothing);
   });
   testWidgets(
       'reopens published notes read-only and hides them after session drift',
@@ -83,7 +120,10 @@ void main() {
     var current = true;
     Widget app() => MaterialApp(
         home: ConsultationNotesScreen(
-            booking: booking, repository: repo, isCurrent: () => current));
+            isCoach: true,
+            booking: booking,
+            repository: repo,
+            isCurrent: () => current));
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     expect(find.text('Saved consultation.'), findsOneWidget);
@@ -108,7 +148,10 @@ void main() {
           publishedAtMillis: 1792466515934);
     await tester.pumpWidget(MaterialApp(
         home: ConsultationNotesScreen(
-            booking: booking, repository: repo, isCurrent: () => true)));
+            isCoach: true,
+            booking: booking,
+            repository: repo,
+            isCurrent: () => true)));
     await tester.pumpAndSettle();
     expect(find.text(multilineText), findsOneWidget);
     expect(find.text('Published notes'), findsOneWidget);

@@ -195,7 +195,13 @@ class _CanonicalAdminRecommendationPanelState
       _working = false;
       _dismissDetails();
     }
+    final returning = !_active && active;
     _active = active;
+    if (returning) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _active && widget.repository.isCurrent) _load();
+      });
+    }
   }
 
   void _dismissDetails() {

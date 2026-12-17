@@ -43,8 +43,11 @@ void main() {
         todayLocalDate: '2026-11-08',
         serverNowMillis: DateTime.utc(2026, 11, 8).millisecondsSinceEpoch)));
     await t.pumpAndSettle();
-    expect(find.text('1 Nov 2026'), findsOneWidget);
-    expect(find.text('10:30 GMT+8 – 11:00 GMT+8'), findsOneWidget);
+    expect(find.text('Sun, 1 Nov 2026'), findsOneWidget);
+    expect(find.text('Malaysia Time (MYT · UTC+8)'), findsOneWidget);
+    expect(find.text('10:30'), findsOneWidget);
+    expect(find.text('11:00'), findsOneWidget);
+    expect(find.textContaining('GMT+8'), findsNothing);
     expect(find.text('View notes'), findsOneWidget);
     expect(find.text('Write notes'), findsNothing);
   });

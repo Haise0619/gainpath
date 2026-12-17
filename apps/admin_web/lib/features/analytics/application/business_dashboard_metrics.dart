@@ -32,7 +32,7 @@ class BusinessDashboardMetrics {
     }
   }
   static const revenueDefinition =
-      'Recorded membership and coaching value includes non-cash scenario entries; not settled cash, net income or payouts.';
+      'Recorded membership and coaching value does not represent settled funds, net income or payouts.';
   final AdminReportingSnapshot snapshot;
   final AdminWorkoutReport? workouts;
   late final List<UnifiedRevenueMonth> monthly;

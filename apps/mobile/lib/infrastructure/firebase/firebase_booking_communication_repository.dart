@@ -1,10 +1,14 @@
 import 'firebase_booking_repository.dart';
 import 'firebase_app_check_readiness.dart';
+import 'firebase_pair_chat_media_transfers.dart';
 import 'package:gainpath_domain/gainpath_domain.dart' show SessionScope;
 import 'package:gainpath_domain/coaching.dart';
 
 class FirebaseBookingCommunicationRepository
-    implements BookingCommunicationRepository, PairConversationRepository {
+    implements
+        BookingCommunicationRepository,
+        PairConversationRepository,
+        PairChatMediaRepository {
   FirebaseBookingCommunicationRepository(
       {required this.scope,
       required this.isCurrent,
@@ -21,6 +25,15 @@ class FirebaseBookingCommunicationRepository
   final bool Function() isCurrent;
   final BookingTransport transport;
   final FirebaseAppCheckReadiness _readiness;
+  late final _mediaTransfers = FirebasePairChatMediaTransfers(
+      check: transport.check,
+      downloadChunk: (attachment, offset) => _mediaCall({
+            'action': 'download',
+            'conversationId':
+                attachment.storagePath.split('/').reversed.elementAt(1),
+            'reservationId': attachment.id,
+            'offset': offset
+          }));
   Future<SessionConversation> _call(
       String id, Map<String, dynamic> fields) async {
     if (!isCurrent()) throw StateError('Session changed');
@@ -71,13 +84,13 @@ class FirebaseBookingCommunicationRepository
       throw StateError('App Check unavailable');
     }
     final result = await transport.call('bookingCommunicationCommand', {
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'organizationId': scope.organizationId,
       ...fields,
     });
     if (!isCurrent()) throw StateError('Session changed');
     final data = Map<String, dynamic>.from(result);
-    if (data['schemaVersion'] != 2) {
+    if (data['schemaVersion'] != 2 && data['schemaVersion'] != 3) {
       throw const FormatException('Conversation version unavailable');
     }
     return data;
@@ -110,7 +123,13 @@ class FirebaseBookingCommunicationRepository
           sentAtMillis: m['sentAtMillis'],
           sourceBookingId: m['sourceBookingId'] as String?,
           sourceBookingLabel: m['sourceBookingLabel'] as String?,
-          orderKey: m['orderKey'] as String?);
+          orderKey: m['orderKey'] as String?,
+          attachment: m['attachment'] == null
+              ? null
+              : PairChatAttachment.fromJson(
+                  Map<String, dynamic>.from(m['attachment'] as Map),
+                  organizationId: scope.organizationId,
+                  conversationId: data['conversationId'] as String));
     }).toList(growable: false);
     return PairChatPage(
         conversationId: data['conversationId'] as String,
@@ -120,6 +139,7 @@ class FirebaseBookingCommunicationRepository
         canSend: data['canSend'] as bool,
         reason: data['reason'] as String,
         messages: messages,
+        mediaSupported: data['schemaVersion'] == 3,
         nextBefore: data['nextBefore'] as String?,
         context: context == null
             ? null
@@ -179,5 +199,98 @@ class FirebaseBookingCommunicationRepository
               updatedAtMillis: m['updatedAtMillis'] as int?);
         }).toList(growable: false),
         nextCursor: data['nextInboxCursor'] as String?);
+  }
+
+  Future<Map<String, dynamic>> _mediaCall(Map<String, dynamic> fields) async {
+    transport.check();
+    if (!await _readiness.ensureReady(check: transport.check)) {
+      throw StateError('App Check unavailable');
+    }
+    final result = await transport.call('pairChatMediaCommand', {
+      'schemaVersion': 3,
+      'organizationId': scope.organizationId,
+      ...fields
+    });
+    transport.check();
+    if (result['schemaVersion'] != 3) {
+      throw const FormatException('Attachment service unavailable');
+    }
+    return result;
+  }
+
+  @override
+  Future<PairChatMediaReservation> reserveMedia(
+      {required String conversationId,
+      required String peerId,
+      required String requestId,
+      required PairChatMediaSelection file}) async {
+    file.validate();
+    final response = await _mediaCall({
+      'action': 'reserve',
+      'conversationId': conversationId,
+      'peerId': peerId,
+      'requestId': requestId,
+      'declaredType': file.mimeType,
+      'declaredBytes': file.byteLength
+    });
+    final id = response['reservationId'], expires = response['expiresAtMillis'];
+    if (id is! String ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(id) ||
+        expires is! int ||
+        response['storagePath'] !=
+            'orgs/${scope.organizationId}/pairChatMediaStaged/$conversationId/$id') {
+      throw const FormatException('Invalid upload reservation');
+    }
+    return PairChatMediaReservation(
+        id: id,
+        storagePath: response['storagePath'] as String,
+        expiresAtMillis: expires);
+  }
+
+  @override
+  PairChatMediaTransfer<void> uploadMedia(PairChatMediaReservation reservation,
+      PairChatMediaSelection file, void Function(double) progress) {
+    transport.check();
+    return _mediaTransfers.upload(reservation, file, progress);
+  }
+
+  @override
+  Future<PairChatPage> finalizeMedia(
+      {required String conversationId,
+      required String peerId,
+      required String reservationId,
+      required String caption}) async {
+    final response = await _mediaCall({
+      'action': 'finalize',
+      'conversationId': conversationId,
+      'peerId': peerId,
+      'reservationId': reservationId,
+      'caption': caption
+    });
+    final data = Map<String, dynamic>.from(response['page'] as Map);
+    if (data['conversationId'] != conversationId) {
+      throw const FormatException('Conversation changed');
+    }
+    return _page(data, expectedPeer: peerId);
+  }
+
+  @override
+  Future<void> cancelMedia(
+      {required String conversationId,
+      required String peerId,
+      required String reservationId}) async {
+    await _mediaCall({
+      'action': 'cancel',
+      'conversationId': conversationId,
+      'peerId': peerId,
+      'reservationId': reservationId
+    });
+  }
+
+  @override
+  PairChatMediaTransfer<PairChatLocalMedia> downloadMedia(
+      PairChatAttachment attachment, void Function(double) progress) {
+    transport.check();
+    return _mediaTransfers.download(attachment, progress);
   }
 }

@@ -8,7 +8,10 @@ import 'package:gainpath_ui/gainpath_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class CatalogStatusFixture extends TutorialRepository
-    implements TutorialArchivingRepository, TutorialCatalogStatusRepository {
+    implements
+        TutorialArchivingRepository,
+        TutorialCatalogStatusRepository,
+        TutorialDeletionRepository {
   final entries = [
     TutorialVideo(
         id: 'active',
@@ -27,8 +30,20 @@ class CatalogStatusFixture extends TutorialRepository
         status: TutorialStatus.draft,
         archived: true),
   ];
-  int changes = 0, loads = 0;
+  int changes = 0, loads = 0, deletes = 0;
   Object? failure;
+  ContentDeletionBlocked? deleteBlocker;
+
+  @override
+  bool canDeleteExercise(TutorialVideo tutorial) => true;
+
+  @override
+  Future<void> deleteExercise(TutorialVideo tutorial) async {
+    deletes++;
+    if (deleteBlocker != null) throw deleteBlocker!;
+    entries.removeWhere((entry) => entry.id == tutorial.id);
+  }
+
   @override
   List<TutorialVideo> get tutorials => entries;
   @override
@@ -111,8 +126,8 @@ void main() {
         child: const MaterialApp(home: ExerciseTutorialsScreen())));
     await tester.pumpAndSettle();
     expect(find.textContaining('AI tracking · Front view'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey(
-        'exercise-more-dumbbell-shoulder-press-front-v1')));
+    await tester.tap(find.byKey(
+        const ValueKey('exercise-more-dumbbell-shoulder-press-front-v1')));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Delete exercise'), findsOneWidget);
   });
@@ -155,13 +170,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('exercise-delete-active')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('archives'), findsWidgets);
+    expect(find.textContaining('permanently'), findsWidgets);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(catalog.changes, 0);
+    expect(catalog.deletes, 0);
   });
-  testWidgets(
-      'confirmed Delete archives and Restore returns inactive before Activate',
+  testWidgets('Delete removes an unreferenced exercise without archiving it',
       (tester) async {
     final catalog = CatalogStatusFixture();
     await openStatusCatalog(tester, catalog);
@@ -170,6 +185,27 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('exercise-delete-active')));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(catalog.deletes, 1);
+    expect(catalog.changes, 0);
+    expect(find.text('Active row'), findsNothing);
+  });
+  testWidgets(
+      'blocked Delete explains the reference and offers Archive, then Restore',
+      (tester) async {
+    const reason = 'This exercise is used in 2 routine templates.';
+    final catalog = CatalogStatusFixture()
+      ..deleteBlocker = const ContentDeletionBlocked(reason);
+    await openStatusCatalog(tester, catalog);
+    await tester.tap(find.byKey(const ValueKey('exercise-more-active')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('exercise-delete-active')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text(reason), findsOneWidget);
+    expect(catalog.changes, 0);
+    await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
     await tester.pumpAndSettle();
     expect(catalog.entries.first.archived, true);
     expect(catalog.changes, 1);

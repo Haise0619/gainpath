@@ -1,0 +1,13 @@
+import {it,expect,vi} from 'vitest';
+import {lookupBranchAddress} from '../src/modules/identity/branch-address-geocoding';
+import {MemoryStore} from './memory-store';
+function fixture(){const store=new MemoryStore();store.documents.set('orgs/gym',{status:'active'});for(const role of ['admin','member']){store.documents.set(`users/${role}`,{organizationId:'gym',primaryBranchId:'main'});store.documents.set(`orgs/gym/members/${role}`,{organizationId:'gym',role,status:'active',branchIds:['main']});}return store;}
+const actor=(uid='admin')=>({uid,token:{email_verified:true}});
+const input={organizationId:'gym',address:{street:'12 Jalan Test',city:'George Town',state:'Penang',country:'Malaysia'}};
+const payload=[{place_id:1,lat:'5.4',lon:'100.3',display_name:'12 Jalan Test, George Town',addresstype:'building'}];
+const fetcher=()=>vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(payload)));
+it('requires Admin access before making a provider request',async()=>{const f=fetcher();await expect(lookupBranchAddress(fixture(),actor('member'),input,f)).rejects.toMatchObject({code:'permission-denied'});expect(f).not.toHaveBeenCalled();});
+it('caches valid address matches without repeated external requests',async()=>{const store=fixture(),f=fetcher();expect((await lookupBranchAddress(store,actor(),input,f,()=>1000)).matches[0].latitude).toBe(5.4);expect((await lookupBranchAddress(store,actor(),input,f,()=>1001)).cached).toBe(true);expect(f).toHaveBeenCalledTimes(1);});
+it('globally rate limits distinct address lookups',async()=>{const store=fixture(),f=fetcher();await lookupBranchAddress(store,actor(),input,f,()=>1000);await expect(lookupBranchAddress(store,actor(),{...input,address:{street:'24 Jalan Other'}},f,()=>1001)).rejects.toMatchObject({code:'resource-exhausted'});expect(f).toHaveBeenCalledTimes(1);});
+it('rejects incomplete addresses and excludes broad city matches',async()=>{const f=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify([{...payload[0],addresstype:'city'}])));await expect(lookupBranchAddress(fixture(),actor(),{...input,address:{country:'Malaysia'}},f)).rejects.toMatchObject({code:'invalid-argument'});expect((await lookupBranchAddress(fixture(),actor(),input,f)).matches).toEqual([]);});
+it('releases the provider lease on failure without caching invented coordinates',async()=>{const store=fixture(),f=vi.fn<typeof fetch>().mockRejectedValue(new Error('network'));await expect(lookupBranchAddress(store,actor(),input,f,()=>1000)).rejects.toMatchObject({code:'unavailable'});expect(store.documents.get('system/branchGeocoding/leases/current')?.leaseUntilMillis).toBe(0);expect([...store.documents.keys()].some(k=>k.includes('branchAddressLookups'))).toBe(false);});

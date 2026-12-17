@@ -57,10 +57,8 @@ class _AdminAccountAvatarState extends State<AdminAccountAvatar> {
     try {
       final uid = FirebaseAuth.instance.currentUser?.uid;
       if (uid != null) {
-        final doc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .get();
+        final doc =
+            await FirebaseFirestore.instance.collection('users').doc(uid).get();
         final avatarPath = doc.data()?['avatarPath'] as String?;
         if (avatarPath != null && avatarPath.isNotEmpty) {
           try {

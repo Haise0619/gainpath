@@ -366,6 +366,8 @@ class _CoachSettingsScreenState extends State<CoachSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final enabled = !busy && baseline != null;
+    final contactHeight = 56.0 +
+        (MediaQuery.textScalerOf(context).scale(20) - 20).clamp(0.0, 80.0) * 2;
     return CoachUnsavedChangesGuard(
       dirty: dirty,
       busy: busy,
@@ -437,102 +439,102 @@ class _CoachSettingsScreenState extends State<CoachSettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.hairline),
+                  SizedBox(
+                    key: const Key('coach-settings-email-box'),
+                    height: contactHeight,
+                    child: TextFormField(
+                      initialValue: widget.repository.email,
+                      readOnly: true,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink),
+                      decoration: InputDecoration(
+                        labelText: 'Verified sign-in email',
+                        labelStyle: const TextStyle(fontSize: 12, height: 1),
+                        floatingLabelStyle: const TextStyle(fontSize: 12, height: 1),
+                        prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.inkSoft),
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        isDense: true,
+                        filled: true,
+                        fillColor: AppColors.surfaceAlt,
+                        constraints: BoxConstraints.tightFor(height: contactHeight),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                      ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: contactHeight,
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(Icons.lock_outline_rounded,
-                            size: 18, color: AppColors.inkSoft),
-                        const SizedBox(width: 10),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(
+                              minWidth: 105, maxWidth: 135),
+                          child: InkWell(
+                            key: const Key('coach-phone-country'),
+                            onTap: enabled ? selectCountry : null,
+                            borderRadius: BorderRadius.circular(10),
+                            child: InputDecorator(
+                              baseStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(fontSize: 14),
+                              isEmpty: false,
+                              decoration: InputDecoration(
+                                labelText: 'Country',
+                                labelStyle: const TextStyle(fontSize: 12, height: 1),
+                                floatingLabelStyle: const TextStyle(fontSize: 12, height: 1),
+                                floatingLabelBehavior: FloatingLabelBehavior.always,
+                                enabled: enabled,
+                                isDense: true,
+                                filled: true,
+                                fillColor: AppColors.surfaceAlt,
+                                constraints: BoxConstraints.tightFor(height: contactHeight),
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                                suffixIcon: const Icon(Icons.arrow_drop_down, size: 16, color: AppColors.inkSoft),
+                                suffixIconConstraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                              ),
+                              child: Text(
+                                '${CoachPhoneInput.flag(country)} ${CoachPhoneInput.countryNames[country]} +${CoachPhoneInput.dialCode(country)}',
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
-                          child: TextFormField(
-                            initialValue: widget.repository.email,
-                            readOnly: true,
-                            style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.ink),
-                            decoration: const InputDecoration(
-                              labelText: 'Verified sign-in email',
-                              labelStyle: TextStyle(
-                                  fontSize: 12, color: AppColors.inkSoft),
+                          child: TextField(
+                            key: const Key('coach-phone-national'),
+                            controller: phone,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink),
+                            enabled: enabled,
+                            keyboardType: TextInputType.phone,
+                            onChanged: (_) => changed(() {
+                              phoneError = null;
+                            }),
+                            decoration: InputDecoration(
+                              labelText: 'Private phone',
+                              labelStyle: const TextStyle(fontSize: 12, height: 1),
+                              floatingLabelStyle: const TextStyle(fontSize: 12, height: 1),
+                              floatingLabelBehavior: FloatingLabelBehavior.always,
+                              constraints: BoxConstraints.tightFor(height: contactHeight),
                               isDense: true,
-                              border: InputBorder.none,
-                              contentPadding: EdgeInsets.zero,
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10)),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 16),
+                              error: null,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(
-                            minWidth: 105, maxWidth: 135),
-                        child: OutlinedButton(
-                          key: const Key('coach-phone-country'),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 12),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            side: const BorderSide(color: AppColors.hairline),
-                            backgroundColor: AppColors.surfaceAlt,
-                          ),
-                          onPressed: enabled ? selectCountry : null,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${CoachPhoneInput.flag(country)} ${CoachPhoneInput.countryNames[country]} +${CoachPhoneInput.dialCode(country)}',
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.ink,
-                                  ),
-                                ),
-                              ),
-                              const Icon(Icons.arrow_drop_down,
-                                  size: 16, color: AppColors.inkSoft),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          key: const Key('coach-phone-national'),
-                          controller: phone,
-                          enabled: enabled,
-                          keyboardType: TextInputType.phone,
-                          onChanged: (_) => changed(() {
-                            phoneError = null;
-                          }),
-                          decoration: InputDecoration(
-                            labelText: 'Private phone',
-                            isDense: true,
-                            border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 12),
-                            errorText: phoneError,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  if (phoneError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, left: 12),
+                      child: Text(phoneError!, style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+                    ),
                   const SizedBox(height: 6),
                   const Text(
                     'Enter a local number. Clearing the phone number will remove it.',
@@ -582,47 +584,9 @@ class _CoachSettingsScreenState extends State<CoachSettingsScreen> {
                     title: const Text('Cancellations',
                         style: TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 14)),
-                    subtitle: const Text(
-                        'When a member cancels or reschedules',
+                    subtitle: const Text('When a member cancels or reschedules',
                         style:
                             TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-                  ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    value: false,
-                    onChanged: null,
-                    title: const Text(
-                      'Session reminders',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                    ),
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 2),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.hairline.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Text(
-                            'Unavailable',
-                            style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.inkSoft),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Automated session reminder delivery is currently unavailable',
-                          style: TextStyle(
-                              fontSize: 12, color: AppColors.inkSoft),
-                        ),
-                      ],
-                    ),
                   ),
                   Container(
                     margin: const EdgeInsets.fromLTRB(14, 4, 14, 14),
@@ -679,8 +643,7 @@ class _CoachSettingsScreenState extends State<CoachSettingsScreen> {
                         'Password changes are unavailable in this session.',
                         style:
                             TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-                trailing:
-                    const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                 onTap: enabled && widget.repository.passwordManagementAvailable
                     ? () {
                         showChangePasswordSheet(context,

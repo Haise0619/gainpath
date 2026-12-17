@@ -14,7 +14,7 @@ typedef ProgramAdminCall = Future<Map<String, dynamic>> Function(
 /// The callable owns publication and canonical authority. Client checks prevent
 /// an old editing session from consuming or sending another account's data.
 class FirebaseAdminWorkoutProgramRepository
-    implements AdminWorkoutProgramRepository {
+    implements AdminWorkoutProgramRepository, AdminWorkoutProgramUnpublisher {
   FirebaseAdminWorkoutProgramRepository(
       {required this.scope,
       required bool Function() isCurrent,
@@ -193,4 +193,13 @@ class FirebaseAdminWorkoutProgramRepository
     }
     return AdminProgramDraft(program, result['revision'] as int);
   }
+  @override
+  Future<int> unpublish(String programId, {required int expectedRevision, required String requestId}) async {
+    final result=await _request('unpublish',{'programId':programId,'expectedRevision':expectedRevision,'requestId':requestId});
+    if(result['programId']!=programId || result['published']!=false || result['revision']!=expectedRevision+1) {
+      throw const FormatException('Unpublication not confirmed');
+    }
+    return result['revision'] as int;
+  }
+
 }

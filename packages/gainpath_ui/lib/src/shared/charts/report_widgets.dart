@@ -38,6 +38,17 @@ class ReportFilter {
 /// in-page jump nav, a title/subtitle header, an optional "Live · N
 /// records" or "Illustrative" provenance tag, and an export button that
 /// triggers a real CSV download rather than a toast.
+class ReportPdfExportScope extends InheritedWidget {
+  const ReportPdfExportScope(
+      {super.key, required this.onExport, required super.child});
+  final void Function(BuildContext, String, List<List<Object?>>) onExport;
+  static ReportPdfExportScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReportPdfExportScope>();
+  @override
+  bool updateShouldNotify(ReportPdfExportScope oldWidget) =>
+      onExport != oldWidget.onExport;
+}
+
 class ReportSection extends StatelessWidget {
   final GlobalKey anchorKey;
   final String title;
@@ -69,6 +80,7 @@ class ReportSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canExport = exportEnabled && exportRows != null;
+    final pdf = ReportPdfExportScope.maybeOf(context);
     return Container(
       key: anchorKey,
       padding: const EdgeInsets.only(bottom: 32),
@@ -98,6 +110,22 @@ class ReportSection extends StatelessWidget {
                   ],
                 ),
               ),
+              if (pdf != null)
+                IconButton(
+                    icon: const Icon(Icons.picture_as_pdf_outlined, size: 19),
+                    tooltip: 'Export section PDF',
+                    onPressed: canExport
+                        ? () => pdf.onExport(context, title, [
+                              [
+                                'Source',
+                                live
+                                    ? (tagLabel ?? 'Live report')
+                                    : 'Illustrative data; not live activity'
+                              ],
+                              ['Section definition', subtitle],
+                              ...exportRows!(),
+                            ])
+                        : null),
               IconButton(
                 icon: const Icon(Icons.download_rounded, size: 19),
                 tooltip: canExport ? 'Export CSV' : 'Export unavailable',

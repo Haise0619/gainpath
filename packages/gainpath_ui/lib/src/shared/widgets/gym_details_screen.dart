@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../tokens/app_theme.dart';
 import 'branch_directory_page.dart';
 import 'branch_map.dart';
+import 'branch_form_options.dart';
 
 /// Full-screen Gym Details experience for gym discovery in GainPath.
 /// Replaces the overcrowded modal dialog with a structured, native fitness layout.
@@ -38,33 +39,22 @@ class _GymDetailsScreenState extends State<GymDetailsScreen> {
 
   Map<String, dynamic> get branch => widget.branch;
 
-  String get _displayName =>
-      branch['displayName'] as String? ?? 'GainPath Gym';
+  String get _displayName => branch['displayName'] as String? ?? 'GainPath Gym';
   String get _address => _branchAddress(branch);
   String? get _coverUrl => branch['coverUrl'] as String?;
   String? get _description => branch['description'] as String?;
   String? get _phone => branch['contactPhone'] as String?;
   List<dynamic>? get _hours => branch['openingHours'] as List<dynamic>?;
   List<dynamic>? get _facilities => branch['facilities'] as List<dynamic>?;
-  String get _timeZone =>
-      branch['timeZone'] as String? ?? 'Asia/Kuala_Lumpur';
+  String get _timeZone => branch['timeZone'] as String? ?? 'Asia/Kuala_Lumpur';
 
-  static String _branchAddress(Map<String, dynamic> branch) {
-    final parts = [
-      branch['address'],
-      branch['city'],
-      branch['state'],
-      branch['postalCode'],
-      branch['country'],
-    ].whereType<String>().map((p) => p.trim()).where((p) => p.isNotEmpty);
-    return parts.join(', ');
-  }
+  static String _branchAddress(Map<String, dynamic> branch) =>
+      BranchFormOptions.fullAddress(branch);
 
   Future<void> _handleDirections() async {
     final point = branchMapPoint(branch);
-    final destination = point == null
-        ? _address
-        : '${point.latitude},${point.longitude}';
+    final destination =
+        point == null ? _address : '${point.latitude},${point.longitude}';
     if (destination.isEmpty) return;
 
     try {
@@ -235,9 +225,7 @@ class _GymDetailsScreenState extends State<GymDetailsScreen> {
                           children: [
                             _heroBadge(
                               openStatus,
-                              isOpenNow
-                                  ? AppColors.success
-                                  : AppColors.inkSoft,
+                              isOpenNow ? AppColors.success : AppColors.inkSoft,
                               isOpenNow
                                   ? AppColors.successTint
                                   : AppColors.surface,
@@ -740,7 +728,9 @@ class _GymDetailsScreenState extends State<GymDetailsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  widget.isHome ? 'Primary Home Branch' : 'Home Branch Assignment',
+                  widget.isHome
+                      ? 'Primary Home Branch'
+                      : 'Home Branch Assignment',
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: AppColors.ink,
@@ -792,8 +782,8 @@ class _GymDetailsScreenState extends State<GymDetailsScreen> {
             ? Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: AppColors.successTint,
                       borderRadius: BorderRadius.circular(10),

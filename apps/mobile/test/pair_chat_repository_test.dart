@@ -38,7 +38,7 @@ void main() {
         });
     expect((await repo.loadConversation(peerId: 'coach')).canSend, false);
     expect(requests.single, {
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'organizationId': 'org',
       'peerId': 'coach',
       'markRead': false

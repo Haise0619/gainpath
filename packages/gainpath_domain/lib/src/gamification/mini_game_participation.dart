@@ -43,7 +43,7 @@ class MiniGameParticipation {
         r = Map<String, dynamic>.from(d['result']);
     final policy = MiniGameRewardPolicy.fromJson(
         Map<String, dynamic>.from(o['policy'] as Map));
-    if (policy.games.single.gameId != gameId ||
+    if (!policy.games.any((g) => g.gameId == gameId) ||
         o.length != 8 ||
         !_date(o['today']) ||
         o['timezone'] != 'Asia/Kuala_Lumpur' ||
@@ -137,9 +137,9 @@ class MiniGameParticipationAward {
     }
     final policy = MiniGameRewardPolicy.fromJson(
         Map<String, dynamic>.from(d['policySnapshot']));
-    if (policy.games.single.gameId != d['gameId'] ||
+    if (!policy.games.any((g) => g.gameId == d['gameId']) ||
         d['policyVersion'] != policy.version ||
-        policy.games.single.points != d['points'] ||
+        policy.games.where((g) => g.gameId == d['gameId']).first.points != d['points'] ||
         DateTime.fromMillisecondsSinceEpoch(d['awardedAtMillis'], isUtc: true)
                 .add(const Duration(hours: 8))
                 .toIso8601String()

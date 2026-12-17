@@ -98,7 +98,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Coaches'));
     await tester.tap(find.text('Coaches'));
-    Navigator.of(tester.element(find.text('More shortcuts').last)).pop();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Bookings'));
     await tester.tap(find.text('Bookings'));

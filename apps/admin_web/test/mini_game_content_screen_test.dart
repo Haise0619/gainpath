@@ -177,6 +177,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('unavailable policy never claims games have active rewards', (tester) async {
+    await open(tester, _Repository(), edit: false);
+    await tap(tester, 'Reward policy');
+    expect(find.text('Inactive'), findsNothing);
+    expect(find.text('Active'), findsNothing);
+    expect(find.text('Reward policy configuration is not available for this session.'), findsOneWidget);
+  });
+
   if (const bool.fromEnvironment('GAINPATH_EXPORT_ADMIN_UI')) {
     testWidgets('export desktop mini-game visual fixtures', (tester) async {
       // Preview only: readable local font instead of Flutter test Ahem glyphs.

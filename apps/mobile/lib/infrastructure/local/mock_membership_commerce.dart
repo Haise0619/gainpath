@@ -3,7 +3,10 @@ import '../../features/membership/domain/membership_payment_preview.dart';
 
 /// Existing mock catalogue only. Never instantiated for a Firebase session.
 class MockMembershipCommerce
-    implements MembershipCommerceRepository, MembershipPaymentPreview {
+    implements
+        MembershipCommerceRepository,
+        MembershipPaymentPreview,
+        CancellableMembershipPayment {
   MockMembershipCommerce._(this.source);
   static final _instances = Expando<MockMembershipCommerce>();
   static MockMembershipCommerce forRepository(MembershipRepository source) =>
@@ -141,6 +144,16 @@ class MockMembershipCommerce
   @override
   Future<Map<String, dynamic>> payment(String transactionId) async =>
       _payments.firstWhere((p) => p['transactionId'] == transactionId);
+
+  @override
+  Future<Map<String, dynamic>> cancelPayment(String transactionId) async {
+    final p = await payment(transactionId);
+    if (p['paymentStatus'] != 'cleared') {
+      p['fulfilmentStatus'] = 'expired';
+      p['resolutionReason'] = 'member_cancelled';
+    }
+    return Map<String, dynamic>.from(p);
+  }
   @override
   Future<void> simulate(String transactionId) async {
     final p = await payment(transactionId);

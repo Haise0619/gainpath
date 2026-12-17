@@ -74,7 +74,7 @@ String _branchName(Map<String, dynamic> branch) =>
     branch['displayName'] as String? ?? 'Branch';
 
 String _branchAddress(Map<String, dynamic> branch) =>
-    (branch['address'] as String?)?.trim() ?? '';
+    BranchFormOptions.fullAddress(branch);
 
 List<String> _branchFacilities(Map<String, dynamic> branch) =>
     (branch['facilities'] as List?)?.whereType<String>().toList() ?? [];

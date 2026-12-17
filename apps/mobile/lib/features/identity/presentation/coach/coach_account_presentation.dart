@@ -74,25 +74,28 @@ class CoachAccountPresentation extends StatelessWidget {
         if (message != null) Text(message!),
         CoachProfessionalHeader(data: data),
         const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                  child: CoachProfileStat(
-                      value: data.rating ?? 'Unavailable',
-                      label: 'Rating',
-                      valueColor: AppColors.accent)),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: CoachProfileStat(
-                      value: data.sessions ?? 'Unavailable',
-                      label: 'Sessions',
-                      semanticLabel: 'Completed sessions')),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: CoachProfileStat(
-                      value: data.experience ?? 'Not provided',
-                      label: 'Experience')),
-            ],
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                    child: CoachProfileStat(
+                        value: data.rating ?? 'Unavailable',
+                        label: 'Rating',
+                        valueColor: AppColors.accent)),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: CoachProfileStat(
+                        value: data.sessions ?? 'Unavailable',
+                        label: 'Sessions',
+                        semanticLabel: 'Completed sessions')),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: CoachProfileStat(
+                        value: data.experience ?? 'Not provided',
+                        label: 'Experience')),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -130,10 +133,10 @@ class CoachAccountPresentation extends StatelessWidget {
                 const Divider(height: 1, indent: 62),
                 _row(
                   context,
-                  Icons.photo_camera_rounded,
-                  'Profile photo',
-                  'Update your directory picture',
-                  onPhoto,
+                  Icons.tune_rounded,
+                  'Profile setting',
+                  'Manage your profile, bio & photo',
+                  onPhoto ?? onEdit,
                 ),
               ],
             ),

@@ -10,24 +10,43 @@ String rewardDate(int millis) {
 }
 
 class RewardCover extends StatelessWidget {
-  const RewardCover({super.key, required this.url});
+  const RewardCover({
+    super.key,
+    required this.url,
+    this.height = 150,
+    this.fit = BoxFit.contain,
+    this.placeholderSize = 52,
+    this.backgroundColor,
+    this.padding,
+  });
   final String url;
+  final double height, placeholderSize;
+  final BoxFit fit;
+  final Color? backgroundColor;
+  final EdgeInsetsGeometry? padding;
+
   @override
   Widget build(BuildContext context) {
     final uri = Uri.tryParse(url);
+    final bg = backgroundColor ?? AppColors.surfaceAlt;
     final placeholder = Container(
-        color: AppColors.surfaceAlt,
+        color: bg,
         alignment: Alignment.center,
-        child: const Icon(Icons.card_giftcard_rounded,
-            size: 52, color: AppColors.primary));
+        child: Icon(Icons.card_giftcard_rounded,
+            size: placeholderSize, color: AppColors.primary));
     return ClipRRect(
         borderRadius: BorderRadius.circular(14),
-        child: SizedBox(
-            height: 150,
+        child: Container(
+            color: bg,
+            height: height,
             width: double.infinity,
+            padding: padding ??
+                (fit == BoxFit.contain
+                    ? const EdgeInsets.all(8)
+                    : EdgeInsets.zero),
             child: uri?.scheme == 'https' && (uri?.host.isNotEmpty ?? false)
                 ? Image.network(url,
-                    fit: BoxFit.cover,
+                    fit: fit,
                     excludeFromSemantics: true,
                     errorBuilder: (_, __, ___) => placeholder)
                 : placeholder));
@@ -82,7 +101,11 @@ class RewardDetailsScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Reward details')),
       body: SafeArea(
           child: PageBody(children: [
-        RewardCover(url: item.imageUrl),
+        RewardCover(
+          url: item.imageUrl,
+          height: 180,
+          fit: BoxFit.contain,
+        ),
         const SizedBox(height: 20),
         Text(item.title, style: Theme.of(context).textTheme.headlineMedium),
         if (item.premiumOnly) ...[

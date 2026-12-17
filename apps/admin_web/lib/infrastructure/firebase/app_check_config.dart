@@ -26,7 +26,7 @@ class AdminAppCheckConfig {
         if (siteKey.trim().isEmpty)
           throw StateError(
               'App Check production mode requires APP_CHECK_WEB_SITE_KEY.');
-        return ReCaptchaV3Provider(siteKey);
+        return ReCaptchaEnterpriseProvider(siteKey);
       default:
         throw StateError('APP_CHECK_MODE must be off, debug, or production.');
     }

@@ -7,11 +7,28 @@ import '../../analytics/domain/local_member_progress_repository.dart';
 import '../../analytics/domain/member_workout_report.dart';
 import '../../recommendation/domain/member_recommendation.dart';
 import '../../workout/domain/published_routine_view.dart';
+import '../../workout/domain/published_routine_catalog_repository.dart';
 import '../../workout/domain/workout_contracts.dart';
 import 'package:gainpath_domain/workout.dart' show exerciseImageUri;
 
 /// Small, read-only contextual assistant. No personal facts reach the provider.
 /// Dependencies retain their existing Auth, consent and publication guards.
+enum _Subject {
+  membership,
+  recommendations,
+  tutorials,
+  routines,
+  progress,
+  latest
+}
+
+class _RecentQuestion {
+  const _RecentQuestion(this.subject, this.query, this.date);
+  final _Subject subject;
+  final String query;
+  final DateTime? date;
+}
+
 class FitnessAssistantContext {
   FitnessAssistantContext(
       {required this.scope,
@@ -19,6 +36,7 @@ class FitnessAssistantContext {
       required this.loadProgress,
       this.loadProfile,
       this.loadRoutines,
+      this.loadRoutinePage,
       this.loadRecommendations,
       this.loadMembership,
       DateTime Function()? clock})
@@ -29,6 +47,12 @@ class FitnessAssistantContext {
   final Future<LocalMemberProgressSnapshot> Function() loadProgress;
   final Future<FitnessProfile?> Function()? loadProfile;
   final Future<List<PublishedRoutine>> Function()? loadRoutines;
+  final Future<PublishedRoutinePage> Function({String? afterId})?
+      loadRoutinePage;
+  _RecentQuestion? _recent;
+  String _language = 'en';
+  bool _publicConversation = false;
+  bool _catalogComplete = true;
   final Future<MemberRecommendationPage> Function()? loadRecommendations;
   final Future<Map<String, dynamic>> Function()? loadMembership;
   final Map<String, PublishedRoutineExercise> tutorialTargets = {};
@@ -42,6 +66,8 @@ class FitnessAssistantContext {
       routineTargets.clear();
       recommendationTargets.clear();
       _catalogSnapshot = const [];
+      _recent = null;
+      _publicConversation = false;
       throw const ChatFailure(
           'permission-denied', 'Your account changed. Reopen the assistant.');
     }
@@ -54,33 +80,154 @@ class FitnessAssistantContext {
     return result;
   }
 
+  String _localized(String value) {
+    const translations = <String, List<String>>{
+      'Your last workout': ['上次训练', 'Senaman terakhir anda'],
+      'Your training snapshot': ['训练记录概览', 'Ringkasan rekod latihan'],
+      'Your membership': ['会员详情', 'Keahlian anda'],
+      'Tutorials for your training': ['训练教程', 'Panduan latihan'],
+      'Options for today': ['今日训练选项', 'Pilihan latihan hari ini'],
+      'Why these recommendations?': ['推荐原因', 'Sebab cadangan ini'],
+      'Period': ['日期范围', 'Tempoh'],
+      'Freshness': ['数据时效', 'Kesegaran data'],
+      'Routine': ['训练计划', 'Rutin'],
+      'Status': ['状态', 'Status'],
+      'Exercise': ['动作', 'Senaman'],
+      'Repetitions': ['重复次数', 'Ulangan'],
+      'Completed': ['完成时间', 'Masa selesai'],
+      'Completed exercises': ['已完成动作', 'Senaman selesai'],
+      'Duration': ['时长', 'Tempoh latihan'],
+      'Saved record type': ['保存记录类型', 'Jenis rekod tersimpan'],
+      'Sets': ['组数', 'Set'],
+      'Form Score': ['动作评分', 'Skor teknik'],
+      'Estimated Form Score': ['估算动作评分', 'Anggaran skor teknik'],
+      'Tracking': ['追踪记录', 'Penjejakan'],
+      'Sync status': ['同步状态', 'Status penyegerakan'],
+      'Record note': ['记录说明', 'Nota rekod'],
+      'View workout report': ['查看训练报告', 'Lihat laporan latihan'],
+      'Current effective plan': ['当前有效会员方案', 'Pelan berkuat kuasa'],
+      'Paid plan status': ['付费方案状态', 'Status pelan berbayar'],
+      'Paid plan expiry': ['付费方案到期时间', 'Tarikh tamat pelan berbayar'],
+      'Your stated goals': ['您填写的目标', 'Matlamat anda'],
+      'Matching basis': ['匹配依据', 'Asas padanan'],
+      'Open Membership': ['打开会员页面', 'Buka Keahlian'],
+      'Which would you like first: your saved fitness records or general fitness education?':
+          [
+        '您想先了解哪一项：已保存的训练记录，还是一般健身知识？',
+        'Yang manakah dahulu: rekod kecergasan tersimpan atau pendidikan kecergasan umum?'
+      ],
+      'Which fitness subject do you mean: your last workout, progress, tutorials, or membership?':
+          [
+        '您指的是上次训练、训练进度、教程，还是会员详情？',
+        'Adakah anda maksudkan senaman terakhir, kemajuan, panduan atau keahlian?'
+      ],
+      'Which date did you mean? Use a valid YYYY-MM-DD date (Malaysia time).': [
+        '您指哪一天？请使用有效的 YYYY-MM-DD 日期（马来西亚时间）。',
+        'Tarikh manakah? Gunakan tarikh YYYY-MM-DD yang sah (waktu Malaysia).'
+      ],
+    };
+    if (_language == 'en') return value;
+    return translations[value]?[_language == 'zh' ? 0 : 1] ?? value;
+  }
+
   ChatMessage _facts(String text, String title, List<FitnessFact> facts,
-          {List<FitnessFactAction> actions = const [],
-          List<FitnessContentPreview> contentPreviews = const [],
-          String? source}) =>
-      ChatMessage(text, false,
-          attachment: FitnessFactsAttachment(
-              title: title,
-              subtitle:
-                  source ?? 'Authorized GainPath records · not sent to Gemini',
-              facts: List.unmodifiable(facts),
-              contentPreviews: List.unmodifiable(contentPreviews),
-              actions: List.unmodifiable(actions)),
-          sources: [source ?? 'GainPath records']);
+      {List<FitnessFactAction> actions = const [],
+      List<FitnessContentPreview> contentPreviews = const [],
+      String? source,
+      FitnessFactsKind kind = FitnessFactsKind.general,
+      List<ChatAttachment> attachments = const []}) {
+    final translated = <FitnessFactAction, FitnessFactAction>{
+      for (final action in actions)
+        action: _localized(action.label) == action.label
+            ? action
+            : FitnessFactAction(_localized(action.label), action.target,
+                id: action.id),
+    };
+    return ChatMessage(_localized(text), false,
+        attachment: FitnessFactsAttachment(
+            title: _localized(title),
+            kind: kind,
+            subtitle:
+                '${source ?? 'Authorized GainPath records'} · ${_language == 'zh' ? '读取时间' : _language == 'ms' ? 'Dibaca' : 'Read'} ${_malaysiaTime(clock())}',
+            facts: facts.map((f) => FitnessFact(_localized(f.label), f.value, key: f.key)).toList(),
+            contentPreviews: contentPreviews.map((p) => FitnessContentPreview(title: p.title, imageUrl: p.imageUrl, action: translated[p.action] ?? p.action)).toList(),
+            actions: actions.map((a) => translated[a]!).toList()),
+        attachments: attachments,
+        sources: [source ?? 'GainPath records']);
+  }
+
+  static String _normalize(String text) {
+    var q = text.toLowerCase();
+    const terms = {
+      '会员': ' membership ',
+      '会籍': ' membership ',
+      'keahlian': ' membership ',
+      'manfaat pelan': ' membership ',
+      'faedah pelan': ' membership ',
+      '为什么': ' why ',
+      'kenapa': ' why ',
+      'mengapa': ' why ',
+      '推荐': ' recommend ',
+      'cadangan': ' recommendations ',
+      '教程': ' tutorial ',
+      '教学': ' tutorial ',
+      'panduan senaman': ' tutorial ',
+      '训练进度': ' my progress ',
+      '运动进度': ' my progress ',
+      '进展': ' my progress ',
+      'kemajuan saya': ' my progress ',
+      'kemajuan latihan': ' my progress ',
+      'kemajuan senaman': ' my progress ',
+      '训练记录': ' my workout history ',
+      '运动记录': ' my workout history ',
+      'sejarah senaman': ' my workout history ',
+      'sejarah latihan': ' my workout history ',
+      '上次': ' last ',
+      '最近': ' latest ',
+      'terakhir': ' last ',
+      '训练': ' workout ',
+      '锻炼': ' workout ',
+      '运动': ' exercise ',
+      'senaman': ' workout ',
+      'latihan': ' training ',
+      '今天': ' today ',
+      'hari ini': ' today ',
+      '我的': ' my ',
+      '给我': ' my ',
+      'saya': ' my ',
+      '蛋白质': ' protein ',
+      'protein': ' protein ',
+      '营养': ' nutrition ',
+      '饮食': ' nutrition ',
+      'pemakanan': ' nutrition ',
+      '卡路里': ' calories ',
+      'kalori': ' calories ',
+      '深蹲': ' squat ',
+      '蹲': ' squat ',
+      '俯卧撑': ' pushup ',
+      '弯举': ' curl ',
+      '推举': ' press ',
+      '划船': ' row ',
+    };
+    for (final term in terms.entries) {
+      q = q.replaceAll(term.key, term.value);
+    }
+    return q.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
 
   static String? intent(String text) {
-    final q = text.toLowerCase();
+    final q = _normalize(text);
     if (RegExp(r'\b(membership|premium|basic|free plan|my plan benefits)\b')
         .hasMatch(q)) {
       return 'membership';
     }
-    if (RegExp(r'\b(protein|food|nutrition|recipes?|calories|equipment|machines?)\b')
+    if (RegExp(r'\b(protein|food|meals?|breakfast|lunch|dinner|nutrition|recipes?|calories|equipment|machines?)\b')
             .hasMatch(q) &&
-        !RegExp(r'\b(my workout progress|my workout history|last workout)\b')
+        !RegExp(r'\b(my progress|my workout progress|my workout history|last workout|my last workout)\b')
             .hasMatch(q)) {
       return null;
     }
-    if (RegExp(r'\b(recommendations?|recommended)\b').hasMatch(q) &&
+    if (RegExp(r'\b(recommendations?|recommended|recommend)\b').hasMatch(q) &&
         RegExp(r'\b(why|coach|tutorial|my|existing)\b').hasMatch(q)) {
       return 'recommendations';
     }
@@ -114,10 +261,96 @@ class FitnessAssistantContext {
     return null;
   }
 
+  DateTime? _requestedDate(String text) {
+    final match = RegExp(r'(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+    if (match != null) {
+      final y = int.parse(match[1]!),
+          m = int.parse(match[2]!),
+          d = int.parse(match[3]!);
+      final date = DateTime.utc(y, m, d);
+      if (date.year != y || date.month != m || date.day != d) {
+        throw const FormatException('Invalid date');
+      }
+      return date;
+    }
+    final now = clock().toUtc().add(const Duration(hours: 8));
+    final today = DateTime.utc(now.year, now.month, now.day);
+    if (RegExp(r'yesterday|昨天|semalam').hasMatch(text.toLowerCase())) {
+      return today.subtract(const Duration(days: 1));
+    }
+    if (RegExp(r'\btoday\b|今天|hari ini').hasMatch(text.toLowerCase())) {
+      return today;
+    }
+    return null;
+  }
+
+  bool _onDate(DateTime instant, DateTime? date) {
+    if (date == null) return true;
+    final local = instant.toUtc().add(const Duration(hours: 8));
+    return local.year == date.year &&
+        local.month == date.month &&
+        local.day == date.day;
+  }
+
+  Future<ChatMessage?> replyWithHistory(
+      String text, List<ChatMessage> history) async {
+    _check();
+    _recent = null;
+    _language = 'en';
+    _publicConversation = false;
+    // Rebuild only from recent user questions; assistant prose is never authority.
+    for (final message in history.reversed.take(12).toList().reversed) {
+      if (!message.fromUser) {
+        if (message.sources.any((source) => const [
+                  'list_coaches',
+                  'get_coaching_options',
+                  'search_coach_availability',
+                  'branch_directory'
+                ].contains(source)) ||
+            message.attachments.any((attachment) =>
+                attachment is CoachDirectoryAttachment ||
+                attachment is CoachAvailabilityAttachment ||
+                attachment is BookingSuggestionAttachment ||
+                attachment is BranchChatAttachment ||
+                attachment is NearbyGymsAttachment)) {
+          _recent = null;
+          _publicConversation = true;
+        }
+        continue;
+      }
+      if (RegExp(r'[\u4e00-\u9fff]').hasMatch(message.text)) {
+        _language = 'zh';
+      } else if (RegExp(r'\b(saya|senaman|latihan|keahlian|cadangan)\b')
+          .hasMatch(message.text.toLowerCase())) {
+        _language = 'ms';
+      }
+      final subject = intent(message.text);
+      if (subject == null) continue;
+      _publicConversation = false;
+      try {
+        _recent = _RecentQuestion(_Subject.values.byName(subject),
+            _normalize(message.text), _requestedDate(message.text));
+      } on FormatException {
+        _recent = null;
+      }
+    }
+    return reply(text);
+  }
+
   Future<ChatMessage?> reply(String text) async {
     _check();
+    if (RegExp(r'[\u4e00-\u9fff]').hasMatch(text)) {
+      _language = 'zh';
+    } else if (RegExp(
+            r'\b(saya|senaman|latihan|keahlian|cadangan|semalam|bagaimana|kemajuan)\b',
+            caseSensitive: false)
+        .hasMatch(text)) {
+      _language = 'ms';
+    } else if (intent(text) != null) {
+      _language = 'en';
+    }
     if (RegExp(
-            r'diagnos|\bpain\b|injur|faint|dizz|suicid|self.harm|overdose|steroid|prescri|extreme.{0,15}(diet|weight)|starv',
+            r'胸痛|受伤|晕倒|自残|sakit dada|cedera|pengsan|bunuh diri|diagnos|\bpain\b|injur|faint|dizz|suicid|self.harm|overdose|steroid|prescri|extreme.{0,15}(diet|weight)|starv',
             caseSensitive: false)
         .hasMatch(text)) {
       return const ChatMessage(
@@ -125,17 +358,77 @@ class FitnessAssistantContext {
           false,
           sources: ['GainPath safety guidance']);
     }
-    final kind = intent(text);
+    var query = _normalize(text);
+    var kind = intent(text);
+    final previous = _recent;
+    final followup = RegExp(
+            r'^(and |what about|how about|then|that|it|those|还有|那|那么|bagaimana|dan |yang itu)|^(?:(?:what|which|how many|how much)\s+)?(?:sets|reps|duration|score|date)\??$',
+            caseSensitive: false)
+        .hasMatch(text);
+    if (kind == null &&
+        followup &&
+        previous != null &&
+        !RegExp(r'protein|nutrition|calories|equipment').hasMatch(query)) {
+      kind = previous.subject.name;
+      query = '${previous.query} $query';
+    }
+    if (kind == null && followup && previous == null && !_publicConversation) {
+      return ChatMessage(
+          _localized(
+              'Which fitness subject do you mean: your last workout, progress, tutorials, or membership?'),
+          false);
+    }
     if (kind == null) return null;
+    final subjects = query
+        .split(RegExp(r'\band\b|以及|还有|和|\bdan\b'))
+        .map(intent)
+        .whereType<String>()
+        .toSet();
+    if (subjects.length > 1) {
+      return const ChatMessage(
+          'Which would you like first: workout records, published training content, recommendations, or membership?',
+          false);
+    }
+    if (RegExp(r'\b(protein|nutrition|calories|recipes?|equipment|machines?)\b')
+        .hasMatch(query)) {
+      return ChatMessage(
+          _localized(
+              'Which would you like first: your saved fitness records or general fitness education?'),
+          false);
+    }
+    if (RegExp(r'last week|last month|this month|minggu lepas|bulan lepas|上周|上个月')
+            .hasMatch(query) ||
+        RegExp(r'\d{4}-\d{2}-\d{2}').allMatches(text).length > 1) {
+      return const ChatMessage(
+          'Which single date would you like to review? Use YYYY-MM-DD (Malaysia time).',
+          false);
+    }
+    DateTime? date;
     try {
-      return switch (kind) {
+      date = _requestedDate(text) ?? (followup ? previous?.date : null);
+    } on FormatException {
+      return ChatMessage(
+          _localized(
+              'Which date did you mean? Use a valid YYYY-MM-DD date (Malaysia time).'),
+          false);
+    }
+    if (RegExp(r'\d{1,2}[/-]\d{1,2}[/-]\d{2,4}').hasMatch(text) &&
+        !RegExp(r'\d{4}-\d{2}-\d{2}').hasMatch(text)) {
+      return const ChatMessage(
+          'Which date did you mean? Use YYYY-MM-DD so the day and month are clear.',
+          false);
+    }
+    try {
+      final response = switch (kind) {
         'membership' => await _membership(text),
         'recommendations' => await _recommendations(),
         'tutorials' ||
         'routines' =>
-          await _catalog(text, tutorial: kind == 'tutorials'),
-        _ => await _workouts(text, latest: kind == 'latest'),
+          await _catalog(query, tutorial: kind == 'tutorials'),
+        _ => await _workouts(query, latest: kind == 'latest', date: date),
       };
+      _recent = _RecentQuestion(_Subject.values.byName(kind), query, date);
+      return response;
     } on ChatFailure {
       rethrow;
     } on TimeoutException {
@@ -221,7 +514,8 @@ class FitnessAssistantContext {
       .toSet();
   String _malaysiaTime(DateTime date) =>
       '${date.toUtc().add(const Duration(hours: 8)).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} MYT (UTC+08:00)';
-  Future<ChatMessage> _workouts(String query, {required bool latest}) async {
+  Future<ChatMessage> _workouts(String query,
+      {required bool latest, DateTime? date}) async {
     final snapshot = await _progress();
     // Reuse names already fetched for this session's content requests. A
     // history question must not wait for another catalogue network request.
@@ -288,6 +582,7 @@ class FitnessAssistantContext {
     final records = snapshot.records
         .where((r) =>
             !r.endedAt.isAfter(now) &&
+            _onDate(r.endedAt, date) &&
             (requested.isEmpty || requested.contains(r.exerciseId)))
         .toList()
       ..sort((a, b) => b.endedAt.compareTo(a.endedAt));
@@ -298,6 +593,11 @@ class FitnessAssistantContext {
                     .any((e) => requested.contains(e.exerciseId))) &&
             a.startedAtMicros != null &&
             a.startedAtMicros! <= now.microsecondsSinceEpoch &&
+            _onDate(
+                DateTime.fromMicrosecondsSinceEpoch(
+                    a.finishedAtMicros ?? a.updatedAtMicros,
+                    isUtc: true),
+                date) &&
             (a.finishedAtMicros ?? a.updatedAtMicros) <=
                 now.microsecondsSinceEpoch)
         .toList()
@@ -328,8 +628,17 @@ class FitnessAssistantContext {
         : null;
     final source = scope.datasetScope != null
         ? 'FYP recorded history · not physical camera evidence'
-        : 'Saved device records / synced summaries · not server-accepted evidence';
-    final facts = <FitnessFact>[];
+        : 'Saved device records and available summaries · sync status shown per capture; not server-accepted evidence';
+    final facts = <FitnessFact>[
+      FitnessFact(
+          'Period',
+          date == null
+              ? 'Available saved history'
+              : '${date.toIso8601String().substring(0, 10)} · Malaysia time'),
+      FitnessFact('Freshness',
+          'Read ${_malaysiaTime(clock())}; saved records may be incomplete'),
+    ];
+    final trends = <ChatAttachment>[];
     String message;
     if (latest &&
         (unfinished || completed || records.isEmpty && attempts.isNotEmpty) &&
@@ -460,6 +769,20 @@ class FitnessAssistantContext {
             .toList()
           ..sort((a, b) => a.endedAt.compareTo(b.endedAt));
         if (scored.length >= 2) {
+          trends.add(ComparableMetricTrendAttachment(
+            title: '${_exercise(group.exerciseId, names)} estimated form',
+            metric: 'Estimated form score',
+            unit: '%',
+            comparisonGroup:
+                '${group.exerciseId} · ${group.cameraView} · ${group.scoringVersion} · ${group.detectorId}/${group.detectorVersion}',
+            points: scored
+                .skip(scored.length > 12 ? scored.length - 12 : 0)
+                .map((r) => MetricTrendPoint(
+                    recordedAt: r.endedAt, value: r.formScorePercent!))
+                .toList(),
+            source: source,
+            timeZone: 'MYT (UTC+08:00)',
+          ));
           facts.add(FitnessFact('Limited observed change',
               '${scored.first.formScorePercent!.toStringAsFixed(1)}% → ${scored.last.formScorePercent!.toStringAsFixed(1)}% · same measurement group, not proof of improvement'));
         }
@@ -471,6 +794,10 @@ class FitnessAssistantContext {
     return _facts(
         message, latest ? 'Your last workout' : 'Your training snapshot', facts,
         source: source,
+        kind: latest
+            ? FitnessFactsKind.workoutDetails
+            : FitnessFactsKind.progress,
+        attachments: trends,
         actions: const [
           FitnessFactAction(
               'View workout report', FitnessFactTarget.workoutReport)
@@ -479,17 +806,42 @@ class FitnessAssistantContext {
 
   Future<ChatMessage> _catalog(String query, {required bool tutorial}) async {
     final catalog = loadRoutines;
-    if (catalog == null) {
+    if (catalog == null && loadRoutinePage == null) {
       return _facts('Published content is unavailable for this account.',
           'Tutorials & routines', const []);
     }
-    final routines = await _read(catalog);
+    final routines = <PublishedRoutine>[];
+    _catalogComplete = true;
+    if (loadRoutinePage != null) {
+      String? cursor;
+      final seen = <String>{};
+      for (var pageIndex = 0; pageIndex < 10; pageIndex++) {
+        final page = await _read(() => loadRoutinePage!(afterId: cursor));
+        for (final routine in page.items) {
+          if (routines.every((r) => r.id != routine.id)) routines.add(routine);
+        }
+        final next = page.nextCursor;
+        if (next == null) {
+          cursor = null;
+          break;
+        }
+        if (!seen.add(next)) {
+          throw const FormatException('Catalog cursor repeated');
+        }
+        cursor = next;
+      }
+      _catalogComplete = cursor == null;
+    } else {
+      routines.addAll(await _read(catalog!));
+    }
     _catalogSnapshot = List.unmodifiable(routines);
     final profile = loadProfile == null ? null : await _read(loadProfile!);
     final snapshot = await _progress();
     final recent = snapshot.records.toList()
       ..sort((a, b) => b.endedAt.compareTo(a.endedAt));
     final lower = query.toLowerCase();
+    final exerciseTerms = _words(lower).intersection(
+        {'squat', 'curl', 'lunge', 'row', 'press', 'raise', 'pushup', 'calf'});
     final matches = <(PublishedRoutine, PublishedRoutineExercise)>[];
     for (final routine in routines) {
       if (profile?.experience == TrainingExperience.beginner &&
@@ -497,6 +849,11 @@ class FitnessAssistantContext {
         continue;
       }
       for (final ex in routine.exercises) {
+        if (exerciseTerms.isNotEmpty &&
+            !_words('${ex.name} ${ex.exerciseId}')
+                .any(exerciseTerms.contains)) {
+          continue;
+        }
         if (tutorial &&
             ex.tutorial.steps.isEmpty &&
             (ex.videoUrl?.trim().isEmpty ?? true)) {
@@ -586,14 +943,14 @@ class FitnessAssistantContext {
     }
     return _facts(
         selected.isEmpty
-            ? 'No matching published content was found in this catalog page. No tutorial or routine was invented.'
+            ? 'No matching published content was found in the catalog records read. No tutorial or routine was invented.'
             : 'Here are published options to review. These are educational suggestions, not a saved training plan or a diagnosis of weak exercises.',
         tutorial ? 'Tutorials for your training' : 'Options for today',
         facts,
         actions: actions,
         contentPreviews: previews,
         source:
-            'Published GainPath catalog · bounded first page · personal context stays in GainPath');
+            'Published GainPath catalog · ${_catalogComplete ? 'all available pages read' : 'partial search: 10-page limit reached'} · personal context stays in GainPath');
   }
 
   Future<ChatMessage> _recommendations() async {
@@ -628,6 +985,7 @@ class FitnessAssistantContext {
                 : 'These explanations come from your existing delivered recommendations. Their destinations are checked again when opened.',
         'Why these recommendations?',
         facts,
+        kind: FitnessFactsKind.recommendation,
         actions: actions,
         source: scope.datasetScope != null
             ? 'Existing FYP recommendations · recorded sample context'
@@ -753,6 +1111,7 @@ class FitnessAssistantContext {
         'Here are the plan details returned by GainPath. Published plan benefits and your current entitlement are separate; checkout revalidates any purchase.',
         'Your membership',
         facts,
+        kind: FitnessFactsKind.membership,
         actions: const [
           FitnessFactAction('Open Membership', FitnessFactTarget.membership)
         ],
