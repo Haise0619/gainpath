@@ -6,6 +6,7 @@ import '../../features/analytics/domain/local_member_progress_repository.dart';
 import '../../features/workout/domain/workout_contracts.dart';
 import '../../features/workout/domain/real_workout_sync.dart';
 import 'workout_store_factory.dart';
+import 'program_store_factory.dart';
 import 'real_workout_sync_store_factory.dart';
 import '../../features/workout/domain/routine_journey.dart';
 
@@ -18,7 +19,8 @@ Future<LocalMemberProgressRepository> createLocalMemberProgressRepository(
     Future<RoutineJourneyStore> Function(SessionScope) routineStoreFactory =
         createRoutineJourneyStore}) async {
   if (scope.datasetScope != null) {
-    return FirebaseFypProgressRepository(firebaseFypDatasetTransport(scope, () => activeScope() == scope));
+    return FirebaseFypProgressRepository(
+        firebaseFypDatasetTransport(scope, () => activeScope() == scope));
   }
   final workoutStore = await storeFactory(scope);
   RealWorkoutSyncStore syncStore;
@@ -38,6 +40,8 @@ Future<LocalMemberProgressRepository> createLocalMemberProgressRepository(
       workoutStore: workoutStore,
       syncStore: syncStore,
       routineStore: routineStore,
+      loadProgramJournal: () async =>
+          (await createProgramEnrollmentStore(scope)).load(),
       activeScope: activeScope);
 }
 

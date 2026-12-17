@@ -1,3 +1,4 @@
+import '../di/legacy_fyp_admin_integration.dart';
 import '../routing/admin_console_navigation.dart';
 import '../di/admin_ai_factory.dart';
 import '../di/canonical_admin_recommendation_factory.dart';
@@ -23,6 +24,7 @@ import '../../infrastructure/firebase/firebase_function_transport.dart'
     show firebaseCallable;
 import '../../features/analytics/presentation/admin/admin_dashboard_screens.dart';
 import '../../features/recommendation/presentation/admin/admin_recommendation_screens.dart';
+import '../../features/recommendation/application/exercise_insights_repository.dart';
 import '../../features/identity/presentation/admin/admin_settings_screens.dart';
 import '../../features/identity/presentation/admin/admin_account_avatar.dart';
 import '../../features/workout/presentation/admin/exercise_tutorials_screen.dart';
@@ -195,11 +197,17 @@ class _AdminShellState extends State<AdminShell> {
   Future<Map<String, dynamic>> _classCall(
       String action, Map<String, dynamic> input) async {
     final session = widget.liveSession;
-    bool current() =>
-        mounted &&
-        session != null &&
-        session.datasetScope == null &&
-        context.read<AuthBloc>().state.session?.scope == session.scope;
+    bool current() {
+      if (!mounted || session == null || session.datasetScope != null) {
+        return false;
+      }
+      try {
+        return context.read<AuthBloc>().state.session?.scope == session.scope;
+      } on ProviderNotFoundException {
+        return true;
+      }
+    }
+
     if (!current()) throw StateError('Group class session changed.');
     final response = await firebaseCallable(action == 'instructorPhoto'
             ? 'getCoachPublishedPhotoCommand'
@@ -268,16 +276,18 @@ class _AdminShellState extends State<AdminShell> {
           null
       ? null
       : widget.liveSession!.datasetScope == null
-          ? FirebaseDemoAdminRepositories(
-              (widget.datasetTransportFactory ??
-                      ((scope, current) => UnifiedAdminTransport(
-                          scope: scope, isCurrent: current)))(
-                  widget.liveSession!.scope,
-                  () =>
-                      mounted &&
-                      context.read<AuthBloc>().state.session ==
-                          widget.liveSession),
-              readOnly: true)
+          ? !legacyFypAdminIntegration
+              ? null
+              : FirebaseDemoAdminRepositories(
+                  (widget.datasetTransportFactory ??
+                          ((scope, current) => UnifiedAdminTransport(
+                              scope: scope, isCurrent: current)))(
+                      widget.liveSession!.scope,
+                      () =>
+                          mounted &&
+                          context.read<AuthBloc>().state.session ==
+                              widget.liveSession),
+                  readOnly: true)
           : FirebaseDemoAdminRepositories(
               (widget.datasetTransportFactory ?? firebaseFypDatasetTransport)(
                   widget.liveSession!.scope,
@@ -285,6 +295,30 @@ class _AdminShellState extends State<AdminShell> {
                       mounted &&
                       context.read<AuthBloc>().state.session ==
                           widget.liveSession));
+  late final ExerciseInsightsRepository? _exerciseInsights =
+      _buildExerciseInsights();
+
+  ExerciseInsightsRepository? _buildExerciseInsights() {
+    final session = widget.liveSession;
+    if (session == null ||
+        legacyFypAdminIntegration ||
+        session.datasetScope != null) {
+      return _fypRecommendations?.insights;
+    }
+    return CanonicalExerciseInsightsRepository(
+      organizationId: session.scope.organizationId,
+      sessionIsCurrent: () =>
+          mounted && context.read<AuthBloc>().state.session == session,
+      read: (input) async =>
+          (await firebaseCallable('module13AdminCommand').call<Object?>({
+        'schemaVersion': 1,
+        'operation': 'admin.insights',
+        'data': input,
+      }))
+              .data,
+    );
+  }
+
   late final _canonicalRecommendations = widget.liveSession == null
       ? null
       : (widget.canonicalRecommendationFactory ??
@@ -420,8 +454,10 @@ class _AdminShellState extends State<AdminShell> {
             updateHistory: false, reportBranch: branch, reportDate: date);
       }
     } else if (segments.length == 2 && segments.first == 'console') {
-      final index =
-          _flatPages.indexWhere((page) => _pageSlug(page) == segments[1]);
+      final index = _flatPages.indexWhere((page) =>
+          _pageSlug(page) == segments[1] ||
+          (page.label == 'Exercise Guidance Coverage' &&
+              segments[1] == 'exercise-guidance-coverage'));
       if (index >= 0 &&
           (index != _index ||
               _addingCoach ||
@@ -441,7 +477,9 @@ class _AdminShellState extends State<AdminShell> {
 
   String _pageSlug(_NavPage page) => page.label == 'Overview'
       ? 'recommendations'
-      : page.label.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+      : page.label == 'Exercise Guidance Coverage'
+          ? 'exercise-guidance-insights'
+          : page.label.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
   @override
   void dispose() {
     _consoleRoutes?.removeListener(_readConsoleRoute);
@@ -599,7 +637,9 @@ class _AdminShellState extends State<AdminShell> {
           Icons.list_alt_rounded,
           'Routine Templates',
           'Author and assign workout blueprints',
-          RoutineTemplatesScreen(allowRemoval: widget.allowContentRemoval)),
+          RoutineTemplatesScreen(
+              allowRemoval: widget.allowContentRemoval,
+              allowDeletion: widget.liveSession?.role == AppRole.admin)),
       _NavPage(
           Icons.calendar_month_outlined,
           Icons.calendar_month,
@@ -639,7 +679,7 @@ class _AdminShellState extends State<AdminShell> {
           'Monitor recommendations and delivery outcomes',
           RiskLeaderboardScreen(
               live: widget.liveSession != null,
-              insightsRepository: _fypRecommendations?.insights,
+              insightsRepository: _exerciseInsights,
               queueRepository: _fypRecommendations?.queue,
               canonicalRepository: _canonicalRecommendations,
               relatedLinks: {
@@ -647,7 +687,7 @@ class _AdminShellState extends State<AdminShell> {
                   'AI Content Planner',
                   'AI Member Outreach',
                   'Delivery Issues',
-                  'Exercise Guidance Insights',
+                  'Exercise Guidance Coverage',
                 ])
                   destination: () => _select(_indexOfLabel(destination)),
               })),
@@ -676,11 +716,13 @@ class _AdminShellState extends State<AdminShell> {
       _NavPage(
           Icons.insights_outlined,
           Icons.insights,
-          'Exercise Guidance Insights',
-          'Review exercise guidance coverage',
+          'Exercise Guidance Coverage',
+          'Monitor published exercise tutorials',
           RiskLeaderboardScreen(
               live: widget.liveSession != null,
-              insightsRepository: _fypRecommendations?.insights,
+              insightsRepository: _exerciseInsights,
+              onOpenExerciseCatalog: () =>
+                  _select(_indexOfLabel('Exercise Catalog')),
               initialInsights: true)),
     ]),
     _NavGroup(
@@ -710,10 +752,12 @@ class _AdminShellState extends State<AdminShell> {
               Icons.tune_outlined,
               Icons.tune_rounded,
               'System Settings',
-              'General, reward conversion, legal & compliance',
+              'Organization, legal & compliance, Google integration',
               SystemSettingsScreen(
                 live: widget.liveSession != null,
                 complianceCall: _complianceCallFor(widget.liveSession),
+                onOpenRewardSettings: () =>
+                    _select(_indexOfLabel('Reward Catalog')),
               )),
           _NavPage(
               Icons.smart_toy_outlined,
@@ -828,6 +872,10 @@ class _AdminShellState extends State<AdminShell> {
   bool get _memberSetupEnabled =>
       widget.liveSession != null && widget.liveSession!.datasetScope == null;
 
+  bool get _accountAccessEnabled =>
+      widget.liveSession?.role == AppRole.admin &&
+      widget.liveSession?.datasetScope == null;
+
   Future<Map<String, dynamic>> _requestMemberSetup(
       Map<String, Object?> input) async {
     if (widget.memberSetupRequest case final request?) return request(input);
@@ -851,6 +899,7 @@ class _AdminShellState extends State<AdminShell> {
           live: true,
           branchId: route.id,
           branchRequest: _requestBranch,
+          accountAccessRequest: _accountAccessEnabled ? _requestBranch : null,
           memberSetup: _memberSetupEnabled ? _requestMemberSetup : null,
           onOpenAddMember: () => _select(_indexOfLabel('Members'),
               addMember: true, memberBranch: route.id));
@@ -966,9 +1015,13 @@ class _AdminShellState extends State<AdminShell> {
       crumbs.add(const _Crumb('Add Coach', null));
     } else if (_scopedCoachIdForBookings != null) {
       crumbs.add(_Crumb(_flatPages[_index].label, () => _select(_index)));
+      crumbs.add(_Crumb('Coach Profile Review',
+          () => _select(_index, coachId: _scopedCoachIdForBookings)));
       crumbs.add(const _Crumb('Coach Bookings', null));
     } else if (_scopedCoachIdForSchedule != null) {
       crumbs.add(_Crumb(_flatPages[_index].label, () => _select(_index)));
+      crumbs.add(_Crumb('Coach Profile Review',
+          () => _select(_index, coachId: _scopedCoachIdForSchedule)));
       crumbs.add(const _Crumb('Coach Schedule', null));
     } else if (_scopedCoachIdForReview != null) {
       crumbs.add(_Crumb(_flatPages[_index].label, () async {
@@ -1161,7 +1214,14 @@ class _AdminShellState extends State<AdminShell> {
 
   bool _isNotificationCurrent(AuthSession session) {
     if (!mounted) return false;
-    final auth = context.read<AuthBloc>().state;
+    final AuthState auth;
+    try {
+      auth = context.read<AuthBloc>().state;
+    } on ProviderNotFoundException {
+      return session.role == AppRole.admin &&
+          !session.needsVerification &&
+          session.accountLifecycleState == 'active';
+    }
     return auth.status == AuthStatus.signedIn &&
         auth.session == session &&
         session.role == AppRole.admin &&
@@ -1169,13 +1229,13 @@ class _AdminShellState extends State<AdminShell> {
         session.accountLifecycleState == 'active';
   }
 
-  Future<Map<String, dynamic>> _supportCall(AuthSession session, String action,
-      Map<String, dynamic> input) async {
+  Future<Map<String, dynamic>> _supportCall(
+      AuthSession session, String action, Map<String, dynamic> input) async {
     if (!_isNotificationCurrent(session)) {
       throw StateError('Support session changed.');
     }
-    final result =
-        await firebaseCallable('supportRequestCommand').call<Map<String, dynamic>>({
+    final result = await firebaseCallable('supportRequestCommand')
+        .call<Map<String, dynamic>>({
       ...input,
       'schemaVersion': 1,
       'organizationId': session.organizationId,
@@ -1192,10 +1252,12 @@ class _AdminShellState extends State<AdminShell> {
     _openPaymentNotice(session, id);
   }
 
-  void _openPaymentNotice(AuthSession session, String id, {bool refund = false}) {
+  void _openPaymentNotice(AuthSession session, String id,
+      {bool refund = false}) {
     unawaited(Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => Scaffold(
-        appBar: AppBar(title: Text(refund ? 'Refund Requests' : 'Linked payment')),
+        appBar:
+            AppBar(title: Text(refund ? 'Refund Requests' : 'Linked payment')),
         body: AdminPaymentReviewRoute(
           session: session,
           mode: refund ? PaymentsMode.refunds : PaymentsMode.transactions,
@@ -1205,7 +1267,8 @@ class _AdminShellState extends State<AdminShell> {
     )));
   }
 
-  Future<List<AdminNotification>> _loadRefundNotices(AuthSession session) async {
+  Future<List<AdminNotification>> _loadRefundNotices(
+      AuthSession session) async {
     final repository = FirebasePaymentReviewRepository(
         session: session, isCurrent: () => _isNotificationCurrent(session));
     final notices = <String, AdminNotification>{};
@@ -1234,7 +1297,8 @@ class _AdminShellState extends State<AdminShell> {
     return notices.values.toList();
   }
 
-  Future<List<AdminNotification>> _loadSupportNotices(AuthSession session) async {
+  Future<List<AdminNotification>> _loadSupportNotices(
+      AuthSession session) async {
     final result = await _supportCall(session, 'list', const {});
     final tickets = result['tickets'] as List;
     return [
@@ -1262,10 +1326,12 @@ class _AdminShellState extends State<AdminShell> {
         session.datasetScope?.revision,
       ]),
       isCurrent: () => _isNotificationCurrent(session),
-      loadRefunds:
-          session.datasetScope == null ? () => _loadRefundNotices(session) : null,
-      loadSupport:
-          session.datasetScope == null ? () => _loadSupportNotices(session) : null,
+      loadRefunds: session.datasetScope == null
+          ? () => _loadRefundNotices(session)
+          : null,
+      loadSupport: session.datasetScope == null
+          ? () => _loadSupportNotices(session)
+          : null,
       onOpen: (notice) async {
         if (!_isNotificationCurrent(session)) return false;
         switch (notice.kind) {
@@ -1462,6 +1528,8 @@ class _AdminShellState extends State<AdminShell> {
                             return MembersScreen(
                               live: true,
                               branchRequest: _requestBranch,
+                              accountAccessRequest:
+                                  _accountAccessEnabled ? _requestBranch : null,
                               memberSetup: _memberSetupEnabled
                                   ? _requestMemberSetup
                                   : null,
@@ -1479,6 +1547,8 @@ class _AdminShellState extends State<AdminShell> {
                               final repository =
                                   context.read<BookingListRepository>();
                               return AdminBookingListRoute(
+                                  onReturn: () => _select(entry.key,
+                                      coachId: _scopedCoachIdForBookings),
                                   session: session,
                                   repository: repository,
                                   key: ValueKey(_focusedBookingId),
@@ -1493,6 +1563,8 @@ class _AdminShellState extends State<AdminShell> {
                               final repository =
                                   context.read<CoachAvailabilityRepository>();
                               return AdminCoachScheduleRoute(
+                                  onReturn: () => _select(entry.key,
+                                      coachId: _scopedCoachIdForSchedule),
                                   session: session,
                                   repository: repository,
                                   key: ValueKey((
@@ -1512,6 +1584,9 @@ class _AdminShellState extends State<AdminShell> {
                                 discardGuard: _coachReviewGuard,
                                 live: true,
                                 branchRequest: widget.coachBranchRequest,
+                                accountAccessRequest: _accountAccessEnabled
+                                    ? _requestBranch
+                                    : null,
                                 addingCoach: _addingCoach,
                                 onOpenAddCoach: () =>
                                     _select(entry.key, addCoach: true),
@@ -1747,16 +1822,28 @@ class _ProfileMenu extends StatelessWidget {
       onSelected: (v) {
         if (v == 'signout') onSignOut();
         if (v == 'account') {
-          Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (_) => AdminSettingsScreen(
-                      liveSession: liveSession,
-                      onSaved: liveSession == null
-                          ? null
-                          : () => context
-                              .read<AuthBloc>()
-                              .add(const AuthRestoreRequested()))));
+          showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => Dialog(
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
+              insetPadding: const EdgeInsets.all(24),
+              child: SizedBox(
+                width: 600,
+                height: MediaQuery.sizeOf(context).height * 0.85,
+                child: AdminSettingsScreen(
+                    modal: true,
+                    liveSession: liveSession,
+                    onSaved: liveSession == null
+                        ? null
+                        : () => context
+                            .read<AuthBloc>()
+                            .add(const AuthRestoreRequested())),
+              ),
+            ),
+          );
         }
       },
       itemBuilder: (context) => [

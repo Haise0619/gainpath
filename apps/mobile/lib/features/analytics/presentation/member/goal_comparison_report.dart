@@ -1,3 +1,5 @@
+import '../../domain/weight_history_report.dart';
+import '../../../../infrastructure/firebase/firebase_member_measurements.dart';
 import 'package:flutter/material.dart';
 import 'widgets/workout_measurement_scope.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,15 +11,18 @@ import '../../../../infrastructure/firebase/member_profile_repositories.dart';
 import '../../../workout/domain/routine_attempt.dart';
 
 /// A display difference only; observation semantics and achievement holds remain.
-String goalRemainingLabel(FitnessGoalComparison comparison) {
+String goalRemainingLabel(FitnessGoalComparison comparison,
+    {bool recordedWeight = false}) {
   final observed = comparison.measuredValue;
   if (observed == null) return 'Remaining target unavailable';
   final difference = comparison.goal.targetValue - observed;
   if (comparison.goal.category == NumericGoalCategory.bodyWeight) {
     if (difference == 0) {
-      return 'Profile weight matches target · self-reported, date unknown';
+      return recordedWeight
+          ? 'Recorded weight matches target · self-reported'
+          : 'Profile weight matches target · self-reported, date unknown';
     }
-    return 'Profile weight is ${difference.abs().toStringAsFixed(1)} kg ${difference < 0 ? 'above' : 'below'} target · direction is not configured';
+    return '${recordedWeight ? 'Recorded' : 'Profile'} weight is ${difference.abs().toStringAsFixed(1)} kg ${difference < 0 ? 'above' : 'below'} target · direction is not configured';
   }
   if (difference <= 0) return 'Target met in this provisional observation';
   return 'Remaining: ${difference.toStringAsFixed(0)} ${comparison.goal.category == NumericGoalCategory.trainingFrequency ? 'workouts' : comparison.goal.unit}';
@@ -95,6 +100,15 @@ class GoalComparisonHost extends StatelessWidget {
             onEditTargets: onEditTargets,
             profileRepository:
                 createReportFitnessProfileRepository(session.scope, current),
+            loadLatestMeasurement: session.scope.datasetScope == null
+                ? () async {
+                    final repository =
+                        await createMemberMeasurements(session.scope, current);
+                    final page = await repository.page();
+                    final entries = WeightHistoryReport(page.entries).entries;
+                    return entries.isEmpty ? null : entries.first;
+                  }
+                : null,
             isCurrent: current);
       });
 }
@@ -108,6 +122,7 @@ class GoalComparisonReport extends StatefulWidget {
       this.compact = false,
       this.onView,
       this.profileRepository,
+      this.loadLatestMeasurement,
       this.routineProgress,
       this.onEditTargets});
   final bool compact;
@@ -118,6 +133,7 @@ class GoalComparisonReport extends StatefulWidget {
   final Future<void> Function()? onEditTargets;
   final bool Function() isCurrent;
   final FitnessProfileRepository? profileRepository;
+  final Future<MemberMeasurement?> Function()? loadLatestMeasurement;
   @override
   State<GoalComparisonReport> createState() => _GoalComparisonReportState();
 }
@@ -125,6 +141,8 @@ class GoalComparisonReport extends StatefulWidget {
 class _GoalComparisonReportState extends State<GoalComparisonReport> {
   late Future<List<NumericFitnessGoal>> _goals;
   double? _profileWeightKg;
+  MemberMeasurement? _latestMeasurement;
+  bool _measurementUnavailable = false;
   int _generation = 0;
   @override
   void initState() {
@@ -136,7 +154,8 @@ class _GoalComparisonReportState extends State<GoalComparisonReport> {
   void didUpdateWidget(covariant GoalComparisonReport oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository ||
-        oldWidget.profileRepository != widget.profileRepository) {
+        oldWidget.profileRepository != widget.profileRepository ||
+        oldWidget.loadLatestMeasurement != widget.loadLatestMeasurement) {
       _goals = _read();
     }
   }
@@ -149,6 +168,8 @@ class _GoalComparisonReportState extends State<GoalComparisonReport> {
       throw StateError('Account changed');
     }
     _profileWeightKg = null;
+    _latestMeasurement = null;
+    _measurementUnavailable = false;
     final values = await repo.loadActive();
     double? profileWeight;
     final profileRepo = widget.profileRepository;
@@ -159,7 +180,20 @@ class _GoalComparisonReportState extends State<GoalComparisonReport> {
         /* A missing profile cannot fabricate or block workout facts. */
       }
     }
+    final loader = widget.loadLatestMeasurement;
+    MemberMeasurement? latest;
+    bool unavailable = false;
+    if (loader != null) {
+      try {
+        latest = await loader();
+        if (latest != null) profileWeight = latest.weightKg;
+      } catch (_) {
+        unavailable = true;
+        profileWeight = null; // Do not present stale profile weight as current.
+      }
+    }
     if (!mounted ||
+        loader != widget.loadLatestMeasurement ||
         generation != _generation ||
         !widget.isCurrent() ||
         repo != widget.repository ||
@@ -167,7 +201,24 @@ class _GoalComparisonReportState extends State<GoalComparisonReport> {
       throw StateError('Account changed');
     }
     _profileWeightKg = profileWeight;
+    _latestMeasurement = latest;
+    _measurementUnavailable = unavailable;
     return values;
+  }
+
+  String get _weightSource {
+    if (_measurementUnavailable) {
+      return 'Recorded weight unavailable. Reopen to retry.';
+    }
+    final measurement = _latestMeasurement;
+    if (measurement == null) {
+      return 'Self-reported profile · measurement date unavailable';
+    }
+    final time = DateTime.fromMillisecondsSinceEpoch(
+            measurement.measuredAtMillis,
+            isUtc: true)
+        .add(const Duration(hours: 8));
+    return 'Latest recorded weight · self-reported · ${time.day}/${time.month}/${time.year} MYT';
   }
 
   @override
@@ -287,7 +338,7 @@ class _GoalComparisonReportState extends State<GoalComparisonReport> {
                             Text(
                                 comparison.goal.category ==
                                         NumericGoalCategory.bodyWeight
-                                    ? 'Self-reported profile · measurement date unavailable'
+                                    ? _weightSource
                                     : 'From saved workouts',
                                 style: const TextStyle(
                                     color: AppColors.inkSoft, fontSize: 13)),
@@ -348,10 +399,14 @@ class _GoalComparisonReportState extends State<GoalComparisonReport> {
                           ? 'No measured value available'
                           : comparison.goal.category ==
                                   NumericGoalCategory.bodyWeight
-                              ? 'Profile (self-reported): ${comparison.measuredValue!.toStringAsFixed(1)} kg'
+                              ? '${_latestMeasurement == null ? 'Profile' : 'Recorded weight'} (self-reported): ${comparison.measuredValue!.toStringAsFixed(1)} kg'
                               : 'Measured: ${comparison.measuredValue!.toStringAsFixed(0)} ${comparison.goal.unit}'),
-                      Text(goalRemainingLabel(comparison)),
-                      Text(comparison.measurementLabel),
+                      Text(goalRemainingLabel(comparison,
+                          recordedWeight: _latestMeasurement != null)),
+                      Text(comparison.goal.category ==
+                              NumericGoalCategory.bodyWeight
+                          ? _weightSource
+                          : comparison.measurementLabel),
                     ]))),
         ]);
       },

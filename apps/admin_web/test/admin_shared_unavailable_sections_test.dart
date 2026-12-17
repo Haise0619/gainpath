@@ -68,12 +68,14 @@ void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
   group('Unavailable sections & Truthful states', () {
-    testWidgets('System settings conversion rate tab is read-only in live mode',
+    testWidgets(
+        'System settings routes reward editing to the canonical catalog',
         (tester) async {
       tester.view.physicalSize = const Size(1600, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
+      var opened = 0;
       await tester.pumpWidget(
         MultiRepositoryProvider(
           providers: [
@@ -84,33 +86,22 @@ void main() {
               value: _FakeComplianceDocumentRepository(),
             ),
           ],
-          child: const MaterialApp(
-            home: SystemSettingsScreen(live: true),
+          child: MaterialApp(
+            home: SystemSettingsScreen(
+                live: true, onOpenRewardSettings: () => opened++),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Switch to Reward conversion tab
-      await tester.tap(find.text('Reward conversion'));
-      await tester.pumpAndSettle();
-
-      // Explanatory note must be displayed
+      expect(find.text('Reward conversion'), findsNothing);
+      expect(find.text('Save conversion rate'), findsNothing);
       expect(
-        find.text(
-          'Reward conversion policy is managed by organization operations and is read-only in this console.',
-        ),
-        findsOneWidget,
-      );
-
-      // Save button must be disabled (null onPressed)
-      final saveButton = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Save conversion rate'),
-      );
-      expect(saveButton.onPressed, isNull);
-
-      // Rate examples should show '—'
-      expect(find.text('Conversion rate: —'), findsOneWidget);
+          find.text(
+              'Manage reward point costs and availability in Reward Catalog.'),
+          findsOneWidget);
+      await tester.tap(find.text('Open Reward Catalog'));
+      expect(opened, 1);
     });
 
     testWidgets('Refunds screen fails closed without a scoped repository',

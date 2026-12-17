@@ -17,5 +17,12 @@ export const exerciseCatalogCommand=onCall({region:'asia-southeast1',enforceAppC
  try{
   if(!request.app)throw new DomainError('unauthenticated','App verification required.');
   return await exerciseCatalog(new FirestoreStore(getFirestore()),request.auth,request.data,{media:new FirebaseCatalogMediaVerifier(),freshAuth:async auth=>{await requireCurrentLifecycleIdentity(auth,uid=>getAuth().getUser(uid));}});
- }catch(error){if(error instanceof DomainError)throw new HttpsError(error.code,error.message);if(error instanceof InputValidationError)throw new HttpsError('invalid-argument',error.message);throw new HttpsError('unavailable','Activation could not be confirmed. Retry the same request.');}
+ }catch(error){
+  if(error instanceof DomainError)throw new HttpsError(error.code,error.message);
+  if(error instanceof InputValidationError)throw new HttpsError('invalid-argument',error.message);
+  const deleting=request.data?.action==='deleteExercise'||request.data?.action==='deleteRoutineTemplate';
+  throw new HttpsError('unavailable',deleting
+    ? 'Deletion could not be confirmed. Refresh the catalog and try again.'
+    : 'Activation could not be confirmed. Retry the same request.');
+ }
 });

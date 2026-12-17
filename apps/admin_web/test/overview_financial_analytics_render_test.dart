@@ -85,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Financial Analytics'), findsOneWidget);
-    expect(find.textContaining('Recorded Collections'), findsOneWidget);
+    expect(find.text('Cleared collections'), findsWidgets);
     expect(find.text('Current Organization Census'), findsOneWidget);
     expect(find.text('Facility & Multi-Branch Availability'), findsOneWidget);
 

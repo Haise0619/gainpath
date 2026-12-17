@@ -103,6 +103,15 @@ export class XenditBookingGateway implements BillplzGateway {
     return session;
   }
 
+  async expire(id: string): Promise<SandboxBill | null> {
+    if (!/^ps-[a-f0-9]{24}$/.test(id)) return null;
+    try {
+      return await this.request(`/sessions/${id}/expire`, { method: 'POST' });
+    } catch {
+      return null;
+    }
+  }
+
   private async request(path: string, init: RequestInit, channel?: string): Promise<SandboxBill> {
     if (!/^xnd_development_[A-Za-z0-9_-]+$/.test(this.apiKey)) throw unavailable();
     try {

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MemoryStore } from './memory-store';
 import { getClientPostureHistory } from '../src/modules/coaching/client-posture-service';
 import { WORKOUT_CONSENT_VERSION } from '../src/modules/workouts/workout-validation';
+import { digestOf } from '../src/modules/workouts/workout-backup-validation';
+import { payload as backupPayload } from './workout-backup-fixture';
 
 describe('client posture history service', () => {
   const org = 'org-1';
@@ -34,6 +36,87 @@ describe('client posture history service', () => {
   }
 
   const coachAuth = { uid: coachUid, token: { email_verified: true } };
+
+  const request = { schemaVersion: 1, organizationId: org, memberId: memberUid, bookingId: 'booking-1' };
+  const sharingPath = `orgs/${org}/coachSharing/${memberUid}`;
+
+  function allowSharing(store: MemoryStore) {
+    store.documents.set(`orgs/${org}/workoutConsents/${memberUid}`, {
+      schemaVersion: 1, consentVersion: WORKOUT_CONSENT_VERSION, revokedAtMillis: null,
+    });
+    store.documents.set(sharingPath, { schemaVersion: 1, organizationId: org, memberId: memberUid, enabled: true });
+  }
+
+  function backup(id: string, changes = {}) {
+    const payload = { ...backupPayload, sessionId: id, organizationId: org, userId: memberUid, ...changes };
+    return {
+      schemaVersion: 1, kind: 'session', id, key: `session-${id}`,
+      classification: 'provisional_member_backup', payloadJson: JSON.stringify(payload), digest: digestOf(payload),
+    };
+  }
+
+  it('includes eligible backup scores, keeps the accepted copy and ignores invalid or unscored backups', async () => {
+    const store = setupStore();
+    allowSharing(store);
+    const end = Date.parse(backupPayload.endedAt);
+    const result = await getClientPostureHistory(store, coachAuth, request, {
+      readMemberSessions: async () => [
+        { sessionId: 'dupe', exerciseId: 'squat', endedAtMillis: end - 1000, formScorePercent: 75, status: 'accepted' },
+        { sessionId: 'invalid/path', exerciseId: 'squat', endedAtMillis: end, formScorePercent: 75, status: 'accepted' },
+        { sessionId: 'invalid-date', exerciseId: 'squat', endedAtMillis: 8640000000000000, formScorePercent: 75, status: 'accepted' },
+      ],
+      readMemberBackups: async (organizationId: string, memberId: string) => {
+        expect([organizationId, memberId]).toEqual([org, memberUid]);
+        return [
+          backup('dupe'), backup('saved'),
+          backup('foreign', { userId: 'other' }),
+          backup('fictional', { provenance: 'recordedFixture' }),
+          { ...backup('corrupt'), digest: 'wrong' },
+          backup('unscored', { accuracy: 0, poseMetrics: { ...backupPayload.poseMetrics, formScorePercent: null } }),
+        ];
+      },
+    });
+    expect(result.message).toContain('cloud backups');
+    expect(result.sessions).toEqual([
+      { sessionId: 'saved', exerciseId: 'squat', completedAtMillis: end, overallScore: 90 },
+      { sessionId: 'dupe', exerciseId: 'squat', completedAtMillis: end - 1000, overallScore: 75 },
+    ]);
+  });
+
+  it('does not return backup scores if sharing is revoked during the read', async () => {
+    const store = setupStore();
+    allowSharing(store);
+    const result = await getClientPostureHistory(store, coachAuth, request, {
+      readMemberSessions: async () => [],
+      readMemberBackups: async () => {
+        await store.transact(async tx => {
+          const current = await tx.get(sharingPath);
+          tx.set(sharingPath, { ...current, enabled: false });
+        });
+        return [backup('saved')];
+      },
+    });
+    expect(result).toMatchObject({ authorized: false, sessions: [] });
+  });
+
+  it('does not read backups unless the assigned coach has current sharing permission', async () => {
+    const result = await getClientPostureHistory(setupStore(), coachAuth, request, {
+      readMemberSessions: async () => [],
+      readMemberBackups: async () => { throw new Error('must not read backups'); },
+    });
+    expect(result).toMatchObject({ authorized: false, sessions: [] });
+  });
+
+  it('reports a bounded search when newer unscored uploads can hide older scores', async () => {
+    const store = setupStore();
+    allowSharing(store);
+    const result = await getClientPostureHistory(store, coachAuth, request, {
+      readMemberSessions: async () => [],
+      readMemberBackups: async (_org, _memberId, limit) => Array.from({ length: limit }, (_, i) =>
+        backup(`unscored-${i}`, { accuracy: 0, poseMetrics: { ...backupPayload.poseMetrics, formScorePercent: null } })),
+    });
+    expect(result).toMatchObject({ authorized: true, measurementsStatus: 'history_scan_limited', sessions: [] });
+  });
 
   it('rejects caller without verified email', async () => {
     const store = setupStore();
@@ -284,16 +367,16 @@ describe('client posture history service', () => {
     expect(result.measurementsStatus).toBe('available');
     expect(result.sessions).toEqual([
       {
-        sessionId: 'session-1',
-        exerciseId: 'bodyweight_squat',
-        completedAtMillis: 1729000000,
-        overallScore: 89,
-      },
-      {
         sessionId: 'session-2',
         exerciseId: 'romanian_deadlift',
         completedAtMillis: 1729100000,
         overallScore: 92,
+      },
+      {
+        sessionId: 'session-1',
+        exerciseId: 'bodyweight_squat',
+        completedAtMillis: 1729000000,
+        overallScore: 89,
       },
     ]);
   });

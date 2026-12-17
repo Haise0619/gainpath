@@ -517,6 +517,13 @@ abstract interface class CoachDirectoryRepository {
   Future<PublishedCoachProfile?> loadPublished(String coachId);
 }
 
+/// Canonical profile changes used by the Admin review notification feed.
+abstract interface class CoachReviewNotificationSource {
+  Stream<void> watchReviewChanges();
+  Future<CoachDirectoryPage<PublishedCoachProfile>> loadReviewPublicationPage(
+      {String? afterId});
+}
+
 abstract interface class CoachProfileAdminRepository {
   SessionScope get scope;
   Future<bool> canManageDirectory();

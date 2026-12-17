@@ -1,3 +1,5 @@
+import 'report_print_view.dart';
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
@@ -120,14 +122,10 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text('Dashboard Overview',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineMedium
-                                        ?.copyWith(
-                                            fontWeight: FontWeight.w700)),
+                                    style: AdminPageHeadingStyle.title(context)),
                                 const SizedBox(height: 8),
                                 Text(
-                                    "Monitor your fitness center's performance and activity.",
+                                    "Membership, coaching and training activity in one view.",
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodyLarge
@@ -204,17 +202,21 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                 ]),
                 const SizedBox(height: 24),
                 _card('Revenue Overview', 'Membership and coaching performance',
-                    trailing: IconButton(
+                    trailing: Row(mainAxisSize:MainAxisSize.min,children:[
+                      IconButton(tooltip:'Export business overview PDF',icon:const Icon(Icons.picture_as_pdf_outlined),
+                        onPressed:metric==null?null:()=>showAdminProjectionPrint(context,title:'Business overview',
+                          query:metric.snapshot.query,capturedAt:metric.snapshot.capturedAt,rows:metric.csv())),
+                      IconButton(
                         tooltip: 'Export business overview',
                         onPressed: metric == null
                             ? null
                             : () => downloadCsv(
                                 'gainpath-business-overview.csv', metric.csv()),
-                        icon: const Icon(Icons.file_download_outlined)),
+                        icon: const Icon(Icons.file_download_outlined))]),
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Wrap(spacing: 40, runSpacing: 18, children: [
+                          Wrap(spacing: 40, runSpacing: 16, children: [
                             _amount(
                                 'Recorded revenue', money(metric?.revenueMinor),
                                 large: true),
@@ -247,8 +249,8 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                                 child: Center(
                                     child:
                                         Text('Revenue data is unavailable.'))),
-                          const SizedBox(height: 14),
-                          const Text(BusinessDashboardMetrics.revenueDefinition,
+                          const SizedBox(height: 16),
+                          Text(BusinessDashboardMetrics.revenueDefinition,
                               style: TextStyle(
                                   fontSize: 12,
                                   color: AppColors.inkSoft,
@@ -269,10 +271,11 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                 _card('Membership Trends',
                     'Member registrations over the selected period',
                     child: metric == null || metric.summary.memberTrend.isEmpty
-                        ? const Text('No registration activity in this period.')
+                        ? Text('No registration activity in this period.')
                         : SizedBox(
                             height: 180,
                             child: SfCartesianChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                                 primaryXAxis: const CategoryAxis(),
                                 primaryYAxis:
                                     const NumericAxis(decimalPlaces: 0),
@@ -306,7 +309,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
               : mid
                   ? (width - 16) / 2
                   : width,
-          padding: const EdgeInsets.all(22),
+          padding: const EdgeInsets.all(20),
           decoration: _decoration(),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -315,19 +318,19 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                   child: Text(label,
                       style: const TextStyle(
                           color: AppColors.inkSoft,
-                          fontWeight: FontWeight.w600))),
+                          fontWeight: FontWeight.w500))),
               Container(
-                  padding: const EdgeInsets.all(9),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: .08),
-                      borderRadius: BorderRadius.circular(10)),
-                  child: Icon(icon, color: AppColors.primary, size: 21))
+                      color: AppColors.bg,
+                      borderRadius: BorderRadius.circular(8)),
+                  child: Icon(icon, color: AppColors.inkSoft, size: 20))
             ]),
             const SizedBox(height: 16),
             Text(count?.toString() ?? '—',
                 style: const TextStyle(
-                    fontSize: 32, fontWeight: FontWeight.w700, height: 1.1)),
-            const SizedBox(height: 10),
+                    fontSize: 32, fontWeight: FontWeight.w500, height: 1.1)),
+            const SizedBox(height: 8),
             Text(note,
                 style: const TextStyle(fontSize: 12, color: AppColors.inkSoft))
           ]));
@@ -337,13 +340,13 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
         const SizedBox(height: 8),
         Text(value,
             style: TextStyle(
-                fontSize: large ? 30 : 22,
-                fontWeight: FontWeight.w700,
-                color: large ? AppColors.primary : AppColors.ink))
+                fontSize: large ? 32 : 22,
+                fontWeight: FontWeight.w500,
+                color: AppColors.ink))
       ]);
   Widget _revenueChart(BusinessDashboardMetrics m) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Monthly Revenue Trend',
+        Text('Monthly Revenue Trend',
             style: TextStyle(fontWeight: FontWeight.w600)),
         SizedBox(
             height: 245,
@@ -372,15 +375,22 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
   Widget _breakdown(BusinessDashboardMetrics m) {
     final rows = [
       _Slice('Membership', m.membershipMinor, AppColors.primary),
-      _Slice(
-          'Coaching', m.coachingMinor, AppColors.primary.withValues(alpha: .4))
+      _Slice('Coaching', m.coachingMinor, const Color(0xFF9A96A8))
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Revenue Breakdown',
+      Text('Revenue Breakdown',
           style: TextStyle(fontWeight: FontWeight.w600)),
       SizedBox(
           height: 165,
           child: SfCircularChart(
+tooltipBehavior: TooltipBehavior(
+                  enable: true,
+                  builder: (data, point, series, pointIndex, seriesIndex) =>
+                      Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                              '${data.label}: MYR ${(data.value / 100).toStringAsFixed(2)}',
+                              style: const TextStyle(color: Colors.white)))),
               margin: EdgeInsets.zero,
               series: <CircularSeries<_Slice, String>>[
                 DoughnutSeries<_Slice, String>(
@@ -394,7 +404,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
               ])),
       for (final r in rows)
         Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(children: [
               Icon(Icons.circle, size: 9, color: r.color),
               const SizedBox(width: 8),
@@ -411,9 +421,9 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
         _amount(
             'Active Subscriptions', m?.activeSubscriptions?.toString() ?? '—'),
         const SizedBox(height: 20),
-        const Text('Membership Distribution',
+        Text('Membership Distribution',
             style: TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         if (m?.tiers != null)
           for (final e in m!.tiers!.entries)
             if (e.key != 'unknown' || e.value > 0)
@@ -421,8 +431,8 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                   m.tiers!.values.fold<int>(0, (n, v) => n + v))
             else
               const SizedBox.shrink(),
-        if (m?.tiers == null) const Text('Plan distribution is unavailable.'),
-        const SizedBox(height: 14),
+        if (m?.tiers == null) Text('Plan distribution is unavailable.'),
+        const SizedBox(height: 16),
         Text(
             '${m?.expiredSubscriptions ?? '—'} expired · Active counts exclude expired and unknown plans. Distribution includes current recorded plan assignments.',
             style: const TextStyle(
@@ -436,14 +446,14 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
       'Booking Overview', 'Appointment outcomes and coaching activity',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _amount('Total Booking Activity', m?.bookings.toString() ?? '—'),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         _bar('Completed Appointments', m?.completed, m?.bookings),
         _bar('Cancelled Appointments', m?.cancelled, m?.bookings),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Text('${m?.activeCoaches ?? '—'} active Coaches',
             style: const TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
-        const Text(
+        Text(
             'Counts cover bookings created and appointment records dated in the selected period. Outcomes reflect current recorded status; availability and capacity are evaluated separately.',
             style:
                 TextStyle(fontSize: 12, color: AppColors.inkSoft, height: 1.5))
@@ -460,12 +470,13 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
               'Partial repetitions', r?.totals.partialReps.toString() ?? '—')
         ]),
         const SizedBox(height: 20),
-        const Text('Activity Trends',
+        Text('Activity Trends',
             style: TextStyle(fontWeight: FontWeight.w600)),
         if (r != null && r.daily.isNotEmpty)
           SizedBox(
               height: 215,
               child: SfCartesianChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                   primaryXAxis: const CategoryAxis(),
                   primaryYAxis: const NumericAxis(decimalPlaces: 0),
                   series: <CartesianSeries<WorkoutReportDay, String>>[
@@ -482,19 +493,19 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
               padding: EdgeInsets.all(24),
               child: Text('No activity dates available.')),
         const SizedBox(height: 12),
-        const Text('Exercise Statistics',
+        Text('Exercise Statistics',
             style: TextStyle(fontWeight: FontWeight.w600)),
         if (r != null)
           for (final e in r.exercises.take(6))
             _bar(e.name, e.sessions, r.totals.sessions),
-        const SizedBox(height: 18),
-        const Text('Performance Metrics',
+        const SizedBox(height: 16),
+        Text('Performance Metrics',
             style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 8),
         if (r != null && r.forms.isNotEmpty)
           for (final f in r.forms)
             Padding(
-                padding: const EdgeInsets.only(bottom: 7),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -505,9 +516,9 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                               fontSize: 12, color: AppColors.inkSoft))
                     ]))
         else
-          const Text('No compatible form scores in this period.'),
-        const SizedBox(height: 10),
-        const Text(
+          Text('No compatible form scores in this period.'),
+        const SizedBox(height: 8),
+        Text(
             'Recorded observations support activity review. Form scores are compared only within compatible exercise, scoring version, view and mode groups; they are not a clinical assessment.',
             style:
                 TextStyle(fontSize: 12, color: AppColors.inkSoft, height: 1.5))
@@ -545,27 +556,21 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                       children: [
                     Text(title,
                         style: const TextStyle(
-                            fontSize: 19, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 5),
+                            fontSize: 18, fontWeight: FontWeight.w500)),
+                    const SizedBox(height: 4),
                     Text(subtitle,
                         style: const TextStyle(
                             fontSize: 13, color: AppColors.inkSoft))
                   ])),
               if (trailing != null) trailing
             ]),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
             child
           ]));
   BoxDecoration _decoration() => BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.hairline),
-          boxShadow: [
-            BoxShadow(
-                color: AppColors.primary.withValues(alpha: .025),
-                blurRadius: 12,
-                offset: const Offset(0, 4))
-          ]);
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: AppColors.hairline));
 }
 
 class _Slice {

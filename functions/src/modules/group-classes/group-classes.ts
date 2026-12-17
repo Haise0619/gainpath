@@ -9,7 +9,7 @@ import { resolveMembershipEntitlement } from '../commerce/membership-entitlement
 
 type Auth = { uid: string; token: Record<string, unknown> } | undefined;
 export interface ClassTransaction extends TransactionPort {
-  list(path: string): Promise<{ id: string; data: DocumentData }[]>;
+  list(path: string, filter?: { field?: string; value?: unknown; coachId?: string; branchId?: string; startBeforeMillis?: number; endAfterMillis?: number }): Promise<{ id: string; data: DocumentData }[]>;
   remove(path: string): void;
 }
 export type ClassStore = { transact<T>(work: (tx: ClassTransaction) => Promise<T>): Promise<T> };
@@ -68,11 +68,33 @@ export async function groupClasses(store: ClassStore, auth: Auth, input: Documen
   return store.transact(async tx => {
     const actor = await currentBookingMembership(tx, org, uid);
     await requireBookingOrganization(tx, org);
-    const admin = actor.role === 'admin';
-    if (!admin && actor.role !== 'member') throw denied();
-    const notify = (member: string, id: string, title: string, message: string) => {
-      tx.create(root + '/notifications/' + keyOf('group-class', uid, input.requestId, id, member), {
-        schemaVersion: 1, type: 'group_class', recipientId: member,
+    if (action === 'coachList') {
+      if (actor.role !== 'coach' || (input.coachId != null && input.coachId !== uid)) throw denied();
+      // Explicit assignment grants history access even after branch reassignment
+      // or coach unpublication; current verified organization membership is required.
+      const rows = (await tx.list(classes, { field: 'coachId', value: uid }))
+        .filter(({ data }) => data.coachId === uid && data.state !== 'Draft');
+      const branchNames = new Map<string, unknown>();
+      for (const { data } of rows) {
+        if (!data.branchName && typeof data.branchId === 'string' && !branchNames.has(data.branchId)) {
+          const branchId = requiredIdentifier(data.branchId, 'branchId');
+          const branch = await tx.get(root + '/branches/' + branchId);
+          branchNames.set(branchId, branch?.displayName ?? branchId);
+        }
+      }
+      return { serverNowMillis: now, classes: rows.map(({ id, data }) => ({
+        id, title: data.title, category: data.category, branchId: data.branchId,
+        branchName: data.branchName || branchNames.get(String(data.branchId)) || data.branchId,
+        venue: data.venue, startAtMillis: data.startAtMillis, endAtMillis: data.endAtMillis,
+        capacity: data.capacity, activeCount: data.activeCount, status: classStatus(data, now),
+      })) };
+    }
+    const admin = actor.role === 'admin', coach = actor.role === 'coach';
+    if (!admin && !coach && actor.role !== 'member') throw denied();
+    if (coach && !['detail', 'attendance'].includes(String(action))) throw denied();
+    const notify = (recipient: string, id: string, title: string, message: string) => {
+      tx.create(root + '/notifications/' + keyOf('group-class', uid, input.requestId, id, recipient), {
+        schemaVersion: 1, type: 'group_class', recipientId: recipient,
         title, message, groupClassId: id, createdAtMillis: now, read: false,
       });
     };
@@ -94,13 +116,20 @@ export async function groupClasses(store: ClassStore, auth: Auth, input: Documen
       };
     }
     if (action === 'list' || action === 'calendar' || action === 'analytics') {
-      if (action !== 'list' && !admin) throw denied();
+      if (!admin && (action !== 'list' || coach)) throw denied();
+      const calendarCoach = action === 'calendar' && input.coachId != null
+        ? requiredIdentifier(input.coachId, 'coachId') : undefined;
       const index = admin ? undefined : await tx.get(schedulePath(uid));
       const registrations = (index?.registrations ?? {}) as DocumentData;
-      const rows = (await tx.list(classes))
+      const rows = (await tx.list(classes, action === 'calendar' ? {
+        ...(calendarCoach === undefined ? {} : { coachId: calendarCoach }),
+        ...(input.branchId == null ? {} : { branchId: requiredIdentifier(input.branchId, 'branchId') }),
+        startBeforeMillis: millis(input.endAtMillis), endAfterMillis: millis(input.startAtMillis),
+      } : undefined))
         .filter(({ id, data }) => admin || (data.state !== 'Draft' &&
             (registrations[id] != null || Number(data.endAtMillis) > now)))
-        .filter(({ data }) => input.branchId == null || data.branchId === input.branchId);
+        .filter(({ data }) => input.branchId == null || data.branchId === input.branchId)
+        .filter(({ data }) => calendarCoach === undefined || data.coachId === calendarCoach);
       if (action === 'analytics') {
         const range = rows.filter(({ data }) => data.state !== 'Draft' &&
             (input.startAtMillis == null || Number(data.startAtMillis) >= millis(input.startAtMillis)) &&
@@ -122,11 +151,12 @@ export async function groupClasses(store: ClassStore, auth: Auth, input: Documen
     const prior = await tx.get(path);
     if (!prior && action !== 'save') throw new DomainError('not-found', 'Class unavailable.');
     if (!admin && prior?.state === 'Draft') throw denied();
+    if (coach && prior?.coachId !== uid) throw denied();
     const participantsPath = path + '/participants';
     if (action === 'detail') {
-      const registration = admin ? null : await tx.get(participantsPath + '/' + uid);
-      const participants = admin ? await tx.list(participantsPath) : [];
-      const eligible = admin || await canJoinClass(tx, auth, org, prior!);
+      const registration = (admin || coach) ? null : await tx.get(participantsPath + '/' + uid);
+      const participants = (admin || coach) ? await tx.list(participantsPath) : [];
+      const eligible = (admin || coach) || await canJoinClass(tx, auth, org, prior!);
       return { item: { ...projection(id, prior!, now), registration, eligible },
         participants: participants.map(item => ({ memberId: item.id, ...item.data })), serverNowMillis: now };
     }
@@ -144,7 +174,7 @@ export async function groupClasses(store: ClassStore, auth: Auth, input: Documen
       return { saved: true, id };
     };
     if (action === 'join' || action === 'leave' || action === 'removeParticipant') {
-      if (action === 'removeParticipant' ? !admin : admin) throw denied();
+      if (coach || (action === 'removeParticipant' ? !admin : admin)) throw denied();
       const member = admin ? requiredIdentifier(input.memberId, 'memberId') : uid;
       const p = participantsPath + '/' + member;
       const registration = await tx.get(p);
@@ -183,14 +213,14 @@ export async function groupClasses(store: ClassStore, auth: Auth, input: Documen
       return finish();
     }
 
-    if (!admin) throw denied();
     if (action === 'attendance') {
+      if (!admin && !coach) throw denied();
       if (classStatus(prior!, now) !== 'Completed') throw blocked('Attendance opens after the class ends.');
       const member = requiredIdentifier(input.memberId, 'memberId');
       const p = participantsPath + '/' + member, registration = await tx.get(p);
       const value = input.status;
       if (!registration || registration.status === 'Cancelled' || !['Attended', 'Absent'].includes(String(value))) throw invalid('Select a registered participant and attendance outcome.');
-      const count = (field: string, status: string) => Number(prior![field]) -
+      const count = (field: string, status: string) => Number(prior![field] ?? 0) -
           (registration.status === status ? 1 : 0) + (value === status ? 1 : 0);
       const index = await tx.get(schedulePath(member));
       if (index) tx.set(schedulePath(member), { ...index, registrations: { ...index.registrations as DocumentData, [id]: value } });
@@ -198,6 +228,8 @@ export async function groupClasses(store: ClassStore, auth: Auth, input: Documen
       tx.set(path, { ...prior, attendedCount: count('attendedCount', 'Attended'), absentCount: count('absentCount', 'Absent') });
       return finish();
     }
+
+    if (!admin) throw denied();
 
     if (prior && (prior.state === 'Cancelled' || (prior.state !== 'Draft' && Number(prior.startAtMillis) <= now))) {
       throw blocked('This class can no longer be changed.');
@@ -319,8 +351,27 @@ export async function groupClasses(store: ClassStore, auth: Auth, input: Documen
     if (action === 'cancel') {
       next.cancellationCount = Number(next.cancellationCount) + participantUpdates.length;
       next.activeCount = 0;
+      if (prior?.state !== 'Draft' && prior?.coachId) {
+        notify(String(prior.coachId), id, 'Group class cancelled', String(next.title));
+      }
+    } else if (action === 'publish') {
+      if (next.coachId) {
+        notify(String(next.coachId), id, 'Group class assigned', String(next.title));
+      }
+    } else if (action === 'save' && prior && prior.state !== 'Draft') {
+      if (next.coachId !== prior.coachId) {
+        if (prior.coachId) {
+          notify(String(prior.coachId), id, 'Group class unassigned', String(next.title));
+        }
+        if (next.coachId) {
+          notify(String(next.coachId), id, 'Group class assigned', String(next.title));
+        }
+      } else if (changed && next.coachId) {
+        notify(String(next.coachId), id, 'Group class updated', String(next.title) + ' · Check the updated schedule.');
+      }
     }
     tx.set(path, next);
     return finish();
   });
 }
+

@@ -112,7 +112,7 @@ void main() {
     await t.pumpWidget(
         original.originalLayoutApp(const AdminDashboardScreen(live: true), g));
     await t.pumpAndSettle();
-    expect(find.text('GainPath Console'), findsOneWidget);
+    expect(find.text('Dashboard overview'), findsOneWidget);
     expect(find.text('Workout activity'), findsOneWidget);
     expect(find.text('Saved camera sessions'), findsOneWidget);
     expect(find.textContaining('backup records'), findsOneWidget);

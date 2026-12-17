@@ -43,6 +43,44 @@ function reportFixture() {
   return { store, reader };
 }
 describe('Coach report integration', () => {
+  it('keeps the report available when a member-cancelled booking has been refunded', async () => {
+    const { store, reader } = reportFixture();
+    const path = 'orgs/org-1/bookings/refunded-cancellation';
+    const refunded = {
+      ...store.documents.get('orgs/org-1/bookings/b1')!,
+      bookingId: 'refunded-cancellation',
+      startAtMillis: start + 1800000,
+      endAtMillis: start + 5400000,
+      status: 'refunded',
+      resolution: 'member_confirmed_cancelled',
+      resolvedAtMillis: now + 5400000,
+      cancelledBy: 'member-1',
+      cancellationReason: 'Changed plans',
+    };
+    store.documents.set(path, refunded);
+    store.documents.set(path + '/consultation/current', {
+      ...store.documents.get('orgs/org-1/bookings/b1/consultation/current')!,
+      bookingId: 'refunded-cancellation',
+    });
+    // The booking status alone must prevent commission even if payment
+    // reconciliation has not marked the transaction as refunded yet.
+    store.documents.set('orgs/org-1/transactions/refunded-cancellation', {
+      ...store.documents.get('orgs/org-1/transactions/b1')!,
+      bookingId: 'refunded-cancellation',
+    });
+    const report = await coachPerformance(
+      store, reportAuth, reportInput,
+      { read: async () => [...await reader.read(), { path, data: refunded }] },
+      () => start + 7200000,
+    );
+    expect(report.sessions).toMatchObject([
+      { bookingId: 'b1', status: 'completed', eligible: true },
+      { bookingId: 'refunded-cancellation', status: 'refunded', eligible: false, coachMinor: 0 },
+    ]);
+    expect(report.coachMinor).toBe(8001);
+    expect(store.documents.has('orgs/org-1/coachEarnings/refunded-cancellation')).toBe(false);
+  });
+
   it('uses canonical noted/paid session, real review and one immutable earning; excludes subsequent refund', async () => {
     const { store, reader } = reportFixture();
     const run = () => coachPerformance(store, reportAuth, reportInput, reader, () => start + 7200000);

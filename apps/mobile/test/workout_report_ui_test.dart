@@ -95,7 +95,8 @@ void main() {
     expect(exporter.saved!.lines.join(' '), isNot(contains('other-exercise')));
   });
   Future<void> mount(WidgetTester tester, ReportExporterFake exporter,
-      {LocalMemberProgressSnapshot? source, bool Function()? active}) async {
+      {LocalMemberProgressSnapshot? source, bool Function()? active,
+       Future<ReportPrintSection> Function(MemberWorkoutReport)? loadCheckIns}) async {
     await tester.pumpWidget(MaterialApp(
         home: WorkoutReportScreen(
             scope: support.reportScope,
@@ -108,6 +109,7 @@ void main() {
             asOf: support.reportNow,
             isCurrent: active ?? () => true,
             exporter: exporter,
+            loadCheckIns: loadCheckIns,
             onRefresh: () async {})));
     await tester.pumpAndSettle();
   }
@@ -246,6 +248,18 @@ void main() {
     await tester.tap(find.byTooltip('Export PDF'));
     await tester.pumpAndSettle();
     expect(exporter.calls, 2);
+  });
+  testWidgets('account change during reflection reads prevents opening the file picker',(tester)async{
+    var active=true;
+    final pending=Completer<ReportPrintSection>();
+    final exporter=ReportExporterFake();
+    await mount(tester,exporter,active:()=>active,loadCheckIns:(_)=>pending.future);
+    await tester.tap(find.byTooltip('Export PDF'));await tester.pump();
+    expect(exporter.calls,0);
+    expect(tester.widget<IconButton>(find.widgetWithIcon(IconButton,Icons.tune_rounded)).onPressed,isNull);
+    active=false;pending.complete(ReportPrintSection(title:'Training check-ins',paragraphs:['Saved reflection']));
+    await tester.pumpAndSettle();
+    expect(exporter.calls,0);expect(find.text('PDF saved'),findsNothing);
   });
   testWidgets('account drift discards delayed export response', (tester) async {
     var active = true;

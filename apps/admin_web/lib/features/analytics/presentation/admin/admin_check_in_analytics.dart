@@ -1,3 +1,4 @@
+import 'report_table.dart';
 import 'report_metric_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -229,7 +230,7 @@ class _AdminCheckInAnalyticsState extends State<AdminCheckInAnalytics> {
               children: [
                 SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    child: DataTable(
+                    child: ReportTable(table: DataTable(
                         border: const TableBorder(
                           horizontalInside:
                               BorderSide(color: AppColors.hairline, width: 0.8),
@@ -237,19 +238,20 @@ class _AdminCheckInAnalyticsState extends State<AdminCheckInAnalytics> {
                         headingRowColor:
                             WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                         columns: const [
-                      DataColumn(label: Text('Date')),
-                      DataColumn(label: Text('Claims'), numeric: true),
-                      DataColumn(label: Text('Members'), numeric: true),
-                      DataColumn(label: Text('Points'), numeric: true)
-                    ], rows: [
-                      for (final d in periods)
-                        DataRow(cells: [
-                          DataCell(Text(d.date)),
-                          DataCell(Text('${d.claims}')),
-                          DataCell(Text('${d.claimingMembers}')),
-                          DataCell(Text('${d.pointsAwarded}'))
-                        ])
-                    ])),
+                          DataColumn(label: Text('Date')),
+                          DataColumn(label: Text('Claims'), numeric: true),
+                          DataColumn(label: Text('Members'), numeric: true),
+                          DataColumn(label: Text('Points'), numeric: true)
+                        ],
+                        rows: [
+                          for (final d in periods)
+                            DataRow(cells: [
+                              DataCell(Text(d.date)),
+                              DataCell(Text('${d.claims}')),
+                              DataCell(Text('${d.claimingMembers}')),
+                              DataCell(Text('${d.pointsAwarded}'))
+                            ])
+                        ]))),
               ]),
       ])),
       const SizedBox(height: 18),
@@ -260,7 +262,7 @@ class _AdminCheckInAnalyticsState extends State<AdminCheckInAnalytics> {
           style: text.titleSmall),
       const SizedBox(height: 6),
       Text(
-          'All ${r.coverage['activeMembers']} current canonical active Members are included, including those who never claimed. A last claim yesterday keeps the current streak alive until today ends. Longest streak covers all available claim history.',
+          'All ${r.coverage['activeMembers']} active members are included, including those who never claimed. A last claim yesterday keeps the current streak alive until today ends. Longest streak covers all available claim history.',
           style: text.bodySmall),
       const SizedBox(height: 12),
       LayoutBuilder(builder: (context, c) {

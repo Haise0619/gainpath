@@ -115,6 +115,20 @@ class _MemberContactDetailsPanelState extends State<MemberContactDetailsPanel> {
     }
   }
 
+  void _showSuccess(String message) {
+    FocusScope.of(context).unfocus();
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.success,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+  }
+
   Future<void> _save() async {
     if (!_current() || _busy || _reloadRequired) return;
     final value = _text.text;
@@ -143,6 +157,11 @@ class _MemberContactDetailsPanelState extends State<MemberContactDetailsPanel> {
             : 'Contact details saved.';
       });
       widget.onDirtyChanged?.call(_dirty);
+      _showSuccess(
+        _repository == null
+            ? 'Contact details saved (Mock Mode).'
+            : 'Contact details updated.',
+      );
     } catch (e) {
       if (_current()) {
         setState(() {
@@ -193,6 +212,11 @@ class _MemberContactDetailsPanelState extends State<MemberContactDetailsPanel> {
             _repository == null ? 'Saved in Mock Mode.' : 'Display name saved.';
       });
       widget.onDirtyChanged?.call(_dirty);
+      _showSuccess(
+        _repository == null
+            ? 'Display name saved (Mock Mode).'
+            : 'Display name updated.',
+      );
       if (widget.onDisplayNameSaved != null) {
         widget.onDisplayNameSaved!(confirmed);
       } else if (_auth != null) {
@@ -235,7 +259,14 @@ class _MemberContactDetailsPanelState extends State<MemberContactDetailsPanel> {
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (_repository == null ||
             _repository is MemberDisplayNameRepository) ...[
-          TextField(
+          TextFormField(
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: (v) => (v ?? '').trim().isEmpty
+                  ? 'Enter your display name.'
+                  : (v ?? '').trim().runes.length > 120 ||
+                          RegExp(r'[\x00-\x1f\x7f]').hasMatch(v ?? '')
+                      ? 'Use 1–120 characters without line breaks or control characters.'
+                      : null,
               key: const ValueKey('member-display-name'),
               controller: _name,
               enabled: !_busy && !_reloadRequired && !_invalidated,
@@ -257,7 +288,12 @@ class _MemberContactDetailsPanelState extends State<MemberContactDetailsPanel> {
           const SizedBox(height: 18),
           const Divider(),
         ],
-        TextField(
+        TextFormField(
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            validator: (v) => (v ?? '').trim().runes.length > 200 ||
+                    RegExp(r'[\x00-\x1f\x7f]').hasMatch(v ?? '')
+                ? 'Use up to 200 characters without line breaks or control characters.'
+                : null,
             key: const ValueKey('member-contact-details'),
             controller: _text,
             enabled: !_busy && !_reloadRequired && !_invalidated,
@@ -283,7 +319,38 @@ class _MemberContactDetailsPanelState extends State<MemberContactDetailsPanel> {
         if (_error != null)
           Text(_error!,
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        if (_status != null) Text(_status!),
+        if (_status != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.success.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: AppColors.success.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.check_circle_outline,
+                  color: AppColors.success,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _status!,
+                    style: const TextStyle(
+                      color: AppColors.success,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (_reloadRequired && !_invalidated)
           TextButton(
               onPressed: _busy ? null : _load,

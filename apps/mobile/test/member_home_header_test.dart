@@ -26,6 +26,7 @@ void main() {
 
   Widget createWidgetUnderTest({
     VoidCallback? onOpenNotifications,
+    VoidCallback? onScanGymEntry,
     ValueListenable<int>? unreadNotifications,
     AppCheckInState? appCheckIn,
     Future<void> Function()? onAppClaim,
@@ -42,6 +43,7 @@ void main() {
       home: MemberHomeScreen(
         liveSession: testSession,
         onOpenNotifications: onOpenNotifications,
+        onScanGymEntry: onScanGymEntry,
         unreadNotifications: unreadNotifications,
         appCheckIn: appCheckIn,
         onAppClaim: onAppClaim,
@@ -84,6 +86,20 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets(
+      'gym entry scan shortcut is beside notifications and opens its action',
+      (tester) async {
+    var scans = 0;
+    await tester
+        .pumpWidget(createWidgetUnderTest(onScanGymEntry: () => scans++));
+    await tester.pumpAndSettle();
+    final scan = find.byTooltip('Scan gym entry QR');
+    final bell = find.byTooltip('Notifications');
+    expect(scan.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(scan).dx, lessThan(tester.getCenter(bell).dx));
+    await tester.tap(scan);
+    expect(scans, 1);
+  });
   testWidgets('home section headings have consistent content spacing',
       (tester) async {
     tester.view.physicalSize = const Size(1000, 2600);

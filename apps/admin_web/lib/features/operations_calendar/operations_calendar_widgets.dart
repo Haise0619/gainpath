@@ -905,7 +905,7 @@ enum _Metric {
       [2, 5, 10],
       ['1–2', '3–5', '6–10', '11+']),
   receipts(
-      'Confirmed Sandbox Receipts (MYR)',
+      'Recorded payments (MYR)',
       'coachingMinor',
       'Confirmed coaching receipts by payment verification date.',
       [10000, 30000, 60000],

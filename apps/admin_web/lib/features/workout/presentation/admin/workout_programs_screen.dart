@@ -1,3 +1,5 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
+import 'package:gainpath_admin_web/shared/validation/admin_input_validation.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,12 +11,9 @@ import '../../../../navigation/admin_breadcrumb.dart';
 
 String _requestId() => List.generate(
       16,
-      (_) => math.Random.secure()
-          .nextInt(256)
-          .toRadixString(16)
-          .padLeft(2, '0'),
+      (_) =>
+          math.Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
-
 const _weekdays = [
   'Monday',
   'Tuesday',
@@ -24,16 +23,13 @@ const _weekdays = [
   'Saturday',
   'Sunday',
 ];
-
 const _weekdayShorts = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /// Refined Fitness Placeholder for Routine covers without an image.
 class _FitnessPlaceholder extends StatelessWidget {
   final String level;
   final double iconSize;
-
   const _FitnessPlaceholder({this.level = 'Beginner', this.iconSize = 24.0});
-
   Color get _accentColor {
     switch (level.toLowerCase()) {
       case 'beginner':
@@ -78,11 +74,9 @@ class WorkoutProgramsScreen extends StatefulWidget {
     this.onOpenRoutineBuilder,
     this.buildInitialDraft,
   });
-
   final WorkoutProgram Function(String id)? buildInitialDraft;
   final AdminWorkoutProgramRepository? repository;
   final VoidCallback? onOpenRoutineBuilder;
-
   @override
   State<WorkoutProgramsScreen> createState() => _WorkoutProgramsScreenState();
 }
@@ -97,17 +91,14 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   bool _initialDraftApplied = false;
   String? _error, _notice, _saveRequest, _publishRequest;
   int _stage = 0;
-
   // Library toolbar and filter state
   String _searchQuery = '';
   String _levelFilter = 'All';
   String _statusTab = 'all'; // 'all', 'drafts', 'published'
   String _sortOrder = 'Title (A–Z)';
-
   // Drawer states
   int? _configuringDayIndex;
   WorkoutProgram? _selectedPublishedProgram;
-
   void _selectStage(int stage) {
     if (stage > 0 && _title.text.trim().isEmpty) {
       setState(() {
@@ -117,8 +108,9 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       return;
     }
     if (stage == 2 &&
-        (_editing!['days'] as List).any(
-            (day) => day['kind'] == 'workout' && (day['routineId'] == null || day['routineId'] == ''))) {
+        (_editing!['days'] as List).any((day) =>
+            day['kind'] == 'workout' &&
+            (day['routineId'] == null || day['routineId'] == ''))) {
       setState(() {
         _stage = 1;
         _error =
@@ -141,10 +133,11 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
         builder: (_) => MultiRepositoryProvider(
           providers: [
             RepositoryProvider<TutorialRepository>.value(value: tutorials),
-            RepositoryProvider<RoutineTemplateRepository>.value(value: routines),
+            RepositoryProvider<RoutineTemplateRepository>.value(
+                value: routines),
           ],
           child: Scaffold(
-            appBar: AppBar(title: const Text('Routine Builder')),
+            appBar: AppBar(title: Text('Routine Builder')),
             body: const RoutineTemplatesScreen(),
           ),
         ),
@@ -219,8 +212,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       });
       if (widget.buildInitialDraft != null && !_initialDraftApplied) {
         _initialDraftApplied = true;
-        _edit(
-            widget.buildInitialDraft!('program_${_requestId()}'), 0);
+        _edit(widget.buildInitialDraft!('program_${_requestId()}'), 0);
       }
     } catch (_) {
       if (mounted && generation == _generation) {
@@ -284,8 +276,10 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       newDays[i]['schemaVersion'] = 2;
       newDays[i].remove('restSeconds');
       newDays[i]['restOverrideSeconds'] = null;
-      if (i < oldDays.length && oldDays[i]['weekday'] == newDays[i]['weekday']) {
-        if (oldDays[i]['kind'] == 'workout' && newDays[i]['kind'] == 'workout') {
+      if (i < oldDays.length &&
+          oldDays[i]['weekday'] == newDays[i]['weekday']) {
+        if (oldDays[i]['kind'] == 'workout' &&
+            newDays[i]['kind'] == 'workout') {
           newDays[i]['routineId'] = oldDays[i]['routineId'];
           newDays[i]['routineDay'] = oldDays[i]['routineDay'];
           newDays[i]['restOverrideSeconds'] = oldDays[i]['restOverrideSeconds'];
@@ -348,6 +342,46 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
     }
   }
 
+  final _unpublishRequests = <String, String>{};
+  Future<void> _unpublish(WorkoutProgram program) async {
+    final repository = _repository;
+    if (_busy ||
+        repository is! AdminWorkoutProgramUnpublisher ||
+        repository == null ||
+        !repository.current) return;
+    final draft =
+        _catalog?.drafts.where((d) => d.program.id == program.id).firstOrNull;
+    if (draft == null || draft.readOnly) return;
+    final confirmed = await confirmDialog(context,
+        title: 'Unpublish program?',
+        message:
+            'Remove "${program.title}" from the member catalog? Existing members keep their current plan and progress. The draft and published versions will be retained.',
+        confirmLabel: 'Unpublish',
+        destructive: true);
+    if (!confirmed || !mounted || !repository.current) return;
+    final generation = _generation;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await (repository as AdminWorkoutProgramUnpublisher).unpublish(program.id,
+          expectedRevision: draft.revision,
+          requestId: _unpublishRequests.putIfAbsent(
+              '${program.id}:${draft.revision}', _requestId));
+      if (!mounted || generation != _generation || !repository.current) return;
+      await _load();
+      if (mounted)
+        setState(() => _notice =
+            'Program unpublished. Existing member plans and progress are preserved.');
+    } catch (error) {
+      if (mounted && generation == _generation)
+        setState(() => _error = _failure(error));
+    } finally {
+      if (mounted && generation == _generation) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _publish() async {
     final repository = _repository;
     if (_busy ||
@@ -376,11 +410,37 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
         requestId: _publishRequest ??= _requestId(),
       );
       if (!mounted || generation != _generation || !repository.current) return;
+      AdminProgramCatalog latest;
+      var refreshed = true;
+      try {
+        latest = await repository.load();
+      } catch (_) {
+        refreshed = false;
+        latest = AdminProgramCatalog(programs: [
+          for (final p in _catalog!.programs)
+            if (p.id != result.program.id) p,
+          result.program
+        ], drafts: [
+          for (final draft in _catalog!.drafts)
+            if (draft.program.id == result.program.id)
+              AdminProgramDraft(draft.program, result.revision,
+                  readOnly: draft.readOnly)
+            else
+              draft
+        ], routines: _catalog!.routines);
+      }
+      if (!mounted || generation != _generation || !repository.current) return;
       setState(() {
         _revision = result.revision;
         _publishRequest = null;
+        _catalog = latest;
+        _editing = null;
+        _dirty = false;
+        _statusTab = 'published';
+        _searchQuery = '';
+        _levelFilter = 'All';
         _notice =
-            'Published version ${result.program.version}. Existing Member versions and progress are preserved.';
+            'Published successfully: ${result.program.title} · v${result.program.version}. Members can now choose this version. The editable draft is retained separately.${refreshed ? '' : ' Catalog refresh failed; showing the confirmed publication. Reload to retry.'}';
       });
     } catch (error) {
       if (mounted && generation == _generation) {
@@ -406,7 +466,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
         week1Workouts[day['weekday'] as int] = Map.of(day);
       }
     }
-
     for (var i = 7; i < days.length; i++) {
       final day = days[i] as Map<String, dynamic>;
       final weekday = day['weekday'] as int;
@@ -420,7 +479,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
         day['restOverrideSeconds'] = src['restOverrideSeconds'];
       }
     }
-
     setState(() {
       _changed();
       _notice = 'Week 1 schedule applied to Weeks 2–4.';
@@ -451,10 +509,10 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
         ..sort((a, b) => a.date.compareTo(b.date));
       for (var i = 1; i < workouts.length; i++) {
         Set<String> exerciseIds(ScheduledProgramDay d) => {
-              for (final row in (d.definition.routineSnapshot?['exercises']
-                          as List? ??
-                      const [])
-                  .whereType<Map>())
+              for (final row
+                  in (d.definition.routineSnapshot?['exercises'] as List? ??
+                          const [])
+                      .whereType<Map>())
                 if ((row['dayNumber'] ?? 1) == d.definition.routineDay &&
                     row['exerciseId'] is String)
                   row['exerciseId'] as String,
@@ -485,9 +543,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
         ),
       );
     }
-
     final editing = _editing;
-
     return Stack(
       children: [
         Scaffold(
@@ -500,7 +556,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             ],
           ),
         ),
-
         // Sliding Detail Drawer for Day Configuration
         if (_configuringDayIndex != null && editing != null) ...[
           Positioned.fill(
@@ -520,8 +575,8 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
               child: _ProgramDayDrawer(
                 day: Map<String, dynamic>.from(
                     (editing['days'] as List)[_configuringDayIndex!] as Map),
-                routines: _catalog?.routines.where((r) => !r.readOnly).toList() ??
-                    [],
+                routines:
+                    _catalog?.routines.where((r) => !r.readOnly).toList() ?? [],
                 onCreateRoutine: () {
                   final slot = _configuringDayIndex;
                   setState(() => _configuringDayIndex = null);
@@ -539,7 +594,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             ),
           ),
         ],
-
         // Sliding Detail Drawer for Published Program Inspection
         if (_selectedPublishedProgram != null) ...[
           Positioned.fill(
@@ -570,7 +624,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   // =========================================================================
   // 1. PROGRAM LIBRARY VIEW
   // =========================================================================
-
   List<Widget> _buildLibraryView() {
     return [
       // Page Header
@@ -606,18 +659,14 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             children: [
               Text(
                 'Workout Programs',
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: AppColors.ink,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 24,
-                    ),
+                style: AdminPageHeadingStyle.title(context),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 'Build and manage structured four-week training programs from published Routines.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: AppColors.inkSoft,
-                      fontSize: 13.5,
+                      fontSize: 14,
                     ),
               ),
             ],
@@ -632,7 +681,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             OutlinedButton.icon(
               onPressed: _busy ? null : () => _createRoutine(),
               icon: const Icon(Icons.list_alt_rounded, size: 16),
-              label: const Text('Routine Builder'),
+              label: Text('Routine Builder'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.ink,
                 side: const BorderSide(color: AppColors.hairline),
@@ -645,7 +694,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             FilledButton.icon(
               onPressed: _busy ? null : () => _startFromPreset('Beginner'),
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('New program'),
+              label: Text('New program'),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
@@ -695,7 +744,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               ),
-              child: const Text('Retry'),
+              child: Text('Retry'),
             ),
         ],
       ),
@@ -811,7 +860,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                 ),
               );
             }
-
             return Column(
               children: [
                 _buildPresetCard(
@@ -970,7 +1018,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                     // 6. Consistent purple "Use preset" action
                     Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
+                      children: [
                         Text(
                           'Use preset',
                           style: TextStyle(
@@ -992,7 +1040,8 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                   child: Center(
                     child: Text(
                       '$level · $frequency',
-                      style: const TextStyle(fontSize: 14, color: Colors.transparent),
+                      style: const TextStyle(
+                          fontSize: 14, color: Colors.transparent),
                     ),
                   ),
                 ),
@@ -1006,16 +1055,16 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
 
   Widget _buildLibraryTableContainer() {
     final catalog = _catalog!;
-    final allDrafts = catalog.drafts;
     final allPrograms = catalog.programs;
-
+    final publishedIds = allPrograms.map((p) => p.id).toSet();
+    final allDrafts = catalog.drafts
+        .where((draft) => !publishedIds.contains(draft.program.id))
+        .toList();
     // Filter by tab
     final showDrafts = _statusTab == 'all' || _statusTab == 'drafts';
     final showPrograms = _statusTab == 'all' || _statusTab == 'published';
-
     // Apply filters and search
     final query = _searchQuery.trim().toLowerCase();
-
     final filteredDrafts = allDrafts.where((d) {
       if (_levelFilter != 'All' &&
           d.program.level.toLowerCase() != _levelFilter.toLowerCase()) {
@@ -1028,7 +1077,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       }
       return true;
     }).toList();
-
     final filteredPrograms = allPrograms.where((p) {
       if (_levelFilter != 'All' &&
           p.level.toLowerCase() != _levelFilter.toLowerCase()) {
@@ -1041,7 +1089,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       }
       return true;
     }).toList();
-
     // Sort
     if (_sortOrder == 'Title (A–Z)') {
       filteredDrafts.sort((a, b) => a.program.title.compareTo(b.program.title));
@@ -1050,11 +1097,9 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       filteredDrafts.sort((a, b) => b.program.title.compareTo(a.program.title));
       filteredPrograms.sort((a, b) => b.title.compareTo(a.title));
     }
-
     final totalCount = allDrafts.length + allPrograms.length;
     final totalRowsCount = (showDrafts ? filteredDrafts.length : 0) +
         (showPrograms ? filteredPrograms.length : 0);
-
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -1070,9 +1115,10 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
+                Expanded(
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     Text(
                       'Program Library',
                       style: TextStyle(
@@ -1083,14 +1129,14 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Manage, inspect, and schedule four-week training blueprints.',
+                      'One row per program. Published programs remain editable through the actions menu.',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: AppColors.inkSoft,
                       ),
                     ),
                   ],
-                ),
+                )),
                 IconButton(
                   onPressed: _busy ? null : _load,
                   icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -1103,7 +1149,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             ),
           ),
           const Divider(height: 1, thickness: 1, color: AppColors.hairline),
-
           // 2. Navigation Row with Subtle Purple Underline Tabs
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1133,7 +1178,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             ),
           ),
           const Divider(height: 1, thickness: 1, color: AppColors.hairline),
-
           // 3. Toolbar: Search and Right-Aligned Filters
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -1152,12 +1196,12 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                     style: const TextStyle(fontSize: 13, color: AppColors.ink),
                     decoration: InputDecoration(
                       hintText: 'Search programs by name or level...',
-                      hintStyle:
-                          const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                      hintStyle: const TextStyle(
+                          fontSize: 13, color: AppColors.inkSoft),
                       prefixIcon: const Icon(Icons.search_rounded,
                           size: 18, color: AppColors.inkSoft),
-                      contentPadding:
-                          const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 0),
                       filled: true,
                       fillColor: AppColors.bg,
                       border: OutlineInputBorder(
@@ -1248,7 +1292,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             ),
           ),
           const Divider(height: 1, thickness: 1, color: AppColors.hairline),
-
           // 4. Modern Full-Width Flex Data Table
           if (totalRowsCount == 0) ...[
             Padding(
@@ -1362,7 +1405,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                                 ),
                               ),
                               SizedBox(
-                                width: 140,
+                                width: 196,
                                 child: Align(
                                   alignment: Alignment.centerRight,
                                   child: Text(
@@ -1442,9 +1485,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: active
-                    ? AppColors.primaryTint
-                    : AppColors.bg,
+                color: active ? AppColors.primaryTint : AppColors.bg,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -1509,8 +1550,10 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                         ),
                       ),
                       const SizedBox(height: 3),
-                      const Text(
-                        '4-week training program',
+                      Text(
+                        _catalog!.programs.any((p) => p.id == draft.program.id)
+                            ? 'Editable draft · published version is listed separately'
+                            : '4-week training program',
                         style: TextStyle(
                           fontSize: 12,
                           color: AppColors.inkSoft,
@@ -1560,7 +1603,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                   ),
                 ),
                 const SizedBox(width: 7),
-                const Text(
+                Text(
                   'Draft',
                   style: TextStyle(
                     fontSize: 12.5,
@@ -1584,16 +1627,16 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
           ),
           // Actions (width: 140)
           SizedBox(
-            width: 140,
+            width: 196,
             child: Align(
               alignment: Alignment.centerRight,
               child: draft.readOnly
-                  ? const Text('Read-only',
+                  ? Text('Read-only',
                       style: TextStyle(fontSize: 12, color: AppColors.inkSoft))
                   : TextButton.icon(
                       onPressed: () => _edit(draft.program, draft.revision),
                       icon: const Icon(Icons.edit_rounded, size: 14),
-                      label: const Text('Edit draft'),
+                      label: Text('Edit draft'),
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.primary,
                         padding: const EdgeInsets.symmetric(
@@ -1610,9 +1653,10 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   }
 
   Widget _buildPublishedTableRow(WorkoutProgram program) {
-    final workoutsCount = program.days
-        .where((d) => d.kind == 'workout' && d.week == 1)
-        .length;
+    final draft =
+        _catalog!.drafts.where((d) => d.program.id == program.id).firstOrNull;
+    final workoutsCount =
+        program.days.where((d) => d.kind == 'workout' && d.week == 1).length;
     return Container(
       constraints: const BoxConstraints(minHeight: 68),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -1654,7 +1698,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                         ),
                       ),
                       const SizedBox(height: 3),
-                      const Text(
+                      Text(
                         '4-week training program',
                         style: TextStyle(
                           fontSize: 12,
@@ -1705,7 +1749,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                   ),
                 ),
                 const SizedBox(width: 7),
-                const Text(
+                Text(
                   'Published',
                   style: TextStyle(
                     fontSize: 12.5,
@@ -1729,24 +1773,56 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
           ),
           // Actions (width: 140)
           SizedBox(
-            width: 140,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () =>
-                    setState(() => _selectedPublishedProgram = program),
-                icon: const Icon(Icons.visibility_outlined, size: 14),
-                label: const Text('View details'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6)),
-                ),
-              ),
-            ),
-          ),
+              width: 196,
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                Expanded(
+                    child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(
+                                () => _selectedPublishedProgram = program),
+                        style: TextButton.styleFrom(
+                            minimumSize: const Size(120, 44),
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 12)),
+                        child: Text('View published',
+                            maxLines: 1, softWrap: false))),
+                if (draft != null ||
+                    _repository is AdminWorkoutProgramUnpublisher)
+                  PopupMenuButton<String>(
+                      tooltip: 'Program actions',
+                      enabled: !_busy,
+                      icon: const Icon(Icons.more_vert_rounded, size: 20),
+                      style:
+                          IconButton.styleFrom(minimumSize: const Size(44, 44)),
+                      onSelected: (action) {
+                        if (action == 'edit' && draft != null) {
+                          _edit(draft.program, draft.revision);
+                        } else if (action == 'unpublish') {
+                          _unpublish(program);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                            if (draft != null && !draft.readOnly)
+                              const PopupMenuItem(
+                                  value: 'edit',
+                                  child: ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading:
+                                          Icon(Icons.edit_outlined, size: 18),
+                                      title: Text('Edit draft'))),
+                            if (_repository is AdminWorkoutProgramUnpublisher)
+                              const PopupMenuItem(
+                                  value: 'unpublish',
+                                  child: ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: Icon(Icons.unpublished_outlined,
+                                          size: 18),
+                                      title: Text('Unpublish'))),
+                          ]),
+              ])),
         ],
       ),
     );
@@ -1755,7 +1831,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   // =========================================================================
   // 2. PROGRAM BUILDER VIEW (MULTI-STEP WIZARD)
   // =========================================================================
-
   List<Widget> _buildEditorView(Map<String, dynamic> data) {
     return [
       // Top Navigation Breadcrumb
@@ -1783,7 +1858,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       // Builder Footer Actions
       _buildBuilderFooter(),
       const SizedBox(height: 12),
-      const Text(
+      Text(
         'Publication checks routine assignments and consecutive muscle-group recovery. Save changes before publishing. Publishing creates a new version and preserves prior versions.',
         style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
       ),
@@ -1836,7 +1911,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                         color: AppColors.primaryTint,
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Unsaved changes',
                         style: TextStyle(
                           color: AppColors.primary,
@@ -1863,7 +1938,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             OutlinedButton.icon(
               onPressed: _busy ? null : () => _createRoutine(),
               icon: const Icon(Icons.list_alt_rounded, size: 16),
-              label: const Text('Routine Builder'),
+              label: Text('Routine Builder'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.ink,
                 side: const BorderSide(color: AppColors.hairline),
@@ -1875,7 +1950,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                 foregroundColor: AppColors.ink,
                 side: const BorderSide(color: AppColors.hairline),
               ),
-              child: const Text('Back to Programs'),
+              child: Text('Back to Programs'),
             ),
           ],
         ),
@@ -1888,19 +1963,19 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       final discard = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: const Text('Discard unsaved changes?'),
-          content: const Text(
+          title: Text('Discard unsaved changes?'),
+          content: Text(
             'You have unsaved changes in this draft. Leaving now will revert to the last saved state.',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Keep editing'),
+              child: Text('Keep editing'),
             ),
             TextButton(
               onPressed: () => Navigator.pop(dialog, true),
               style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-              child: const Text('Discard'),
+              child: Text('Discard'),
             ),
           ],
         ),
@@ -1916,7 +1991,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
       {'title': 'Schedule', 'sub': '4-week routine planner'},
       {'title': 'Review', 'sub': 'Validation & release'},
     ];
-
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
@@ -1932,9 +2006,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                 child: Container(
                   height: 2,
                   margin: const EdgeInsets.symmetric(horizontal: 12),
-                  color: i <= _stage
-                      ? AppColors.primary
-                      : AppColors.hairline,
+                  color: i <= _stage ? AppColors.primary : AppColors.hairline,
                 ),
               ),
             InkWell(
@@ -1986,12 +2058,10 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                           steps[i]['title']!,
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: _stage == i
-                                ? FontWeight.w700
-                                : FontWeight.w600,
-                            color: _stage == i
-                                ? AppColors.primary
-                                : AppColors.ink,
+                            fontWeight:
+                                _stage == i ? FontWeight.w700 : FontWeight.w600,
+                            color:
+                                _stage == i ? AppColors.primary : AppColors.ink,
                           ),
                         ),
                         Text(
@@ -2016,7 +2086,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   // =========================================================================
   // STEP 1: PROGRAM DETAILS (65 / 35 DESKTOP LAYOUT)
   // =========================================================================
-
   Widget _buildDetailsStep(Map<String, dynamic> data) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2068,13 +2137,13 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                 ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Define the basic structure of your training program.',
             style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
           ),
           const SizedBox(height: 20),
           // Program Title Input
-          const Text(
+          Text(
             'Program title',
             style: TextStyle(
               fontSize: 13,
@@ -2083,9 +2152,12 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          SizedBox(
-            height: 46,
-            child: TextField(
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 46),
+            child: TextFormField(
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: (v) =>
+                  AdminInputValidation.text(v, 'Program title', 120),
               controller: _title,
               enabled: !_busy,
               onChanged: (_) => setState(_changed),
@@ -2115,7 +2187,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
           ),
           const SizedBox(height: 24),
           // Training Level Selector
-          const Text(
+          Text(
             'Training level',
             style: TextStyle(
               fontSize: 13,
@@ -2220,13 +2292,14 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
     final days = data['days'] as List;
     final totalWorkouts = days.where((d) => d['kind'] == 'workout').length;
     final assignedWorkouts = days
-        .where((d) => d['kind'] == 'workout' && d['routineId'] != null && d['routineId'] != '')
+        .where((d) =>
+            d['kind'] == 'workout' &&
+            d['routineId'] != null &&
+            d['routineId'] != '')
         .length;
-    final workoutsPerWeek = days
-        .where((d) => d['kind'] == 'workout' && d['week'] == 1)
-        .length;
+    final workoutsPerWeek =
+        days.where((d) => d['kind'] == 'workout' && d['week'] == 1).length;
     final restPerWeek = 7 - workoutsPerWeek;
-
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -2255,7 +2328,9 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
           const SizedBox(height: 16),
           _buildSummaryRow(
             'Program title',
-            _title.text.trim().isEmpty ? 'Untitled program' : 'Title: ${_title.text.trim()}',
+            _title.text.trim().isEmpty
+                ? 'Untitled program'
+                : 'Title: ${_title.text.trim()}',
           ),
           const Divider(height: 16, color: AppColors.hairline),
           _buildSummaryRow('Training level', level),
@@ -2286,7 +2361,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Weekly distribution pattern',
                   style: TextStyle(
                       fontSize: 11.5,
@@ -2372,15 +2447,16 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   // =========================================================================
   // STEP 2: VISUAL TRAINING SCHEDULE (4-WEEK CALENDAR PLANNER)
   // =========================================================================
-
   Widget _buildScheduleStep(Map<String, dynamic> data) {
     final days = data['days'] as List;
     final totalWorkouts = days.where((d) => d['kind'] == 'workout').length;
     final assignedWorkouts = days
-        .where((d) => d['kind'] == 'workout' && d['routineId'] != null && d['routineId'] != '')
+        .where((d) =>
+            d['kind'] == 'workout' &&
+            d['routineId'] != null &&
+            d['routineId'] != '')
         .length;
     final conflicts = _getConflictingKeys(days);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2414,7 +2490,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                                 ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
+                      Text(
                         'Four-week calendar planner · Click any workout slot to configure routines and rest targets.',
                         style:
                             TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
@@ -2428,7 +2504,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                       OutlinedButton.icon(
                         onPressed: _repeatWeekOneToAll,
                         icon: const Icon(Icons.copy_all_rounded, size: 16),
-                        label: const Text('Repeat Week 1 to all weeks'),
+                        label: Text('Repeat Week 1 to all weeks'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.primary,
                           side: const BorderSide(color: AppColors.hairline),
@@ -2439,7 +2515,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                       OutlinedButton.icon(
                         onPressed: () => _createRoutine(),
                         icon: const Icon(Icons.list_alt_rounded, size: 16),
-                        label: const Text('Routine Builder'),
+                        label: Text('Routine Builder'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.ink,
                           side: const BorderSide(color: AppColors.hairline),
@@ -2488,8 +2564,8 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             decoration: BoxDecoration(
               color: AppColors.dangerTint,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                  color: AppColors.danger.withValues(alpha: 0.3)),
+              border:
+                  Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
             ),
             child: const Row(
               children: [
@@ -2580,13 +2656,15 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
           // Narrow screen: vertical list of days
           return Column(
             children: [
-              for (var index = 0; index < (data['days'] as List).length; index++)
+              for (var index = 0;
+                  index < (data['days'] as List).length;
+                  index++)
                 if ((data['days'] as List)[index]['week'] == week)
-                  _buildDayScheduleCard(index, (data['days'] as List)[index], conflicts),
+                  _buildDayScheduleCard(
+                      index, (data['days'] as List)[index], conflicts),
             ],
           );
         }
-
         // Desktop: 7-column horizontal schedule matrix
         final colWidth = math.max((constraints.maxWidth - 40) / 7, 160.0);
         return SingleChildScrollView(
@@ -2621,16 +2699,13 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
     required Set<String> conflicts,
   }) {
     final allDays = data['days'] as List;
-    final dayIndex = allDays.indexWhere(
-        (d) => d['week'] == week && d['weekday'] == weekday);
+    final dayIndex =
+        allDays.indexWhere((d) => d['week'] == week && d['weekday'] == weekday);
     if (dayIndex < 0) return const SizedBox.shrink();
-
     final day = allDays[dayIndex] as Map<String, dynamic>;
     final hasConflict = conflicts.contains('w$week-d$weekday');
-    final routine = _catalog?.routines
-        .where((e) => e.id == day['routineId'])
-        .firstOrNull;
-
+    final routine =
+        _catalog?.routines.where((e) => e.id == day['routineId']).firstOrNull;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -2760,7 +2835,8 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                   Row(
                     children: [
                       Icon(Icons.nightlight_round,
-                          size: 14, color: AppColors.inkSoft.withValues(alpha: 0.7)),
+                          size: 14,
+                          color: AppColors.inkSoft.withValues(alpha: 0.7)),
                       const SizedBox(width: 6),
                       const Flexible(
                         child: Text(
@@ -2803,7 +2879,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
+                      children: [
                         Icon(Icons.edit_rounded,
                             size: 13, color: AppColors.primary),
                         SizedBox(width: 4),
@@ -2833,8 +2909,8 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   Widget _buildDayScheduleCard(int index, Map day, Set<String> conflicts) {
     final routine =
         _catalog?.routines.where((e) => e.id == day['routineId']).firstOrNull;
-    final hasConflict = conflicts.contains('w${day['week']}-d${day['weekday']}');
-
+    final hasConflict =
+        conflicts.contains('w${day['week']}-d${day['weekday']}');
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
@@ -2877,7 +2953,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                           color: AppColors.dangerTint,
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Recovery conflict',
                           style: TextStyle(
                             fontSize: 10.5,
@@ -2892,7 +2968,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                 TextButton.icon(
                   onPressed: _busy ? null : () => _editDay(index),
                   icon: const Icon(Icons.edit_rounded, size: 14),
-                  label: const Text('Edit day'),
+                  label: Text('Edit day'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.primary,
                     padding:
@@ -2921,14 +2997,14 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
             if (routine != null && day['kind'] == 'workout') ...[
               const SizedBox(height: 8),
               for (final exercise in (routine.snapshot['exercises'] as List)
-                  .where((e) =>
-                      (e['dayNumber'] ?? 1) == (day['routineDay'] ?? 1)))
+                  .where(
+                      (e) => (e['dayNumber'] ?? 1) == (day['routineDay'] ?? 1)))
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(
                     '${exercise['name']} · ${exercise['sets']} sets × ${exercise['reps']} reps',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.inkSoft),
+                    style:
+                        const TextStyle(fontSize: 12, color: AppColors.inkSoft),
                   ),
                 ),
             ],
@@ -2941,22 +3017,21 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   // =========================================================================
   // STEP 3: REVIEW & PUBLISH VIEW
   // =========================================================================
-
   Widget _buildReviewStep(Map<String, dynamic> data) {
     final days = data['days'] as List;
     final totalWorkouts = days.where((d) => d['kind'] == 'workout').length;
     final unassignedCount = days
-        .where((d) => d['kind'] == 'workout' && (d['routineId'] == null || d['routineId'] == ''))
+        .where((d) =>
+            d['kind'] == 'workout' &&
+            (d['routineId'] == null || d['routineId'] == ''))
         .length;
     final conflicts = _getConflictingKeys(days);
-
     // Validation checklist evaluations
     final hasTitle = _title.text.trim().isNotEmpty;
     final allAssigned = unassignedCount == 0;
     const frequencyOk = true; // Templates have equal days/week
     final recoveryOk = conflicts.isEmpty;
     final isSaved = !_dirty && _revision > 0;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2980,7 +3055,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                 ),
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Verify your training plan before publishing. Published programs become available to members.',
                 style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
               ),
@@ -3061,8 +3136,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
           decoration: BoxDecoration(
             color: AppColors.primaryTint.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.2)),
+            border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
           ),
           child: const Row(
             children: [
@@ -3142,7 +3216,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
   // =========================================================================
   // BUILDER FOOTER ACTION BAR
   // =========================================================================
-
   Widget _buildBuilderFooter() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -3164,7 +3237,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                 OutlinedButton.icon(
                   onPressed: _busy ? null : () => _selectStage(_stage - 1),
                   icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                  label: const Text('Back'),
+                  label: Text('Back'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.ink,
                     side: const BorderSide(color: AppColors.hairline),
@@ -3177,7 +3250,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                     foregroundColor: AppColors.ink,
                     side: const BorderSide(color: AppColors.hairline),
                   ),
-                  child: const Text('Back to Programs'),
+                  child: Text('Back to Programs'),
                 ),
             ],
           ),
@@ -3194,7 +3267,7 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                   side: const BorderSide(color: AppColors.hairline),
                   elevation: 0,
                 ),
-                child: const Text('Save draft'),
+                child: Text('Save draft'),
               ),
               if (_stage < 2)
                 FilledButton(
@@ -3204,18 +3277,15 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
                     foregroundColor: Colors.white,
                     elevation: 0,
                   ),
-                  child: const Text('Continue'),
+                  child: Text('Continue'),
                 ),
               FilledButton.icon(
-                onPressed: _busy || _dirty || _revision == 0
-                    ? null
-                    : _publish,
+                onPressed: _busy || _dirty || _revision == 0 ? null : _publish,
                 icon: const Icon(Icons.publish, size: 16),
-                label: const Text('Publish version'),
+                label: Text('Publish version'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: _stage == 2
-                      ? AppColors.primary
-                      : AppColors.primaryTint,
+                  backgroundColor:
+                      _stage == 2 ? AppColors.primary : AppColors.primaryTint,
                   foregroundColor:
                       _stage == 2 ? Colors.white : AppColors.primary,
                   elevation: 0,
@@ -3232,7 +3302,6 @@ class _WorkoutProgramsScreenState extends State<WorkoutProgramsScreen> {
 // ===========================================================================
 // RIGHT-SIDE SLIDING DRAWER: CONFIGURE TRAINING DAY
 // ===========================================================================
-
 class _ProgramDayDrawer extends StatefulWidget {
   const _ProgramDayDrawer({
     required this.day,
@@ -3241,13 +3310,11 @@ class _ProgramDayDrawer extends StatefulWidget {
     required this.onApply,
     this.onCreateRoutine,
   });
-
   final Map<String, dynamic> day;
   final List<ProgramRoutineChoice> routines;
   final VoidCallback onClose;
   final ValueChanged<Map<String, dynamic>> onApply;
   final VoidCallback? onCreateRoutine;
-
   @override
   State<_ProgramDayDrawer> createState() => _ProgramDayDrawerState();
 }
@@ -3259,7 +3326,6 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
   late bool _overrideRest =
       _day['schemaVersion'] != 2 || _day['restOverrideSeconds'] != null;
   String? _error;
-
   static const _categories = [
     'Full Body',
     'Upper Body',
@@ -3268,7 +3334,6 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
     'Pull',
     'Legs'
   ];
-
   @override
   void dispose() {
     _rest.dispose();
@@ -3304,10 +3369,9 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
   }
 
   Widget _buildRoutineDropdownItem(ProgramRoutineChoice r) {
-    final imageUrl =
-        r.snapshot['imageUrl'] as String? ?? r.snapshot['coverImageUrl'] as String?;
+    final imageUrl = r.snapshot['imageUrl'] as String? ??
+        r.snapshot['coverImageUrl'] as String?;
     final level = r.snapshot['level'] as String? ?? 'Beginner';
-
     return Row(
       children: [
         ClipRRect(
@@ -3337,7 +3401,6 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
   Widget build(BuildContext context) {
     final routine =
         widget.routines.where((r) => r.id == _day['routineId']).firstOrNull;
-
     return Column(
       children: [
         // Drawer Header
@@ -3353,7 +3416,7 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Configure training day',
                     style: TextStyle(
                       fontSize: 16,
@@ -3387,7 +3450,8 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
                 initialValue: _day['kind'] as String,
                 decoration: const InputDecoration(labelText: 'Day type'),
                 items: const [
-                  DropdownMenuItem(value: 'workout', child: Text('Workout Day')),
+                  DropdownMenuItem(
+                      value: 'workout', child: Text('Workout Day')),
                   DropdownMenuItem(
                       value: 'activeRecovery', child: Text('Active Recovery')),
                   DropdownMenuItem(value: 'rest', child: Text('Rest Day')),
@@ -3411,7 +3475,7 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
+                    Text(
                       'Workout category',
                       style: TextStyle(
                         fontSize: 12.5,
@@ -3423,7 +3487,7 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
                       TextButton.icon(
                         onPressed: widget.onCreateRoutine,
                         icon: const Icon(Icons.add_rounded, size: 14),
-                        label: const Text('Create routine'),
+                        label: Text('Create routine'),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.primary,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -3473,14 +3537,12 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
                     initialValue: routine.days.contains(_day['routineDay'])
                         ? _day['routineDay'] as int
                         : routine.days.first,
-                    decoration:
-                        const InputDecoration(labelText: 'Routine day'),
+                    decoration: const InputDecoration(labelText: 'Routine day'),
                     items: [
                       for (final d in routine.days)
                         DropdownMenuItem(value: d, child: Text('Day $d'))
                     ],
-                    onChanged: (v) =>
-                        setState(() => _day['routineDay'] = v!),
+                    onChanged: (v) => setState(() => _day['routineDay'] = v!),
                   ),
                   const SizedBox(height: 16),
                   // Exercises Preview in Selected Day
@@ -3494,7 +3556,7 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Exercises in this routine day',
                           style: TextStyle(
                             fontSize: 12,
@@ -3556,7 +3618,7 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Set exercise order, sets, repetitions or duration in Routine Builder, publish the Routine, then select it here.',
                   style: TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
                 ),
@@ -3576,7 +3638,7 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
             children: [
               TextButton(
                 onPressed: widget.onClose,
-                child: const Text('Cancel'),
+                child: Text('Cancel'),
               ),
               const SizedBox(width: 12),
               FilledButton(
@@ -3585,7 +3647,7 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
                 ),
-                child: const Text('Apply'),
+                child: Text('Apply'),
               ),
             ],
           ),
@@ -3598,24 +3660,18 @@ class _ProgramDayDrawerState extends State<_ProgramDayDrawer> {
 // ===========================================================================
 // RIGHT-SIDE SLIDING DRAWER: PUBLISHED PROGRAM DETAILS (READ-ONLY)
 // ===========================================================================
-
 class _PublishedProgramDrawer extends StatelessWidget {
   const _PublishedProgramDrawer({
     required this.program,
     required this.onClose,
   });
-
   final WorkoutProgram program;
   final VoidCallback onClose;
-
   @override
   Widget build(BuildContext context) {
-    final workoutsCount =
-        program.days.where((d) => d.kind == 'workout').length;
-    final weeklyWorkouts = program.days
-        .where((d) => d.kind == 'workout' && d.week == 1)
-        .length;
-
+    final workoutsCount = program.days.where((d) => d.kind == 'workout').length;
+    final weeklyWorkouts =
+        program.days.where((d) => d.kind == 'workout' && d.week == 1).length;
     return Column(
       children: [
         // Drawer Header
@@ -3644,7 +3700,7 @@ class _PublishedProgramDrawer extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Published program',
                         style: TextStyle(
                           fontSize: 16,
@@ -3687,10 +3743,14 @@ class _PublishedProgramDrawer extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _buildDetailBadge('${program.level} level', AppColors.primary),
-                  _buildDetailBadge('$weeklyWorkouts days/week', AppColors.inkSoft),
-                  _buildDetailBadge('${program.weeks} weeks', AppColors.inkSoft),
-                  _buildDetailBadge('$workoutsCount total sessions', AppColors.success),
+                  _buildDetailBadge(
+                      '${program.level} level', AppColors.primary),
+                  _buildDetailBadge(
+                      '$weeklyWorkouts days/week', AppColors.inkSoft),
+                  _buildDetailBadge(
+                      '${program.weeks} weeks', AppColors.inkSoft),
+                  _buildDetailBadge(
+                      '$workoutsCount total sessions', AppColors.success),
                 ],
               ),
               const SizedBox(height: 20),
@@ -3708,14 +3768,15 @@ class _PublishedProgramDrawer extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'Published programs are immutable to protect ongoing member training history.',
-                        style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                        style:
+                            TextStyle(fontSize: 12, color: AppColors.inkSoft),
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 'Schedule breakdown',
                 style: TextStyle(
                   fontSize: 14,
@@ -3797,7 +3858,7 @@ class _PublishedProgramDrawer extends StatelessWidget {
                 foregroundColor: AppColors.ink,
                 side: const BorderSide(color: AppColors.hairline),
               ),
-              child: const Text('Close'),
+              child: Text('Close'),
             ),
           ),
         ),

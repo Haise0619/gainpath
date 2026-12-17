@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -65,14 +66,14 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
   String _searchQuery = '';
   _EligibilityFilter _eligibility = _EligibilityFilter.all;
   String _categoryFilter = 'All';
-  String _visibilityFilter = 'all'; // 'all', 'active', 'removed'
+  String _visibilityFilter = 'all'; // 'all', 'active', 'archived'
   String _stockFilter = 'all'; // 'all', 'in_stock', 'low_stock', 'out_of_stock'
   String _sortBy =
       'name_asc'; // 'name_asc', 'name_desc', 'points_asc', 'points_desc', 'stock_desc'
   String _viewMode = 'grid'; // 'grid', 'list'
 
   int _generation = 0;
-  final _retireIds = <String, String>{};
+  final _operationIds = <String, String>{};
 
   @override
   void initState() {
@@ -131,7 +132,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
       _sortBy = 'name_asc';
       _busy = false;
       _error = null;
-      _retireIds.clear();
+      _operationIds.clear();
       _loading = false;
       if (widget.repository.current) _load();
     }
@@ -160,7 +161,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
     _load();
   }
 
-  Future<void> _remove(PublishedReward item) async {
+  Future<void> _archive(PublishedReward item, {bool confirmed = false}) async {
     if (_busy || !widget.repository.current) return;
     final generation = _generation;
     setState(() {
@@ -168,10 +169,21 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
       _error = null;
     });
     try {
+      if (!confirmed &&
+          !await confirmDialog(context,
+              title: 'Archive "${item.title}"?',
+              message:
+                  'This removes the reward from the shop. Existing vouchers can still be collected.',
+              confirmLabel: 'Archive')) {
+        return;
+      }
+      if (!mounted || generation != _generation || !widget.repository.current) {
+        return;
+      }
       await widget.repository.retireReward(
           itemId: item.itemId,
-          requestId: _retireIds.putIfAbsent(
-              '${item.itemId}:${item.revision}', _requestId),
+          requestId: _operationIds.putIfAbsent(
+              'archive:${item.itemId}:${item.revision}', _requestId),
           baseItemRevision: item.revision);
       if (mounted && generation == _generation && widget.repository.current) {
         setState(() => _busy = false);
@@ -179,13 +191,72 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
       }
     } catch (_) {
       if (mounted && generation == _generation) {
-        setState(
-            () => _error = 'Removal not confirmed. Retry or refresh the shop.');
+        setState(() => _error =
+            'Archive could not be confirmed. Retry or refresh the shop.');
       }
     } finally {
       if (mounted && generation == _generation) setState(() => _busy = false);
     }
   }
+
+  Future<void> _delete(PublishedReward item) async {
+    final repository = widget.repository;
+    if (_busy ||
+        !repository.current ||
+        repository is! RewardDeletionRepository) {
+      return;
+    }
+    final generation = _generation;
+    bool current() =>
+        mounted && generation == _generation && repository.current;
+    var archive = false;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final confirmed = await confirmDialog(context,
+          title: 'Delete "${item.title}"?',
+          message:
+              'Permanently remove this reward from the catalog. Rewards with redemption records can only be archived.',
+          confirmLabel: 'Delete permanently',
+          destructive: true);
+      if (!confirmed || !current()) return;
+      await (repository as RewardDeletionRepository).deleteReward(
+          itemId: item.itemId,
+          requestId: _operationIds.putIfAbsent(
+              'delete:${item.itemId}:${item.revision}', _requestId),
+          baseItemRevision: item.revision);
+      if (current()) {
+        setState(() => _busy = false);
+        await _load();
+      }
+    } on RewardDeleteFailure catch (error) {
+      if (!current()) return;
+      if (error.hasRedemptions && item.active) {
+        archive = await confirmDialog(context,
+            title: 'Reward cannot be deleted',
+            message: error.message,
+            confirmLabel: 'Archive');
+      }
+      if (current() && !archive) setState(() => _error = error.message);
+    } catch (_) {
+      if (current()) {
+        setState(() => _error =
+            'Reward deletion could not be confirmed. Retry to check the result.');
+      }
+    } finally {
+      if (mounted && generation == _generation) setState(() => _busy = false);
+    }
+    if (archive && current()) await _archive(item, confirmed: true);
+  }
+
+  Widget _deleteAction(PublishedReward item) => IconButton(
+        tooltip: 'Delete reward',
+        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+        color: AppColors.danger,
+        onPressed: _busy ? null : () => _delete(item),
+      );
 
   List<PublishedReward> _getFilteredAndSortedRewards(
       List<PublishedReward> items) {
@@ -200,7 +271,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
 
       // 3. Visibility Filter
       if (_visibilityFilter == 'active' && !item.active) return false;
-      if (_visibilityFilter == 'removed' && item.active) return false;
+      if (_visibilityFilter == 'archived' && item.active) return false;
 
       // 4. Stock Filter
       if (_stockFilter == 'in_stock' && item.stock <= 10) return false;
@@ -596,7 +667,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                             DropdownMenuItem(
                                 value: 'active', child: Text('In shop')),
                             DropdownMenuItem(
-                                value: 'removed', child: Text('Removed')),
+                                value: 'archived', child: Text('Archived')),
                           ],
                           onChanged: (v) =>
                               setState(() => _visibilityFilter = v ?? 'all'),
@@ -732,7 +803,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                 Positioned(
                   top: 10,
                   right: 10,
-                  child: statusPill(item.active ? 'In shop' : 'Removed'),
+                  child: statusPill(item.active ? 'In shop' : 'Archived'),
                 ),
               ],
             ),
@@ -819,7 +890,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                     OutlinedButton.icon(
                       onPressed: _busy ? null : () => _open(item),
                       icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: const Text('Edit reward'),
+                      label: Text('Edit reward'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.ink,
                         side: const BorderSide(color: AppColors.hairline),
@@ -831,14 +902,16 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                     ),
                     if (item.active)
                       TextButton(
-                        onPressed: _busy ? null : () => _remove(item),
+                        onPressed: _busy ? null : () => _archive(item),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.danger,
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 8),
                         ),
-                        child: const Text('Remove from shop'),
+                        child: Text('Archive'),
                       ),
+                    if (widget.repository is RewardDeletionRepository)
+                      _deleteAction(item),
                   ],
                 ),
               ],
@@ -1087,14 +1160,14 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                     // Status
                     Expanded(
                       flex: 2,
-                      child: statusPill(item.active ? 'In shop' : 'Removed'),
+                      child: statusPill(item.active ? 'In shop' : 'Archived'),
                     ),
 
                     // Actions
                     Expanded(
                       flex: 2,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
                         children: [
                           IconButton(
                             tooltip: 'Edit reward',
@@ -1104,12 +1177,14 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                           ),
                           if (item.active)
                             IconButton(
-                              tooltip: 'Remove from shop',
-                              icon: const Icon(Icons.remove_circle_outline,
-                                  size: 18),
-                              color: AppColors.danger,
-                              onPressed: _busy ? null : () => _remove(item),
+                              tooltip: 'Archive reward',
+                              icon:
+                                  const Icon(Icons.archive_outlined, size: 18),
+                              color: AppColors.inkSoft,
+                              onPressed: _busy ? null : () => _archive(item),
                             ),
+                          if (widget.repository is RewardDeletionRepository)
+                            _deleteAction(item),
                         ],
                       ),
                     ),
@@ -1142,7 +1217,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppColors.hairline),
         ),
-        child: const Text('Reward fulfilment unavailable for this session.'),
+        child: Text('Reward fulfilment unavailable for this session.'),
       );
     }
 
@@ -1184,53 +1259,22 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Breadcrumbs
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: const [
-                  Text('Home',
-                      style: TextStyle(fontSize: 13, color: AppColors.inkSoft)),
-                  SizedBox(width: 6),
-                  Icon(Icons.chevron_right_rounded,
-                      size: 16, color: AppColors.inkSoft),
-                  SizedBox(width: 6),
-                  Text('Governance',
-                      style: TextStyle(fontSize: 13, color: AppColors.inkSoft)),
-                  SizedBox(width: 6),
-                  Icon(Icons.chevron_right_rounded,
-                      size: 16, color: AppColors.inkSoft),
-                  SizedBox(width: 6),
-                  Text('Reward Catalog',
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
             // 2. Page Header & Actions
             LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth >= 720;
                 final titleColumn = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     Text(
                       'Reward Catalog',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
+                      style: AdminPageHeadingStyle.title(context),
                     ),
                     SizedBox(height: 4),
                     Text(
                       'Manage rewards, member eligibility and voucher collection.',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         color: AppColors.inkSoft,
                       ),
                     ),
@@ -1251,7 +1295,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                           setState(() => _activeTab = 'vouchers');
                         },
                         icon: const Icon(Icons.qr_code_scanner, size: 18),
-                        label: const Text('Verify reward voucher'),
+                        label: Text('Verify reward voucher'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.ink,
                           side: const BorderSide(color: AppColors.hairline),
@@ -1266,7 +1310,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                           ? null
                           : () => _open(),
                       icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add reward'),
+                      label: Text('Add reward'),
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
@@ -1335,7 +1379,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                             .titleLarge
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
-                      const Text(
+                      Text(
                         'Manage items in your Member shop.',
                         style:
                             TextStyle(fontSize: 13, color: AppColors.inkSoft),
@@ -1360,7 +1404,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                           style: const TextStyle(color: AppColors.danger)),
                       TextButton(
                         onPressed: _busy || _loading ? null : _load,
-                        child: const Text('Retry rewards'),
+                        child: Text('Retry rewards'),
                       ),
                     ],
                   ),
@@ -1382,7 +1426,7 @@ class _RewardManagementScreenState extends State<RewardManagementScreen> {
                           Text('No rewards yet',
                               style: Theme.of(context).textTheme.titleLarge),
                           const SizedBox(height: 8),
-                          const Text(
+                          Text(
                             'Select Add reward to create your first Member reward.',
                             textAlign: TextAlign.center,
                           ),
@@ -1612,6 +1656,7 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
         padding: const EdgeInsets.only(bottom: 12),
         child: TextFormField(
           controller: c,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           enabled: !_busy,
           maxLength: max,
           maxLines: lines,
@@ -1619,8 +1664,9 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
             labelText: label,
             isDense: true,
           ),
-          validator: (v) =>
-              required && (v == null || v.trim().isEmpty) ? 'Required' : null,
+          validator: (v) => required && (v == null || v.trim().isEmpty)
+              ? 'Enter ${label.toLowerCase()}.'
+              : null,
         ),
       );
 
@@ -1630,10 +1676,14 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
         padding: const EdgeInsets.only(bottom: 12),
         child: TextFormField(
           controller: c,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           enabled: !_busy,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             labelText: label,
+            helperText:
+                'Whole number: ${c == _stock ? 0 : 1}–$max${c == _days ? " days" : ""}',
+            errorMaxLines: 3,
             isDense: true,
           ),
           validator: (v) {
@@ -1782,7 +1832,7 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
                       },
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Premium-exclusive rewards require an active Premium membership.',
                 style: TextStyle(
                   fontSize: 12.5,
@@ -1792,7 +1842,7 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
               if (widget.existing?.active == true &&
                   widget.existing!.premiumOnly != _premiumOnly) ...[
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'This change applies to future redemptions. Existing vouchers retain their terms.',
                   style: TextStyle(
                     fontSize: 12,
@@ -1877,12 +1927,12 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.danger,
                       ),
-                      child: const Text('Remove cover'),
+                      child: Text('Remove cover'),
                     ),
                 ],
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'JPG, PNG or WebP · up to 5 MB. Your selected image uploads when you save.',
                 style: TextStyle(
                   fontSize: 12,
@@ -1905,9 +1955,9 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
                   ? 'Draft'
                   : widget.existing!.active
                       ? 'In shop'
-                      : 'Removed'),
+                      : 'Archived'),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Unused expired rewards keep their points spent. Removing a reward from the shop preserves issued vouchers.',
                 style: TextStyle(
                   fontSize: 12.5,
@@ -1917,7 +1967,7 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
               ),
               if (widget.existing?.active == false) ...[
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Saving returns this reward to the shop. Existing vouchers keep their original terms.',
                   style: TextStyle(
                     fontSize: 12.5,
@@ -1962,7 +2012,7 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8)),
                 ),
-                child: const Text('Cancel'),
+                child: Text('Cancel'),
               ),
               FilledButton(
                 onPressed: _busy ? null : _save,
@@ -2017,7 +2067,7 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
                       TextButton.icon(
                         onPressed: _busy ? null : widget.onDone,
                         icon: const Icon(Icons.arrow_back, size: 16),
-                        label: const Text('Reward Catalog'),
+                        label: Text('Reward Catalog'),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.primary,
                           padding: EdgeInsets.zero,
@@ -2068,7 +2118,7 @@ class _RewardEditorPageState extends State<RewardEditorPage> {
                           ),
                           if (widget.existing?.active == false) ...[
                             const SizedBox(height: 6),
-                            const Text(
+                            Text(
                               'Saving returns this reward to the shop. Existing vouchers keep their original terms.',
                               style: TextStyle(
                                 fontSize: 12.5,

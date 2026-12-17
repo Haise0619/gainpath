@@ -19,6 +19,7 @@ async function authorize(tx:TransactionPort,auth:Auth,org:string,allowAdmin=fals
  const[m,u,o]=await readAll(tx,[`orgs/${org}/members/${auth.uid}`,`users/${auth.uid}`,`orgs/${org}`]);
  const role=requireActiveMembership(m).role,l=u?.accountLifecycle as DocumentData|undefined;
  if(!(['member',...(allowAdmin?['admin']:[])].includes(role))||m?.organizationId!==org||(m.userId!==undefined&&m.userId!==auth.uid)||u?.organizationId!==org||(u.role!==undefined&&u.role!==role)||o?.status!=='active'||(l!==undefined&&(!l||l.schemaVersion!==1||l.state!=='active'||l.revocationPending!==false||!integer(l.sessionNotBeforeSeconds)||(l.sessionNotBeforeSeconds>0&&(!integer(auth.token.auth_time)||auth.token.auth_time<l.sessionNotBeforeSeconds)))))throw deny();
+ return role;
 }
 function preference(d:DocumentData|undefined,org:string,uid:string){
  if(!d)return {schemaVersion:1,organizationId:org,memberId:uid,enabled:false,policyVersion:POLICY,revision:0,changedAtMillis:0};
@@ -44,7 +45,7 @@ function alias(m:DocumentData,u:DocumentData|undefined){const raw=typeof m.displ
 export async function miniGameCompetition(store:DocumentStore,auth:Auth|undefined,raw:unknown,deps:Dependencies){requireVerifiedEmail(auth);const d=parse(raw),org=String(d.organizationId),uid=requiredIdentifier(auth!.uid,'uid'),now=(deps.clock??Date.now)();if(!integer(now,1,8640000000000000-86400000))throw invalid();await deps.freshAuth(auth!);
  const base=`orgs/${org}`,prefPath=(member:string)=>`${base}/miniGameCompetitionPreferences/${member}`,bestPath=(member:string,game:string)=>`${base}/miniGameScoreBests/${hash(member)}_${game}`;
  if(d.action==='leaderboard'){
-  await store.transact(tx=>authorize(tx,auth!,org,true));const game=String(d.gameId),period=String(d.period),week=competitionWeek(now);const rows:Row[]=[];
+  const readerRole=await store.transact(tx=>authorize(tx,auth!,org,true));const game=String(d.gameId),period=String(d.period),week=competitionWeek(now);const rows:Row[]=[];
   const scan=async()=>{const rows:Row[]=[];let after:string|undefined;while(true){const next=await deps.rows(game,after,100);if(next.length>100)throw changed();let previous=after;for(const row of next){if(!/^[a-f0-9]{64}_(move-catch-v1|reach-tap-v1)$/.test(row.id)||(previous!==undefined&&row.id<=previous))throw changed();previous=row.id;}rows.push(...next);if(rows.length>500)throw new DomainError('resource-exhausted','Game standings exceed the demo scan range.');if(next.length<100)break;after=next.at(-1)!.id;}return rows;};
   rows.push(...await scan());
   const ranked=await store.transact(async tx=>{await authorize(tx,auth!,org,true);const current=await readAll(tx,rows.flatMap(row=>[`${base}/miniGameScoreBests/${row.id}`,prefPath(String(row.data.memberId)),`${base}/members/${String(row.data.memberId)}`,`users/${String(row.data.memberId)}`]));const accepted:{uid:string;displayName:string;score:number}[]=[];
@@ -52,7 +53,7 @@ export async function miniGameCompetition(store:DocumentStore,auth:Auth|undefine
     const pref=preference(p,org,best.memberId);if(!pref.enabled||best.preferenceRevision!==pref.revision||best.visible!==true)continue;
     const lifecycle=u?.accountLifecycle as DocumentData|undefined;if(!m||m.status!=='active'||m.role!=='member'||m.organizationId!==org||(m.userId!==undefined&&m.userId!==best.memberId)||u?.organizationId!==org||(u.role!==undefined&&u.role!=='member')||(lifecycle!==undefined&&(!lifecycle||lifecycle.state!=='active'||lifecycle.revocationPending!==false)))continue;
     const value=period==='week'?(best.weekKey===week?best.weekScore:null):best.allTimeScore;if(value===null||value===undefined)continue;if(!integer(value,0,4000))throw changed();accepted.push({uid:best.memberId,displayName:alias(m,u),score:value});}
-   accepted.sort((a,b)=>b.score-a.score||a.uid.localeCompare(b.uid));let rank=0;return accepted.map((r,i)=>{if(i===0||r.score!==accepted[i-1].score)rank=i+1;return {rank,displayName:r.uid===uid?'You':r.displayName,score:r.score,isYou:r.uid===uid};});});
+   accepted.sort((a,b)=>b.score-a.score||a.uid.localeCompare(b.uid));let rank=0;return accepted.map((r,i)=>{if(i===0||r.score!==accepted[i-1].score)rank=i+1;return {rank,displayName:r.uid===uid?'You':r.displayName,score:r.score,isYou:r.uid===uid,...(readerRole==='admin'?{userId:r.uid}:{})};});});
   if(!isDeepStrictEqual(rows,await scan()))throw changed();await deps.freshAuth(auth!);await store.transact(tx=>authorize(tx,auth!,org,true));return {schemaVersion:1,organizationId:org,memberId:uid,gameId:game,period,periodKey:period==='week'?week:'all-time',scoringVersion:1,entries:ranked.slice(0,20),you:ranked.find(r=>r.isYou)??{rank:null,displayName:'You',score:null,isYou:true},totalParticipants:ranked.length,resolvedAtMillis:now,trustLabel:TRUST};
  }
  const result=await store.transact(async tx=>{await authorize(tx,auth!,org);const pref=preference(await tx.get(prefPath(uid)),org,uid);

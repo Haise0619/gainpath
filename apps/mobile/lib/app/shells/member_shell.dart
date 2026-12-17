@@ -449,8 +449,11 @@ class _MemberShellState extends State<MemberShell> with WidgetsBindingObserver {
                           session.scope, () => _activeScope() == session.scope),
                   coachDirectory: widget.coachDirectoryFactory?.call(
                       session.scope, () => _activeScope() == session.scope),
-                  catalog: widget.routineCatalogFactory
-                      ?.call(session.scope, _activeScope),
+                  // Reuse the account-scoped catalog: a new instance on each
+                  // tab rebuild would reset the recommendation host and cache.
+                  catalog: widget.routineCatalogFactory == null
+                      ? null
+                      : _catalog?.repository,
                   bookingFactory: widget.bookingFactory,
                   bookingListFactory: widget.bookingListFactory,
                   availabilityFactory: widget.coachAvailabilityFactory),
@@ -639,10 +642,7 @@ class _MemberShellState extends State<MemberShell> with WidgetsBindingObserver {
               : _membership,
           bodyMetricsBuilder: session == null
               ? null
-              : (_) => BodyMetricsScreen(
-                  live: true,
-                  weightKg: widget.liveProfile?.weightKg.toDouble(),
-                  heightCm: widget.liveProfile?.heightCm.toDouble()),
+              : (context) => BodyMetricsScreen.connected(context),
           membershipBuilder: session == null
               ? null
               : (_) => const MembershipDashboardScreen(connected: true),

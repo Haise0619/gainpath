@@ -84,6 +84,7 @@ class MemberHomeScreen extends StatefulWidget {
       this.onOpenCoaches,
       this.onOpenBookings,
       this.onOpenNotifications,
+      this.onScanGymEntry,
       this.unreadNotifications,
       this.onOpenWorkout,
       this.onOpenPlan,
@@ -113,6 +114,7 @@ class MemberHomeScreen extends StatefulWidget {
   final VoidCallback? onOpenPlan;
   final Future<PersistedBookingRecord?> Function()? onLoadUpcomingCoaching;
   final VoidCallback? onOpenNotifications;
+  final VoidCallback? onScanGymEntry;
   final ValueListenable<int>? unreadNotifications;
   final VoidCallback? onOpenEquipment;
   final VoidCallback? onOpenCoaches, onOpenBookings;
@@ -169,9 +171,10 @@ class _MemberHomeScreenState extends State<MemberHomeScreen>
     }
   }
 
-  void _openBranchDirectory() {
+  void _openBranchDirectory({bool scanOnOpen = false}) {
     final session = widget.liveSession;
     _go(BranchDirectoryPage(
+      scanOnOpen: scanOnOpen,
       scanVisit: (context) => Navigator.of(context).push<String>(
         MaterialPageRoute(builder: (_) => const _GymVisitScanner()),
       ),
@@ -436,6 +439,8 @@ class _MemberHomeScreenState extends State<MemberHomeScreen>
                   _selectedBranchName ?? (live ? 'Select Gym' : 'Main Branch'),
               onSelectBranch: _openBranchSwitcher,
               onOpenNotifications: widget.onOpenNotifications,
+              onScanGymEntry: widget.onScanGymEntry ??
+                  () => _openBranchDirectory(scanOnOpen: true),
               unreadNotifications: widget.unreadNotifications,
               onOpenCoachingUpdates: widget.onOpenCoachingUpdates,
               avatarText: live
@@ -693,6 +698,7 @@ class _HeroHeader extends StatelessWidget {
   final VoidCallback? onSelectBranch;
   final VoidCallback? onOpenCoachingUpdates;
   final VoidCallback? onOpenNotifications;
+  final VoidCallback? onScanGymEntry;
   final ValueListenable<int>? unreadNotifications;
 
   const _HeroHeader({
@@ -703,6 +709,7 @@ class _HeroHeader extends StatelessWidget {
     this.branchName,
     this.onSelectBranch,
     this.onOpenNotifications,
+    this.onScanGymEntry,
     this.unreadNotifications,
     this.onOpenCoachingUpdates,
     this.avatarText = 'ZY',
@@ -760,6 +767,11 @@ class _HeroHeader extends StatelessWidget {
         ],
       ),
       actions: [
+        IconButton(
+          tooltip: 'Scan gym entry QR',
+          onPressed: onScanGymEntry,
+          icon: const Icon(Icons.qr_code_scanner_rounded),
+        ),
         if (unreadNotifications case final unread?)
           ValueListenableBuilder<int>(
             valueListenable: unread,
@@ -1291,7 +1303,7 @@ class _QuickActionsGrid extends StatelessWidget {
       this.onOpenSavedAdvice,
       this.onOpenEquipment});
 
-  void _showMoreShortcuts(BuildContext context) {
+  Future<void> _showMoreShortcuts(BuildContext context) async {
     final moreActions = <_QuickAction>[
       _QuickAction(
         Icons.people_alt_rounded,
@@ -1342,7 +1354,7 @@ class _QuickActionsGrid extends StatelessWidget {
       ),
     ];
 
-    showModalBottomSheet<void>(
+    final selected = await showModalBottomSheet<VoidCallback>(
       context: context,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
@@ -1386,7 +1398,9 @@ class _QuickActionsGrid extends StatelessWidget {
                     MediaQuery.textScalerOf(ctx).scale(1) > 1.3 ? .9 : 1.05,
                 children: moreActions
                     .map((a) => _QuickActionTile(
-                          action: a,
+                          action: _QuickAction(a.icon, a.label, a.color,
+                              () => Navigator.of(ctx).pop(a.onTap),
+                              svgAsset: a.svgAsset),
                           enabled: enabled ||
                               a.label == 'Rewards' ||
                               (a.label == 'Coaches' && onOpenCoaches != null) ||
@@ -1403,6 +1417,7 @@ class _QuickActionsGrid extends StatelessWidget {
         )),
       ),
     );
+    if (context.mounted) selected?.call();
   }
 
   @override

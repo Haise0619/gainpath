@@ -90,6 +90,35 @@ void main() {
     });
     expect(db.transactions, 1);
   });
+  test('settings and certifications share one scope refresh and retry',
+      () async {
+    const path = 'orgs/org/coachReadScopes/coach';
+    final proof = db.documents.remove(path)!;
+    final refreshing = Completer<void>();
+    final refreshStarted = Completer<void>();
+    var refreshes = 0;
+    final recovering = CoachDirectReads(
+      scope: scope,
+      gateway: db,
+      checkSession: () {},
+      refreshScope: () async {
+        refreshes++;
+        refreshStarted.complete();
+        await refreshing.future;
+        db.documents[path] = proof;
+      },
+    );
+    final results = Future.wait([
+      recovering.loadSettings(),
+      recovering.loadCertifications(),
+    ]);
+    await refreshStarted.future;
+    await Future<void>.delayed(Duration.zero);
+    refreshing.complete();
+    await results;
+    expect(refreshes, 1);
+    expect(db.transactions, 4);
+  });
   test('settings preserve saved revisions, timestamps and preferences',
       () async {
     db.documents['users/coach']!.addAll({

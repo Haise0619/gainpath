@@ -32,6 +32,7 @@ class BookingCard extends StatelessWidget {
   final VoidCallback? onReschedule;
   final void Function(BuildContext)? onCancel;
   final VoidCallback? onMessage;
+  final Widget? messageIcon;
   final VoidCallback? onRate;
   final VoidCallback? onBookAgain;
   final VoidCallback? onPayment;
@@ -52,6 +53,7 @@ class BookingCard extends StatelessWidget {
     this.onReschedule,
     this.onCancel,
     this.onMessage,
+    this.messageIcon,
     this.onRate,
     this.onBookAgain,
     this.onPayment,
@@ -88,6 +90,7 @@ class BookingCard extends StatelessWidget {
           onCancel: onCancel == null ? null : () => onCancel!(detailsContext),
           onReschedule: onReschedule,
           onMessage: onMessage,
+          messageIcon: messageIcon,
           onReview: onRate,
           onNotes: onNotes,
           onPayment: onPayment,

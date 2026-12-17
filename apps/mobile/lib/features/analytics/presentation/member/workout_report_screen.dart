@@ -23,7 +23,9 @@ class WorkoutReportScreen extends StatefulWidget {
       this.initialFilter,
       this.error,
       this.onOpenWorkout,
-      this.onOpenRoutine});
+      this.onOpenRoutine,
+      this.loadCheckIns});
+  final Future<ReportPrintSection> Function(MemberWorkoutReport)? loadCheckIns;
   final void Function(LocalWorkoutProgressRecord)? onOpenWorkout;
   final void Function(String)? onOpenRoutine;
   final SessionScope scope;
@@ -54,8 +56,11 @@ class _WorkoutReportScreenState extends State<WorkoutReportScreen> {
     if (_saving || !widget.isCurrent()) return;
     setState(() => _saving = true);
     // Capture this exact filter/result snapshot before opening the destination picker.
-    final document = report.toDocument();
     try {
+      final checkIns = await widget.loadCheckIns?.call(report);
+      if (!mounted || !widget.isCurrent()) return;
+      final document = report.toDocument(
+          checkIns: checkIns, generatedAt: DateTime.now().toUtc());
       final saved = await widget.exporter.save(document);
       if (!mounted || !widget.isCurrent()) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -238,6 +243,10 @@ class _WorkoutReportScreenState extends State<WorkoutReportScreen> {
                       SizedBox(
                           height: 180,
                           child: SfCartesianChart(
+                              tooltipBehavior: TooltipBehavior(
+                                  enable: true,
+                                  decimalPlaces: 1,
+                                  format: 'point.x : point.y%'),
                               primaryXAxis: CategoryAxis(
                                   labelStyle: const TextStyle(
                                       fontFamily: 'Barlow', fontSize: 12),

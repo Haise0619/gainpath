@@ -49,8 +49,18 @@ class _CoachTimeExceptionSheetState extends State<CoachTimeExceptionSheet> {
     try {
       final dt = DateTime.parse('${isoDate}T00:00:00Z');
       const months = [
-        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec'
       ];
       const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       return '${days[dt.weekday - 1]}, ${dt.day} ${months[dt.month - 1]} ${dt.year}';
@@ -225,10 +235,8 @@ class _CoachTimeExceptionSheetState extends State<CoachTimeExceptionSheet> {
                   label,
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight:
-                        selected ? FontWeight.w700 : FontWeight.w500,
-                    color:
-                        selected ? AppColors.primaryDark : AppColors.ink,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? AppColors.primaryDark : AppColors.ink,
                   ),
                 ),
               ],
@@ -238,6 +246,21 @@ class _CoachTimeExceptionSheetState extends State<CoachTimeExceptionSheet> {
       ),
     );
   }
+
+  Widget _adaptivePair(Widget first, Widget second) =>
+      LayoutBuilder(builder: (context, constraints) {
+        if (constraints.maxWidth < 350 ||
+            MediaQuery.textScalerOf(context).scale(14) > 18) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [first, const SizedBox(height: 12), second]);
+        }
+        return Row(children: [
+          Expanded(child: first),
+          const SizedBox(width: 12),
+          Expanded(child: second)
+        ]);
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -292,7 +315,8 @@ class _CoachTimeExceptionSheetState extends State<CoachTimeExceptionSheet> {
                       const SizedBox(height: 2),
                       const Text(
                         'Block periods on your calendar to prevent member bookings.',
-                        style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
+                        style:
+                            TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
                       ),
                       const SizedBox(height: 12),
 
@@ -328,7 +352,8 @@ class _CoachTimeExceptionSheetState extends State<CoachTimeExceptionSheet> {
                           maxLength: 200,
                           decoration: InputDecoration(
                               labelText: 'Reason (optional)',
-                              hintText: 'e.g. Lunch break, Personal appointment',
+                              hintText:
+                                  'e.g. Lunch break, Personal appointment',
                               prefixIcon: const Icon(Icons.notes_rounded,
                                   size: 18, color: AppColors.primary),
                               filled: true,
@@ -342,74 +367,66 @@ class _CoachTimeExceptionSheetState extends State<CoachTimeExceptionSheet> {
 
                       if (editable) ...[
                         // Date Pickers
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                  key: ValueKey(('start-date', _startDate)),
-                                  initialValue: _startDate,
-                                  decoration: InputDecoration(
-                                      labelText: 'Start date',
-                                      prefixIcon: const Icon(
-                                          Icons.calendar_today_rounded,
-                                          size: 16,
-                                          color: AppColors.primary),
-                                      filled: true,
-                                      fillColor: AppColors.surface,
-                                      border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10)),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 8)),
-                                  items: _days
-                                      .map((d) => DropdownMenuItem(
-                                          value: d.localDate,
-                                          child: Text(
-                                            _readableDate(d.localDate),
-                                            style: const TextStyle(
-                                                fontSize: 12.5),
-                                            overflow: TextOverflow.ellipsis,
-                                          )))
-                                      .toList(),
-                                  onChanged: (v) => _dates(startDate: v)),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                  key: ValueKey(
-                                      ('end-date', _startDate, _endDate)),
-                                  initialValue: _endDate,
-                                  decoration: InputDecoration(
-                                      labelText: 'End date',
-                                      prefixIcon: const Icon(
-                                          Icons.calendar_today_rounded,
-                                          size: 16,
-                                          color: AppColors.primary),
-                                      filled: true,
-                                      fillColor: AppColors.surface,
-                                      border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10)),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              horizontal: 10, vertical: 8)),
-                                  items: _days
-                                      .where((d) =>
-                                          d.localDate.compareTo(_startDate!) >= 0)
-                                      .map((d) => DropdownMenuItem(
-                                          value: d.localDate,
-                                          child: Text(
-                                            _readableDate(d.localDate),
-                                            style: const TextStyle(
-                                                fontSize: 12.5),
-                                            overflow: TextOverflow.ellipsis,
-                                          )))
-                                      .toList(),
-                                  onChanged: (v) => _dates(endDate: v)),
-                            ),
-                          ],
-                        ),
+                        _adaptivePair(
+                            DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                key: ValueKey(('start-date', _startDate)),
+                                initialValue: _startDate,
+                                decoration: InputDecoration(
+                                    labelText: 'Start date',
+                                    prefixIcon: const Icon(
+                                        Icons.calendar_today_rounded,
+                                        size: 16,
+                                        color: AppColors.primary),
+                                    filled: true,
+                                    fillColor: AppColors.surface,
+                                    border: OutlineInputBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(10)),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 8)),
+                                items: _days
+                                    .map((d) => DropdownMenuItem(
+                                        value: d.localDate,
+                                        child: Text(
+                                          _readableDate(d.localDate),
+                                          style:
+                                              const TextStyle(fontSize: 12.5),
+                                          overflow: TextOverflow.ellipsis,
+                                        )))
+                                    .toList(),
+                                onChanged: (v) => _dates(startDate: v)),
+                            DropdownButtonFormField<String>(
+                                isExpanded: true,
+                                key: ValueKey(
+                                    ('end-date', _startDate, _endDate)),
+                                initialValue: _endDate,
+                                decoration: InputDecoration(
+                                    labelText: 'End date',
+                                    prefixIcon: const Icon(
+                                        Icons.calendar_today_rounded,
+                                        size: 16,
+                                        color: AppColors.primary),
+                                    filled: true,
+                                    fillColor: AppColors.surface,
+                                    border: OutlineInputBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(10)),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 8)),
+                                items: _days
+                                    .where((d) =>
+                                        d.localDate.compareTo(_startDate!) >= 0)
+                                    .map((d) => DropdownMenuItem(
+                                        value: d.localDate,
+                                        child: Text(
+                                          _readableDate(d.localDate),
+                                          style:
+                                              const TextStyle(fontSize: 12.5),
+                                          overflow: TextOverflow.ellipsis,
+                                        )))
+                                    .toList(),
+                                onChanged: (v) => _dates(endDate: v))),
                         const SizedBox(height: 8),
 
                         // Full Day Switch
@@ -444,141 +461,106 @@ class _CoachTimeExceptionSheetState extends State<CoachTimeExceptionSheet> {
                         // Time Range Inputs (when not full day)
                         if (!_fullDay) ...[
                           const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: DropdownButtonFormField<int>(
-                                    key: ValueKey(
-                                        ('start-time', _startDate, _start)),
-                                    initialValue: _start,
-                                    decoration: InputDecoration(
-                                        labelText: 'Start time',
-                                        prefixIcon: const Icon(
-                                            Icons.schedule_rounded,
-                                            size: 16,
-                                            color: AppColors.primary),
-                                        filled: true,
-                                        fillColor: AppColors.surface,
-                                        border: OutlineInputBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10)),
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                                horizontal: 10, vertical: 8)),
-                                    items: _starts(_first)
-                                        .map((b) => DropdownMenuItem(
-                                            value: b.atMillis,
-                                            child: Text(b.label,
-                                                style: const TextStyle(
-                                                    fontSize: 12.5))))
-                                        .toList(),
-                                    onChanged: (v) => setState(() {
-                                          _start = v;
-                                          _dirty = true;
-                                          if (_end! <= _start!) {
-                                            _end = _last.boundaries
-                                                .firstWhere(
-                                                    (b) => b.atMillis > _start!)
-                                                .atMillis;
-                                          }
-                                        })),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: DropdownButtonFormField<int>(
-                                    key: ValueKey((
-                                      'end-time',
-                                      _endDate,
-                                      _start,
-                                      _end
-                                    )),
-                                    initialValue: _end,
-                                    decoration: InputDecoration(
-                                        labelText: 'End time',
-                                        prefixIcon: const Icon(
-                                            Icons.schedule_rounded,
-                                            size: 16,
-                                            color: AppColors.primary),
-                                        filled: true,
-                                        fillColor: AppColors.surface,
-                                        border: OutlineInputBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10)),
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                                horizontal: 10, vertical: 8)),
-                                    items: _last.boundaries
-                                        .where((b) => b.atMillis > _start!)
-                                        .map((b) => DropdownMenuItem(
-                                            value: b.atMillis,
-                                            child: Text(b.label,
-                                                style: const TextStyle(
-                                                    fontSize: 12.5))))
-                                        .toList(),
-                                    onChanged: (v) => setState(() {
-                                          _end = v;
-                                          _dirty = true;
-                                        })),
-                              ),
-                            ],
-                          ),
+                          _adaptivePair(
+                              DropdownButtonFormField<int>(
+                                  isExpanded: true,
+                                  key: ValueKey(
+                                      ('start-time', _startDate, _start)),
+                                  initialValue: _start,
+                                  decoration: InputDecoration(
+                                      labelText: 'Start time',
+                                      prefixIcon: const Icon(Icons.schedule_rounded,
+                                          size: 16, color: AppColors.primary),
+                                      filled: true,
+                                      fillColor: AppColors.surface,
+                                      border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10)),
+                                      contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 8)),
+                                  items: _starts(_first)
+                                      .map((b) => DropdownMenuItem(
+                                          value: b.atMillis,
+                                          child: Text(b.label,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontSize: 12.5))))
+                                      .toList(),
+                                  onChanged: (v) => setState(() {
+                                        _start = v;
+                                        _dirty = true;
+                                        if (_end! <= _start!) {
+                                          _end = _last.boundaries
+                                              .firstWhere(
+                                                  (b) => b.atMillis > _start!)
+                                              .atMillis;
+                                        }
+                                      })),
+                              DropdownButtonFormField<int>(
+                                  isExpanded: true,
+                                  key: ValueKey(
+                                      ('end-time', _endDate, _start, _end)),
+                                  initialValue: _end,
+                                  decoration: InputDecoration(
+                                      labelText: 'End time',
+                                      prefixIcon: const Icon(Icons.schedule_rounded, size: 16, color: AppColors.primary),
+                                      filled: true,
+                                      fillColor: AppColors.surface,
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8)),
+                                  items: _last.boundaries.where((b) => b.atMillis > _start!).map((b) => DropdownMenuItem(value: b.atMillis, child: Text(b.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)))).toList(),
+                                  onChanged: (v) => setState(() {
+                                        _end = v;
+                                        _dirty = true;
+                                      }))),
                         ],
                       ],
                       const SizedBox(height: 18),
 
                       // Footer Actions
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10)),
-                              ),
-                              onPressed: _cancel,
-                              child: const Text('Cancel'),
+                      _adaptivePair(
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
                             ),
+                            onPressed: _cancel,
+                            child: const Text('Cancel'),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton(
-                              key: const ValueKey('apply-time-exception-btn'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10)),
-                              ),
-                              onPressed: editable &&
-                                      !_applying &&
-                                      _start! > _serverNowMillis &&
-                                      _end! > _start!
-                                  ? () {
-                                      if (!_current || _applying) return;
-                                      _applying = true;
-                                      Navigator.pop(
-                                          context,
-                                          CoachTimeException(
-                                              id: widget.initial?.id ??
-                                                  CoachRosterEditor.newId(),
-                                              type: _type,
-                                              reason: _reason.text.trim(),
-                                              startLabel:
-                                                  '$_startDate ${_first.boundaries.firstWhere((b) => b.atMillis == _start).label}',
-                                              endLabel:
-                                                  '$_endDate ${_last.boundaries.firstWhere((b) => b.atMillis == _end).label}',
-                                              startAtMillis: _start!,
-                                              endAtMillis: _end!));
-                                    }
-                                  : null,
-                              child: const Text('Apply blocked time'),
+                          FilledButton(
+                            key: const ValueKey('apply-time-exception-btn'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
                             ),
-                          ),
-                        ],
-                      ),
+                            onPressed: editable &&
+                                    !_applying &&
+                                    _start! > _serverNowMillis &&
+                                    _end! > _start!
+                                ? () {
+                                    if (!_current || _applying) return;
+                                    _applying = true;
+                                    Navigator.pop(
+                                        context,
+                                        CoachTimeException(
+                                            id: widget.initial?.id ??
+                                                CoachRosterEditor.newId(),
+                                            type: _type,
+                                            reason: _reason.text.trim(),
+                                            startLabel:
+                                                '$_startDate ${_first.boundaries.firstWhere((b) => b.atMillis == _start).label}',
+                                            endLabel:
+                                                '$_endDate ${_last.boundaries.firstWhere((b) => b.atMillis == _end).label}',
+                                            startAtMillis: _start!,
+                                            endAtMillis: _end!));
+                                  }
+                                : null,
+                            child: const Text('Apply blocked time'),
+                          )),
                     ]))));
   }
 }

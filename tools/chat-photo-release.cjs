@@ -1,0 +1,27 @@
+const fs=require('fs'),path=require('path'),cp=require('child_process'),crypto=require('crypto');
+const root=path.resolve(__dirname,'..'),out=path.join(root,'build/chat-photo-flow-20261207'),project='gainpath-0619';
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+async function main(){
+ const cli=path.join(process.env.APPDATA,'npm/node_modules/firebase-tools/lib'),auth=require(path.join(cli,'auth.js')),o={project,nonInteractive:true};auth.setActiveAccount(o,auth.getProjectDefaultAccount(root));await require(path.join(cli,'requireAuth.js')).requireAuth(o);const token=await auth.getAccessToken(o.tokens.refresh_token,o.authScopes);
+ async function req(method,url,body){const r=await fetch(url,{method,headers:{Authorization:'Bearer '+token.access_token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error(method+' HTTP '+r.status+' '+new URL(url).pathname);return r.json();}
+ const write=(p,b)=>fs.writeFileSync(path.join(out,p),typeof b==='string'?b:JSON.stringify(b,null,2));
+ const releaseName=`projects/${project}/releases/firebase.storage/gainpath-0619.firebasestorage.app`;
+ if(process.argv[2]==='prepare'){
+  if(fs.existsSync(path.join(out,'live-before.private.json')))throw Error('Preserve baseline');
+  const all=await req('GET',`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/-/functions?pageSize=1000`);if(all.nextPageToken)throw Error('Pagination');write('live-before.private.json',all);
+  const f=all.functions.find(x=>x.name.endsWith('/pairChatMediaCommand'));const d=await req('POST','https://cloudfunctions.googleapis.com/v2/'+f.name+':generateDownloadUrl',{});const zip=await fetch(d.downloadUrl);if(!zip.ok)throw Error('Archive');fs.writeFileSync(path.join(out,'live-before.zip'),Buffer.from(await zip.arrayBuffer()));
+  const release=await req('GET','https://firebaserules.googleapis.com/v1/'+releaseName),rules=await req('GET','https://firebaserules.googleapis.com/v1/'+release.rulesetName);write('rules-release-before.json',release);const before=rules.source.files[0].content;write('rules-before.rules',before);
+  const own=fs.readFileSync(path.join(root,'firebase/storage.rules'),'utf8'),a=own.indexOf('    match /orgs/{orgId}/pairChatMediaStaged/'),b=own.indexOf('    // FR-1.7:',a),c=before.indexOf('    function chatParticipant('),e=before.indexOf('    // FR-1.7:',c);if([a,b,c,e].some(x=>x<0))throw Error('Rules boundary changed');const block=own.slice(a,b),old=before.slice(c,e),candidate=before.slice(0,c)+block+before.slice(e);if(candidate.replace(block,old)!==before)throw Error('Unrelated Rules changed');write('rules-candidate.rules',candidate);
+  console.log('Preserved current deployed source/settings/Rules and prepared additive chat-only Rules correction.');
+ }else if(process.argv[2]==='rules'){
+  if(!fs.readFileSync(path.join(out,'candidate-rules-tests.log'),'utf8').includes('3 passed'))throw Error('Candidate Rules test required');
+  const before=JSON.parse(fs.readFileSync(path.join(out,'rules-release-before.json'))),current=await req('GET','https://firebaserules.googleapis.com/v1/'+releaseName);if(current.rulesetName!==before.rulesetName)throw Error('Live Rules changed');const content=fs.readFileSync(path.join(out,'rules-candidate.rules'),'utf8');const created=await req('POST',`https://firebaserules.googleapis.com/v1/projects/${project}/rulesets`,{source:{files:[{name:'storage.rules',content}]}});write('rules-created.json',created);const after=await req('PATCH','https://firebaserules.googleapis.com/v1/'+releaseName,{release:{name:releaseName,rulesetName:created.name},updateMask:'rulesetName'});write('rules-release-after.json',after);console.log('Activated exact tested chat Rules correction.');
+ }else if(process.argv[2]==='verify'){
+  const all=await req('GET',`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/-/functions?pageSize=1000`),before=JSON.parse(fs.readFileSync(path.join(out,'live-before.private.json')));write('live-after.private.json',all);
+  const canon=v=>Array.isArray(v)?v.map(canon).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
+  for(const f of before.functions){if(f.name.endsWith('/pairChatMediaCommand'))continue;const a=all.functions.find(x=>x.name===f.name);if(JSON.stringify(canon(a))!==JSON.stringify(canon(f)))throw Error('Unrelated function changed: '+f.name);}
+  const f=all.functions.find(x=>x.name.endsWith('/pairChatMediaCommand'));if(f.state!=='ACTIVE')throw Error('Function not active');const d=await req('POST','https://cloudfunctions.googleapis.com/v2/'+f.name+':generateDownloadUrl',{}),r=await fetch(d.downloadUrl);fs.writeFileSync(path.join(out,'live-after.zip'),Buffer.from(await r.arrayBuffer()));
+  const release=await req('GET','https://firebaserules.googleapis.com/v1/'+releaseName),rules=await req('GET','https://firebaserules.googleapis.com/v1/'+release.rulesetName);if(rules.source.files[0].content!==fs.readFileSync(path.join(out,'rules-candidate.rules'),'utf8'))throw Error('Rules mismatch');write('cloud-verification.json',{active:true,unrelatedFunctionsPreserved:before.functions.length-1,rulesExact:true});console.log(JSON.stringify({active:true,unrelatedFunctionsPreserved:before.functions.length-1,rulesExact:true}));
+ }else throw Error('Use prepare/rules/verify');
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1});

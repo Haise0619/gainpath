@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,12 +9,30 @@ import 'package:gainpath_admin_web/features/identity/application/coach_review_al
 import 'coach_directory_publication_flow_test.dart' show AdminFake;
 import 'package:gainpath_domain/gainpath_domain.dart';
 
-class Pages extends AdminFake {
+class Pages extends AdminFake implements CoachReviewNotificationSource {
   Pages() : super(SessionScope(userId: 'admin', organizationId: 'org')) {
     seed();
   }
   final seen = <String?>[];
   bool eligible = true;
+  bool failRatings = false;
+  final changes = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> watchReviewChanges() => changes.stream;
+
+  @override
+  Future<CoachDirectoryPage<PublishedCoachProfile>> loadReviewPublicationPage(
+          {String? afterId}) =>
+      super.loadPublicPage(afterId: afterId);
+
+  @override
+  Future<CoachDirectoryPage<PublishedCoachProfile>> loadPublicPage(
+      {String? afterId}) async {
+    if (failRatings) throw StateError('Rating service unavailable');
+    return super.loadPublicPage(afterId: afterId);
+  }
+
   @override
   Future<CoachDirectoryPage<CoachProfessionalProfile>> loadDraftPage(
       {String? afterId}) async {
@@ -33,6 +53,42 @@ class Pages extends AdminFake {
 }
 
 void main() {
+  testWidgets('a changed profile revision reopens the unread badge immediately',
+      (tester) async {
+    final repo = Pages()..failRatings = true;
+    addTearDown(repo.changes.close);
+    await tester.pumpWidget(
+      RepositoryProvider<CoachProfileAdminRepository>.value(
+        value: repo,
+        child: MaterialApp(
+            home: Scaffold(
+                appBar: AppBar(actions: [
+          AdminNotificationButton(
+              scope: 'revision-feed', onOpen: (_) async => true),
+        ]))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.byTooltip('Notifications'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark all as read'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Unread'), findsNothing);
+    final draft = repo.draft!;
+    repo.draft = CoachProfessionalProfile(
+        id: draft.id,
+        fields: draft.fields,
+        revision: draft.revision + 1,
+        createdAtMillis: draft.createdAtMillis,
+        updatedAtMillis: draft.updatedAtMillis);
+    repo.changes.add(null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Unread'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   test(
       'finds unpublished draft beyond first page, then clears after publication',
       () async {

@@ -234,6 +234,14 @@ void main() {
               AdminGameEngagementData(extension: e)
             ]))))));
     await t.pumpAndSettle();
+    expect(find.text('Points spent'), findsOneWidget);
+    final details = find.textContaining('View detailed records');
+    final count = details.evaluate().length;
+    for (var i = 0; i < count; i++) {
+      await t.ensureVisible(details.at(i));
+      await t.tap(details.at(i));
+      await t.pumpAndSettle();
+    }
     expect(find.text('Points spent'), findsNWidgets(2));
     expect(find.text('Recorded mini-game participation'), findsOneWidget);
     expect(find.text('Reach & Tap'), findsWidgets);

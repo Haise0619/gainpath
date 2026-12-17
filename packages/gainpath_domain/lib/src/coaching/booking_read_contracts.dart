@@ -517,7 +517,8 @@ class BookingPage {
       required this.throughLocalDate,
       required List<PersistedBookingRecord> records,
       this.nextCursor,
-      this.omittedInvalidRecords = 0})
+      this.omittedInvalidRecords = 0,
+      bool newestFirst = false})
       : records = List.unmodifiable(records) {
     bookingInt(serverNowMillis);
     bookingTimeZone(timeZone);
@@ -535,12 +536,12 @@ class BookingPage {
     final ids = <String>{};
     PersistedBookingRecord? previous;
     for (final record in records) {
-      if (!ids.add(record.bookingId) ||
-          (previous != null &&
-              (record.startAtMillis < previous.startAtMillis ||
-                  (record.startAtMillis == previous.startAtMillis &&
-                      record.bookingId.compareTo(previous.bookingId) <= 0)))) {
-        invalidBookingData();
+      if (!ids.add(record.bookingId)) invalidBookingData();
+      if (previous != null) {
+        final time = record.startAtMillis.compareTo(previous.startAtMillis);
+        final order =
+            time == 0 ? record.bookingId.compareTo(previous.bookingId) : time;
+        if (newestFirst ? order >= 0 : order <= 0) invalidBookingData();
       }
       previous = record;
     }
@@ -566,7 +567,8 @@ class BookingPage {
       String? expectedFirstLocalDate,
       String? expectedThroughLocalDate,
       int? firstStartAtMillis,
-      int? throughStartAtMillis}) {
+      int? throughStartAtMillis,
+      bool newestFirst = false}) {
     bookingShape(data, [
       'schemaVersion',
       'serverNowMillis',
@@ -609,6 +611,7 @@ class BookingPage {
         firstLocalDate: first,
         throughLocalDate: through,
         records: records,
+        newestFirst: newestFirst,
         omittedInvalidRecords: data.containsKey('omittedInvalidRecords')
             ? bookingInt(data['omittedInvalidRecords'])
             : 0,
@@ -668,6 +671,11 @@ abstract interface class BookingListRepository {
       String? firstLocalDate,
       int? dayCount,
       BookingCursor? cursor});
+}
+
+abstract interface class CoachBookingHistoryRepository {
+  Future<BookingPage> loadCoachHistory(
+      {required String coachId, String? firstLocalDate, BookingCursor? cursor});
 }
 
 abstract interface class BranchBookingListRepository {

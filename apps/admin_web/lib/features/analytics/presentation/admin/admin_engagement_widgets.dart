@@ -1,3 +1,4 @@
+import 'report_table.dart';
 import 'admin_report_presentation.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
@@ -5,28 +6,31 @@ import 'package:syncfusion_flutter_charts/charts.dart';
 import '../../application/admin_engagement_extension.dart';
 
 const _pending = Text(
-    'Reward and mini-game analytics are awaiting server activation. Existing check-in reporting remains available.');
+    'Reward and mini-game reports are currently unavailable. Check-in reports remain available.');
 Widget _stats(Map<String, int> values) =>
     Wrap(spacing: 10, runSpacing: 10, children: [
       for (final e in values.entries)
         SizedBox(width: 210, child: StatTile('${e.value}', e.key))
     ]);
-Widget _table(List<String> headings, List<List<String>> rows) =>
-    SingleChildScrollView(
+Widget _table(List<String> headings, List<List<String>> rows) => ReportDetails(
+    count: rows.length,
+    child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: DataTable(
-            border: const TableBorder(
-              horizontalInside:
-                  BorderSide(color: AppColors.hairline, width: 0.8),
-            ),
-            headingRowColor:
-                WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-            columns: [
+        child: ReportTable(
+            table: DataTable(
+                border: const TableBorder(
+                  horizontalInside:
+                      BorderSide(color: AppColors.hairline, width: 0.8),
+                ),
+                headingRowColor:
+                    WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                columns: [
               for (final h in headings) DataColumn(label: Text(h))
-            ], rows: [
-          for (final row in rows)
-            DataRow(cells: [for (final cell in row) DataCell(Text(cell))])
-        ]));
+            ],
+                rows: [
+              for (final row in rows)
+                DataRow(cells: [for (final cell in row) DataCell(Text(cell))])
+            ]))));
 Widget _trend(List<EngagementRow> rows, Map<String, String> series) => rows
         .isEmpty
     ? const Padding(

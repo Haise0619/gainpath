@@ -1,3 +1,5 @@
+import 'legacy_fyp_admin_integration.dart';
+import '../../infrastructure/firebase/firebase_function_transport.dart';
 import '../../infrastructure/firebase/firebase_unified_admin.dart';
 import '../../infrastructure/firebase/firebase_fyp_dataset.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -41,7 +43,13 @@ CanonicalAdminRecommendationRepository? createCanonicalAdminRecommendations(
       isCurrent: () => isCurrent() && uid() == session.scope.userId,
       canRetryLegacyList: _canRetryLegacyList,
       invoke: invoke ??
-          (operation, data) => UnifiedAdminTransport(
+          (operation, data) async => !legacyFypAdminIntegration
+              ? (await firebaseCallable('module13AdminCommand').call<Object?>({
+                  'schemaVersion': 1,
+                  'operation': operation,
+                  'data': data,
+                })).data
+              : UnifiedAdminTransport(
                       scope: session.scope,
                       isCurrent: isCurrent,
                       currentUid: uid)

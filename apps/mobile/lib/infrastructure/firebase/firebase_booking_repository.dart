@@ -180,7 +180,10 @@ class FirebaseBookingRepository
 }
 
 class FirebaseBookingListRepository
-    implements BookingListRepository, BookingChangeSource {
+    implements
+        BookingListRepository,
+        CoachBookingHistoryRepository,
+        BookingChangeSource {
   FirebaseBookingListRepository(
       {required this.scope,
       required this.role,
@@ -226,12 +229,36 @@ class FirebaseBookingListRepository
 
   @override
   Future<BookingPage> load(
+          {String? coachId,
+          String? firstLocalDate,
+          int? dayCount,
+          BookingCursor? cursor}) =>
+      _load(
+          coachId: coachId,
+          firstLocalDate: firstLocalDate,
+          dayCount: dayCount,
+          cursor: cursor);
+
+  @override
+  Future<BookingPage> loadCoachHistory(
+          {required String coachId,
+          String? firstLocalDate,
+          BookingCursor? cursor}) =>
+      _load(
+          coachId: coachId,
+          firstLocalDate: firstLocalDate,
+          cursor: cursor,
+          coachHistory: true);
+
+  Future<BookingPage> _load(
       {String? coachId,
       String? firstLocalDate,
       int? dayCount,
-      BookingCursor? cursor}) async {
+      BookingCursor? cursor,
+      bool coachHistory = false}) async {
     _transport.check();
-    if ((role == AppRole.member && coachId != null) ||
+    if ((coachHistory && role != AppRole.coach) ||
+        (role == AppRole.member && coachId != null) ||
         (role == AppRole.coach && coachId != null && coachId != scope.userId) ||
         (role == AppRole.admin && coachId == null)) {
       throw const BookingException('permission-denied');
@@ -247,6 +274,7 @@ class FirebaseBookingListRepository
             'includePaymentDetails': true,
             if (role == AppRole.member && scope.datasetScope == null)
               'allowPartialResults': true,
+            if (coachHistory) 'coachHistory': true,
             'organizationId': scope.organizationId,
             if (coachId != null) 'coachId': coachId,
             if (firstLocalDate != null) 'firstLocalDate': firstLocalDate,
@@ -257,7 +285,8 @@ class FirebaseBookingListRepository
           expectedMemberId: role == AppRole.member ? scope.userId : null,
           expectedCoachId: role == AppRole.coach ? scope.userId : coachId,
           permittedBranchIds: role == AppRole.coach ? _branches : null,
-          expectedFirstLocalDate: firstLocalDate);
+          expectedFirstLocalDate: firstLocalDate,
+          newestFirst: coachHistory);
     } on FormatException {
       throw const BookingException('failed-precondition');
     }

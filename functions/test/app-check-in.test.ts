@@ -17,3 +17,12 @@ it.each([{ points: 500 }, { memberId: 'other' }, { date: '2026-10-01' }, { actio
 it.each([undefined, { uid: 'member', token: { email_verified: false, auth_time: 100 } }])('requires verified authenticated identity', async (actor) => { await expect(appCheckInCommand(store, actor, input, () => at(26))).rejects.toBeDefined(); });
 it('rejects inactive member/org and stale lifecycle sessions', async () => { store.documents.set('users/member', { organizationId: 'gainpath', accountLifecycle: { schemaVersion: 1, state: 'active', revocationPending: false, sessionNotBeforeSeconds: 101 } }); await expect(claim(at(26))).rejects.toMatchObject({ code: 'permission-denied' }); });
 it('malformed streak evidence cannot credit additional points',async()=>{await claim(at(26));const path='orgs/gainpath/appCheckInProfiles/member';store.documents.set(path,{...store.documents.get(path),badges:{}});await expect(claim(at(27))).rejects.toMatchObject({code:'failed-precondition'});expect(store.documents.get('orgs/gainpath/rewardBalances/member')?.points).toBe(50);});
+
+it('returns zero remaining claim points immediately after the first committed claim and on duplicate retry',async()=>{
+ const request={...input,includeClaimOffer:true};
+ const first=await appCheckInCommand(store,auth,request,()=>at(26));
+ expect(first).toMatchObject({awarded:true,snapshot:{claimedToday:true,availablePoints:0,balance:50,currentStreak:1,totalClaims:1}});
+ const before=structuredClone([...store.documents]);
+ const retry=await appCheckInCommand(store,auth,request,()=>at(26,12));
+ expect(retry).toMatchObject({awarded:false,snapshot:{claimedToday:true,availablePoints:0,balance:50,currentStreak:1,totalClaims:1}});expect([...store.documents]).toEqual(before);
+});

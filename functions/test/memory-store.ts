@@ -13,6 +13,15 @@ export class MemoryStore implements DocumentStore {
           if (writing) throw new Error('Read after write');
           return next.get(path);
         },
+        queryDocuments: async (path, options) => {
+          if (writing) throw new Error('Read after write');
+          const prefix = `${path}/`;
+          return [...next].filter(([key, value]) => key.startsWith(prefix)
+            && !key.slice(prefix.length).includes('/')
+            && (!options.field || value[options.field] === options.value))
+            .slice(0, options.limit).map(([, value]) => value);
+        },
+        delete: path => { writing = true; next.delete(path); },
         create: (path, value) => {
           writing = true;
           if (next.has(path)) throw new Error('Already exists');

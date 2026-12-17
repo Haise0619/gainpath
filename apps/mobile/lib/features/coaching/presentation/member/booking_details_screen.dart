@@ -94,6 +94,7 @@ class BookingDetailsScreen extends StatefulWidget {
   final VoidCallback? onCancel;
   final VoidCallback? onReschedule;
   final VoidCallback? onMessage;
+  final Widget? messageIcon;
   final VoidCallback? onReview;
   final VoidCallback? onNotes;
   final VoidCallback? onPayment;
@@ -113,6 +114,7 @@ class BookingDetailsScreen extends StatefulWidget {
     this.onCancel,
     this.onReschedule,
     this.onMessage,
+    this.messageIcon,
     this.onReview,
     this.onNotes,
     this.onPayment,
@@ -734,8 +736,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                         ),
                       ),
                       onPressed: widget.onMessage,
-                      icon: const Icon(Icons.chat_bubble_outline_rounded,
-                          size: 17),
+                      icon: widget.messageIcon ??
+                          const Icon(Icons.chat_bubble_outline_rounded,
+                              size: 17),
                       label: Text(sessionEnded || isCompleted
                           ? 'View conversation'
                           : 'Message $coachName'),
@@ -787,7 +790,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                       ),
                       onPressed: widget.onNotes,
                       icon: const Icon(Icons.sticky_note_2_outlined, size: 17),
-                      label: const Text('View consultation notes'),
+                      label: Text(
+                          isCompleted || b.notes?.trim().isNotEmpty == true
+                              ? 'View consultation notes'
+                              : 'Consultation notes pending'),
                     ),
                     const SizedBox(height: 10),
                   ],

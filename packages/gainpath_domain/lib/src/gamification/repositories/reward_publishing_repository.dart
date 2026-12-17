@@ -77,3 +77,18 @@ abstract interface class RewardManagementRepository implements RewardPublishingR
     required int pointCost, required int stockToAdd, required int validityDays,
     required String conditions, required String collectionInstructions, bool? premiumOnly});
 }
+
+abstract interface class RewardDeletionRepository {
+  Future<void> deleteReward({
+    required String itemId,
+    required String requestId,
+    required int baseItemRevision,
+  });
+}
+
+class RewardDeleteFailure implements Exception {
+  const RewardDeleteFailure(this.message, {this.hasRedemptions = false});
+
+  final String message;
+  final bool hasRedemptions;
+}

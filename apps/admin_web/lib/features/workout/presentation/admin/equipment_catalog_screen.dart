@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+import '../../../../media/video_preview.dart';
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
+import 'package:gainpath_admin_web/shared/validation/admin_input_validation.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +9,20 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gainpath_domain/workout.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import '../../../../navigation/admin_breadcrumb.dart';
+
+Future<void> _previewTutorial(BuildContext context, String name,
+    {String url = '', Uint8List? bytes}) => showDialog<void>(context: context,
+  builder: (context) => Dialog(child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 840),
+    child: SingleChildScrollView(padding: const EdgeInsets.all(20),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [Expanded(child: Text('$name: Tutorial preview', style: Theme.of(context).textTheme.titleLarge)),
+          IconButton(tooltip: 'Close preview', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close))]),
+        const SizedBox(height: 12),
+        ContentVideoPreview(url: url, bytes: bytes, semanticsLabel: '$name tutorial video preview'),
+      ])),
+  )),
+);
 
 /// Defensive network image loader: displays gym equipment with BoxFit.contain
 /// inside a neutral padded container, falling back to a GainPath equipment icon.
@@ -26,6 +44,7 @@ Widget _networkHero(String url, {BoxFit fit = BoxFit.contain}) {
 
   return Image.network(
     url,
+    key: ValueKey('equipment-image-$url'),
     fit: fit,
     webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
     loadingBuilder: (context, child, progress) =>
@@ -176,7 +195,8 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
       if (_sortBy == 'name_desc') {
         return b.name.toLowerCase().compareTo(a.name.toLowerCase());
       } else if (_sortBy == 'category') {
-        final catComp = a.category.toLowerCase().compareTo(b.category.toLowerCase());
+        final catComp =
+            a.category.toLowerCase().compareTo(b.category.toLowerCase());
         return catComp != 0
             ? catComp
             : a.name.toLowerCase().compareTo(b.name.toLowerCase());
@@ -206,21 +226,16 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
+                    children: [
                       Text(
                         'Equipment Catalog',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
-                          letterSpacing: -0.3,
-                        ),
+                        style: AdminPageHeadingStyle.title(context),
                       ),
-                      SizedBox(height: 6),
+                      SizedBox(height: 4),
                       Text(
                         'Manage gym equipment, tutorials and member visibility.',
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           color: AppColors.inkSoft,
                         ),
                       ),
@@ -242,7 +257,7 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                     ),
                   ),
                   icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Add equipment'),
+                  label: Text('Add equipment'),
                 ),
               ],
             ),
@@ -271,7 +286,8 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                       );
 
                       final searchField = SizedBox(
-                        width: constraints.maxWidth < 600 ? double.infinity : 260,
+                        width:
+                            constraints.maxWidth < 600 ? double.infinity : 260,
                         child: TextField(
                           onChanged: (v) => setState(() => _query = v),
                           decoration: InputDecoration(
@@ -364,7 +380,8 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                               DropdownMenuItem(
                                   value: 'name_asc', child: Text('Name (A–Z)')),
                               DropdownMenuItem(
-                                  value: 'name_desc', child: Text('Name (Z–A)')),
+                                  value: 'name_desc',
+                                  child: Text('Name (Z–A)')),
                               DropdownMenuItem(
                                   value: 'category', child: Text('Category')),
                             ],
@@ -417,8 +434,7 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
 
                       final refreshBtn = IconButton(
                         tooltip: 'Refresh equipment',
-                        onPressed:
-                            _loading || _saving ? null : () => _load(),
+                        onPressed: _loading || _saving ? null : () => _load(),
                         icon: const Icon(Icons.refresh_rounded, size: 20),
                         color: AppColors.ink,
                       );
@@ -506,18 +522,20 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
             const SizedBox(height: 20),
 
             // States: Loading, Error, Empty, Content
-            if (_loading) const LinearProgressIndicator(color: AppColors.primary),
+            if (_loading)
+              const LinearProgressIndicator(color: AppColors.primary),
             if (_error != null)
               Panel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_error!, style: const TextStyle(color: AppColors.danger)),
+                    Text(_error!,
+                        style: const TextStyle(color: AppColors.danger)),
                     const SizedBox(height: 8),
                     TextButton.icon(
                       onPressed: _loading || _saving ? null : () => _load(),
                       icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text('Reload equipment'),
+                      label: Text('Reload equipment'),
                     ),
                   ],
                 ),
@@ -526,7 +544,8 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
             if (!_loading && _error == null && visible.isEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
@@ -550,7 +569,7 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const Text(
+                    Text(
                       'No equipment matches these filters.',
                       style: TextStyle(
                         fontSize: 15,
@@ -559,9 +578,10 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Try adjusting your search query, category, or publication status.',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
+                      style:
+                          TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
                     ),
                   ],
                 ),
@@ -584,7 +604,7 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  child: const Text('Load more equipment'),
+                  child: Text('Load more equipment'),
                 ),
               ),
             ],
@@ -603,10 +623,15 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 360,
-            mainAxisExtent: 405,
+            mainAxisExtent: 435,
             crossAxisSpacing: 18,
             mainAxisSpacing: 18,
           ),
+          findChildIndexCallback: (key) {
+            final index = items
+                .indexWhere((e) => key == ValueKey('equipment-card-${e.id}'));
+            return index < 0 ? null : index;
+          },
           itemCount: items.length,
           itemBuilder: (context, index) {
             final e = items[index];
@@ -621,6 +646,7 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
     final hasTutorial = e.tutorialVideoUrl.isNotEmpty;
 
     return Container(
+      key: ValueKey('equipment-card-${e.id}'),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -777,23 +803,11 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                 ),
                 const SizedBox(height: 10),
                 if (hasTutorial)
-                  Row(
-                    children: const [
-                      Icon(
-                        Icons.play_circle_outline_rounded,
-                        size: 14,
-                        color: AppColors.primary,
-                      ),
-                      SizedBox(width: 5),
-                      Text(
-                        'Tutorial attached',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
+                  TextButton.icon(
+                    onPressed: () => _previewTutorial(context, e.name, url: e.tutorialVideoUrl),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+                    icon: const Icon(Icons.play_circle_outline_rounded, size: 16),
+                    label: const Text('Preview tutorial'),
                   )
                 else
                   const SizedBox(height: 16),
@@ -811,9 +825,8 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
               children: [
                 // Switch with semantic label
                 Semantics(
-                  label: e.isActive
-                      ? 'Published equipment'
-                      : 'Hidden equipment',
+                  label:
+                      e.isActive ? 'Published equipment' : 'Hidden equipment',
                   child: Tooltip(
                     message: e.isActive
                         ? 'Published for member browsing'
@@ -949,6 +962,7 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
 
   Widget _buildListRow(GymEquipment e) {
     return Padding(
+      key: ValueKey('equipment-row-${e.id}'),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Row(
         children: [
@@ -1006,18 +1020,12 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
           Expanded(
             flex: 2,
             child: e.tutorialVideoUrl.isNotEmpty
-                ? Row(
-                    children: const [
-                      Icon(Icons.check_circle_outline_rounded,
-                          size: 15, color: AppColors.success),
-                      SizedBox(width: 4),
-                      Text('Video',
-                          style: TextStyle(
-                              fontSize: 12.5, color: AppColors.ink)),
-                    ],
+                ? TextButton.icon(
+                    onPressed: () => _previewTutorial(context, e.name, url: e.tutorialVideoUrl),
+                    icon: const Icon(Icons.play_circle_outline_rounded, size: 16),
+                    label: const Text('Preview'),
                   )
-                : const Text('—',
-                    style: TextStyle(color: AppColors.inkSoft)),
+                : Text('—', style: TextStyle(color: AppColors.inkSoft)),
           ),
 
           // Status & Switch
@@ -1038,9 +1046,7 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: e.isActive
-                        ? AppColors.success
-                        : AppColors.inkSoft,
+                    color: e.isActive ? AppColors.success : AppColors.inkSoft,
                   ),
                 ),
               ],
@@ -1055,8 +1061,7 @@ class _EquipmentCatalogScreenState extends State<EquipmentCatalogScreen> {
                 tooltip: 'Edit equipment',
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 color: AppColors.ink,
-                onPressed:
-                    _saving || _reloadRequired ? null : () => _edit(e),
+                onPressed: _saving || _reloadRequired ? null : () => _edit(e),
               ),
             ),
           ),
@@ -1097,8 +1102,17 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
 
   final _formKey = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
-  late final _category =
-      TextEditingController(text: widget.existing?.category ?? '');
+  static const _categories = [
+    'Strength Training Equipment',
+    'Cardio Equipment',
+    'Free Weights',
+    'Functional Training Equipment',
+    'Flexibility & Recovery Equipment',
+    'Other',
+  ];
+  late String? _category = widget.existing?.category.isNotEmpty == true
+      ? widget.existing!.category
+      : null;
   late final _muscleGroup =
       TextEditingController(text: widget.existing?.muscleGroup ?? '');
   late final _imageUrl =
@@ -1116,7 +1130,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
   @override
   void dispose() {
     _name.dispose();
-    _category.dispose();
+
     _muscleGroup.dispose();
     _imageUrl.dispose();
     _description.dispose();
@@ -1186,7 +1200,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
             isActive: !repository.isLive);
     entry
       ..name = _name.text.trim()
-      ..category = _category.text.trim()
+      ..category = _category!
       ..muscleGroup = _muscleGroup.text.trim()
       ..tutorialVideoUrl =
           _removeVideo ? '' : (widget.existing?.tutorialVideoUrl ?? '')
@@ -1266,6 +1280,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
           ),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1368,7 +1383,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                                 widget.onCancel();
                                 widget.onReload();
                               },
-                              child: const Text('Discard and reload'),
+                              child: Text('Discard and reload'),
                             ),
                         ],
                       ),
@@ -1421,15 +1436,11 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
         // 1. Basic Information Card
         _cardContainer(
           title: 'Basic information',
-          subtitle: 'Identify the machine and specify its primary muscle group.',
+          subtitle:
+              'Identify the machine and specify its primary muscle group.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // In tests, find.byType(TextFormField) expects:
-              // at(0): Name
-              // at(1): Category
-              // at(2): Muscle group
-              // at(3): Description
               TextFormField(
                 controller: _name,
                 enabled: !_busy && !_reloadRequired,
@@ -1441,26 +1452,40 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                   ),
                 ),
                 validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    AdminInputValidation.text(v, 'Equipment name', 100),
               ),
               const SizedBox(height: 14),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: TextFormField(
-                      controller: _category,
-                      enabled: !_busy && !_reloadRequired,
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('equipment-category'),
+                      initialValue: _category,
+                      isExpanded: true,
+                      items: {
+                        ..._categories,
+                        if (_category != null) _category!,
+                      }
+                          .map((category) => DropdownMenuItem(
+                                value: category,
+                                child: Text(category,
+                                    overflow: TextOverflow.ellipsis),
+                              ))
+                          .toList(),
+                      onChanged: _busy || _reloadRequired
+                          ? null
+                          : (value) => setState(() => _category = value),
                       decoration: InputDecoration(
                         labelText: 'Category',
                         isDense: true,
-                        hintText: 'e.g. Strength, Cardio',
+                        hintText: 'Select a category',
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
                       validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Required' : null,
+                          AdminInputValidation.text(v, 'Category', 80),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -1477,7 +1502,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                         ),
                       ),
                       validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Required' : null,
+                          AdminInputValidation.text(v, 'Muscle group', 80),
                     ),
                   ),
                 ],
@@ -1499,7 +1524,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                   ),
                 ),
                 validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    AdminInputValidation.text(v, 'Description', 2000),
               ),
               if (!context.read<EquipmentRepository>().isLive) ...[
                 const SizedBox(height: 14),
@@ -1591,8 +1616,8 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                                 key: const ValueKey(
                                     'equipment-selected-image-preview'),
                                 fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.broken_image_outlined),
+                                errorBuilder: (_, __, ___) =>
+                                    const Icon(Icons.broken_image_outlined),
                               ))
                         : _imageUrl.text.isNotEmpty
                             ? _networkHero(_imageUrl.text, fit: BoxFit.contain)
@@ -1612,8 +1637,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     OutlinedButton.icon(
-                      onPressed:
-                          _busy || _reloadRequired ? null : _chooseImage,
+                      onPressed: _busy || _reloadRequired ? null : _chooseImage,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.ink,
                         side: const BorderSide(color: AppColors.hairline),
@@ -1629,12 +1653,12 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                         onPressed: _busy
                             ? null
                             : () => setState(() => _selectedImage = null),
-                        child: const Text('Discard selected image'),
+                        child: Text('Discard selected image'),
                       ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'JPG, PNG or WebP · up to 5 MB. Uploaded when you save.',
                   style: TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
                 ),
@@ -1684,9 +1708,10 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'MP4 · up to 100 MB. Use H.264 video with AAC audio for device compatibility. Uploaded when you save.',
-                style: TextStyle(fontSize: 12, color: AppColors.inkSoft, height: 1.4),
+                style: TextStyle(
+                    fontSize: 12, color: AppColors.inkSoft, height: 1.4),
               ),
               const SizedBox(height: 12),
               if (_selectedVideo != null)
@@ -1718,13 +1743,13 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                   ),
                 )
               else if (_removeVideo)
-                const Text(
+                Text(
                   'Tutorial will be removed when you save.',
                   style: TextStyle(fontSize: 12, color: AppColors.danger),
                 )
               else if (widget.existing?.tutorialVideoUrl.isNotEmpty == true)
                 Row(
-                  children: const [
+                  children: [
                     Icon(Icons.check_circle_rounded,
                         size: 16, color: AppColors.success),
                     SizedBox(width: 6),
@@ -1757,6 +1782,13 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                         ? 'Opening video…'
                         : 'Choose tutorial video'),
                   ),
+                  if (!_removeVideo && (_selectedVideo != null || widget.existing?.tutorialVideoUrl.isNotEmpty == true))
+                    OutlinedButton.icon(
+                      onPressed: () => _previewTutorial(context, widget.existing?.name ?? 'Equipment',
+                        url: widget.existing?.tutorialVideoUrl ?? '', bytes: _selectedVideo?.bytes),
+                      icon: const Icon(Icons.play_circle_outline_rounded, size: 16),
+                      label: const Text('Preview tutorial'),
+                    ),
                   if (_selectedVideo != null ||
                       (!_removeVideo &&
                           widget.existing?.tutorialVideoUrl.isNotEmpty == true))
@@ -1767,7 +1799,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                                 _selectedVideo = null;
                                 _removeVideo = true;
                               }),
-                      child: const Text('Remove tutorial'),
+                      child: Text('Remove tutorial'),
                     ),
                   if (_removeVideo &&
                       widget.existing?.tutorialVideoUrl.isNotEmpty == true)
@@ -1775,7 +1807,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                       onPressed: _busy || _reloadRequired
                           ? null
                           : () => setState(() => _removeVideo = false),
-                      child: const Text('Undo removal'),
+                      child: Text('Undo removal'),
                     ),
                 ],
               ),
@@ -1786,7 +1818,8 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                     liveRegion: true,
                     child: Text(
                       _videoError!,
-                      style: const TextStyle(fontSize: 12, color: AppColors.danger),
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.danger),
                     ),
                   ),
                 ),
@@ -1798,7 +1831,8 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
                   _videoProgress == null
                       ? 'Preparing video upload…'
                       : 'Uploading tutorial: ${(_videoProgress! * 100).round()}%',
-                  style: const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
+                  style:
+                      const TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
                 ),
               ],
             ],
@@ -1809,15 +1843,16 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
         // 3. Member Visibility Card
         _cardContainer(
           title: 'Member visibility',
-          subtitle: 'Control whether members can browse or scan this equipment.',
+          subtitle:
+              'Control whether members can browse or scan this equipment.',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: (widget.existing?.isActive ?? false)
                           ? AppColors.success.withValues(alpha: 0.12)
@@ -1880,7 +1915,7 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
-            child: const Text('Cancel'),
+            child: Text('Cancel'),
           ),
           const SizedBox(width: 12),
           FilledButton(
@@ -1895,7 +1930,9 @@ class _EquipmentEditorState extends State<_EquipmentEditor> {
             ),
             child: Text(
               _saving
-                  ? (_selectedImage == null ? 'Saving…' : 'Uploading and saving…')
+                  ? (_selectedImage == null
+                      ? 'Saving…'
+                      : 'Uploading and saving…')
                   : _isEdit
                       ? 'Save changes'
                       : 'Add equipment',
@@ -2011,7 +2048,7 @@ class _EditableStringListState extends State<EditableStringList> {
             TextButton.icon(
               onPressed: _controllers.length >= 10 ? null : _add,
               icon: const Icon(Icons.add_rounded, size: 16),
-              label: const Text('Add line'),
+              label: Text('Add line'),
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(0, 32),

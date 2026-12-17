@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import 'package:gainpath_domain/workout.dart';
+import 'workout_check_in_card.dart';
 import 'widgets/workout_media.dart';
 import 'widgets/curl_arm_stats.dart';
 import 'widgets/workout_result_content.dart';
@@ -16,6 +17,9 @@ class WorkoutResultScreen extends StatefulWidget {
   final WorkoutSessionSummary? measuredSummary;
   final Widget? syncPanel;
   final Widget? saveStatus;
+
+  /// Set only by the completion route after local persistence succeeds.
+  final bool offerCheckIn;
   final bool fictionalObservation;
   final VoidCallback? onContinue;
   final String continueLabel;
@@ -24,6 +28,7 @@ class WorkoutResultScreen extends StatefulWidget {
       {super.key,
       required WorkoutSessionSummary summary,
       this.fictionalObservation = false,
+      this.offerCheckIn = false,
       this.syncPanel,
       this.saveStatus,
       this.onContinue,
@@ -42,6 +47,7 @@ class WorkoutResultScreen extends StatefulWidget {
         syncPanel = null,
         saveStatus = null,
         fictionalObservation = false,
+        offerCheckIn = false,
         onContinue = null,
         continueLabel = 'Back to home';
 
@@ -274,6 +280,14 @@ class _WorkoutResultScreenState extends State<WorkoutResultScreen>
                   ? 'Read-only recorded fixture · no physical camera capture, local save or rewards.'
                   : workoutSavedDate(summary.endedAt.microsecondsSinceEpoch)),
           if (!fictional) widget.saveStatus ?? const WorkoutSaveIndicator(),
+          if (widget.offerCheckIn &&
+              !fictional &&
+              summary.provenance == WorkoutProvenance.realCamera &&
+              summary.scope.datasetScope == null) ...[
+            const SizedBox(height: 16),
+            WorkoutCheckInCard.connected(
+                context, summary.scope, summary.sessionId),
+          ],
           const SizedBox(height: 16),
           Row(children: [
             Expanded(child: StatTile('${summary.repetitions}', 'Full reps')),

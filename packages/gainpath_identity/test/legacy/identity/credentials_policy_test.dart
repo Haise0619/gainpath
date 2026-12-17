@@ -4,6 +4,22 @@ import 'package:gainpath_identity/gainpath_identity.dart';
 void main() {
   const policy = CredentialsPolicy();
 
+  test(
+      'registration bounds names and emails without restricting international names',
+      () {
+    CredentialErrors check(String name, String email) => policy.validate(
+        name: name,
+        email: email,
+        password: 'password123',
+        confirm: 'password123',
+        registering: true);
+    expect(check('王小明', 'member@example.com').isValid, isTrue);
+    expect(check('a' * 120, 'member@example.com').name, isNull);
+    expect(check('a' * 121, 'member@example.com').name, isNotNull);
+    expect(check('Name\nOther', 'member@example.com').name, isNotNull);
+    expect(check('Member', '${'a' * 250}@example.com').email, isNotNull);
+  });
+
   test('valid sign-in credentials produce no errors', () {
     expect(
         policy.validate(email: 'a@b.co', password: 'demo1234').isValid, isTrue);

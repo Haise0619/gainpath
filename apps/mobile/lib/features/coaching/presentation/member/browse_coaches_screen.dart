@@ -24,6 +24,7 @@ class BrowseCoachesScreen extends StatefulWidget {
       this.onOpenPublished,
       this.bookingsBuilder,
       this.onMessages,
+      this.messagesIcon,
       this.enforceMembership = false,
       this.membershipAccessRepository,
       this.loadSelectedBranch,
@@ -37,6 +38,7 @@ class BrowseCoachesScreen extends StatefulWidget {
   final bool enforceMembership;
   final MembershipAccessRepository? membershipAccessRepository;
   final VoidCallback? onMessages;
+  final Widget? messagesIcon;
   final Future<String?> Function()? loadSelectedBranch;
   final Future<Map<String, String>> Function()? loadBranches;
   final VoidCallback? onOpenGroupClasses;
@@ -930,7 +932,8 @@ class _BrowseCoachesScreenState extends State<BrowseCoachesScreen> {
               tooltip: 'Messages',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: widget.onMessages,
-              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              icon: widget.messagesIcon ??
+                  const Icon(Icons.chat_bubble_outline_rounded),
             )
           else
             const SizedBox(width: 8),

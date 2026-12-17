@@ -90,6 +90,7 @@ class PostureAccuracyScreen extends StatelessWidget {
                 SizedBox(
                   height: 190,
                   child: SfCartesianChart(
+                    tooltipBehavior: TooltipBehavior(enable: true),
                     plotAreaBorderWidth: 0,
                     primaryXAxis: const CategoryAxis(
                       majorGridLines: MajorGridLines(width: 0),
@@ -140,6 +141,10 @@ class PostureAccuracyScreen extends StatelessWidget {
             child: SizedBox(
               height: 210,
               child: SfCartesianChart(
+                tooltipBehavior: TooltipBehavior(
+                    enable: true,
+                    decimalPlaces: 1,
+                    format: 'point.x : point.y%'),
                 plotAreaBorderWidth: 0,
                 primaryXAxis: const CategoryAxis(
                   majorGridLines: MajorGridLines(width: 0),

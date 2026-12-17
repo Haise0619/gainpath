@@ -80,11 +80,21 @@ void main() {
     await tester.tap(find.text('View schedule'));
     await tester.pumpAndSettle();
     expect(find.text('Organization time: Asia/Kuala_Lumpur'), findsOneWidget);
-    expect(find.text('10:00 GMT+8 – 10:30 GMT+8'), findsOneWidget);
+    expect(find.text('10:00 – 10:30'), findsOneWidget);
     expect(find.text('Save day'), findsNothing);
+    expect(find.text('Coach Profile Review'), findsOneWidget);
+    expect(find.text('Friday, 16 Oct 2026'), findsOneWidget);
+    await tester.tap(find.text('Back to Coach Profile Review'));
+    await tester.pumpAndSettle();
+    expect(find.text('Coach schedule'), findsNothing);
+    await tester.ensureVisible(find.text('View schedule'));
+    await tester.tap(find.text('View schedule'));
+    await tester.pumpAndSettle();
+    expect(find.text('10:00 – 10:30'), findsOneWidget);
+
     await auth.signOut();
     await tester.pumpAndSettle();
-    expect(find.text('10:00 GMT+8 – 10:30 GMT+8'), findsNothing);
+    expect(find.text('10:00 – 10:30'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

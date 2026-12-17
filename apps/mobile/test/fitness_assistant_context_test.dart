@@ -34,6 +34,25 @@ void main() {
     expect(answer.attachment, isNull);
     expect(reads, 0);
   });
+  test('independent date and meal questions reach Gemini after a workout',
+      () async {
+    final assistant = FitnessAssistantContext(
+        scope: scope,
+        isCurrent: () => true,
+        loadProgress: () async => LocalMemberProgressSnapshot(records: []));
+    for (final question in [
+      'what is the date today',
+      '今天几号',
+      '1 + 1',
+      'Suggest a healthy vegetarian lunch',
+      'Recommend a healthy meal for today',
+      'How much protein should a balanced meal include?'
+    ]) {
+      final reply = await assistant.replyWithHistory(
+          question, const [ChatMessage('How was my last workout?', true)]);
+      expect(reply, isNull, reason: question);
+    }
+  });
   LocalWorkoutProgressRecord record(
           {SessionScope? owner,
           double? score,

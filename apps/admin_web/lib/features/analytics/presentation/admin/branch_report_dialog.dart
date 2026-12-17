@@ -1,3 +1,6 @@
+import 'report_print_view.dart';
+import '../../application/admin_reporting_gateway.dart';
+import 'report_table.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
@@ -69,7 +72,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
         ('Completed sessions · appointment date', result['completedSessions']),
         ('Cancelled sessions · appointment date', result['cancelledSessions']),
         (
-          'Confirmed sandbox coaching receipts · RM',
+          'Recorded coaching payments · RM',
           switch (result['coachingMinor']) {
             final num value => (value / 100).toStringAsFixed(2),
             _ => null,
@@ -110,7 +113,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
             ('bookings', 'Bookings'),
             ('completed', 'Completed'),
             ('cancelled', 'Cancelled'),
-            ('coachingMinor', 'Confirmed sandbox receipts (RM)')
+            ('coachingMinor', 'Recorded payments (RM)')
           ],
       };
 
@@ -167,7 +170,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
     ('gymVisits', 'Recorded gym visits'),
     ('bookingsCreated', 'Coach bookings'),
     ('completedSessions', 'Completed sessions'),
-    ('coachingMinor', 'Confirmed sandbox receipts (RM)'),
+    ('coachingMinor', 'Recorded payments (RM)'),
   ];
 
   List<Object?> _comparisonValues(Map row) => [
@@ -408,8 +411,8 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
       ),
       (
         'coachingMinor',
-        'Confirmed Sandbox Receipts (RM)',
-        'Simulated UAT coaching collections in MYR',
+        'Recorded payments (RM)',
+        'Recorded coaching collections in MYR',
         const Color(0xFF10B981),
         true,
         'MYR',
@@ -517,7 +520,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
             borderRadius: BorderRadius.circular(14),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: DataTable(
+              child: ReportTable(table: DataTable(
                 headingRowColor: WidgetStateProperty.all(AppColors.surfaceAlt),
                 headingTextStyle: const TextStyle(
                   fontSize: 12,
@@ -569,7 +572,8 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
                                   ),
                                 )
                               : Text(
-                                  _value(row, metric)?.toString() ?? 'Unavailable',
+                                  _value(row, metric)?.toString() ??
+                                      'Unavailable',
                                 ),
                         ),
                       DataCell(
@@ -594,7 +598,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
                       ),
                     ]),
                 ],
-              ),
+              )),
             ),
           ),
         ),
@@ -696,7 +700,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
         _sectionHeader(
           title: 'Financial Coverage',
           subtitle:
-              'Sandbox coaching fee receipts and transaction clearance reporting.',
+              'Coaching payment records and payment verification.',
           icon: Icons.account_balance_wallet_outlined,
         ),
         LayoutBuilder(builder: (context, constraints) {
@@ -710,10 +714,10 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
             children: [
               AnalyticsMetricCard(
                 width: cardWidth,
-                label: 'Confirmed sandbox coaching receipts · RM',
+                label: 'Recorded coaching payments · RM',
                 value: 'RM $receiptVal',
                 icon: Icons.receipt_long_outlined,
-                contextNote: 'Simulated UAT coaching collections (MYR)',
+                contextNote: 'Recorded coaching collections (MYR)',
                 highlighted: true,
               ),
               Container(
@@ -776,7 +780,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Actual coaching payment settlement is not integrated into this sandbox environment. Confirmed receipts reflect synthetic sandbox test transactions.',
+                      'Payment settlement is not confirmed. Recorded amounts must not be treated as settled revenue.',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.inkSoft,
@@ -792,7 +796,8 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
         const SizedBox(height: 10),
         Row(
           children: const [
-            Icon(Icons.info_outline_rounded, size: 14, color: AppColors.inkSoft),
+            Icon(Icons.info_outline_rounded,
+                size: 14, color: AppColors.inkSoft),
             SizedBox(width: 6),
             Expanded(
               child: Text(
@@ -947,7 +952,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
               const Divider(height: 1, color: AppColors.hairline),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: DataTable(
+                child: ReportTable(table: DataTable(
                   headingRowColor:
                       WidgetStateProperty.all(AppColors.surfaceAlt),
                   headingTextStyle: const TextStyle(
@@ -980,7 +985,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
                           )),
                       ]),
                   ],
-                ),
+                )),
               ),
               if (rows.length > _dailyLimit) ...[
                 const Divider(height: 1, color: AppColors.hairline),
@@ -1079,7 +1084,7 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
                   const Text(
                     '• Current snapshot: Home branch members, coach assignments, equipment inventory, and branch status reflect current snapshots independent of date filters.\n'
                     '• Date-scoped activity: Visits, coach bookings, completed sessions, and receipts are bounded by the selected date range.\n'
-                    '• Financial amounts: Confirmed sandbox receipts in MYR. Actual revenue unavailable in sandbox mode. Membership revenue remains in the organization-wide financial report.\n'
+                    '• Financial amounts: Recorded payments in MYR. Live revenue is unavailable. Membership revenue remains in the organization-wide financial report.\n'
                     '• Coach attribution: Coaches may be assigned to multiple branches; organization-level assigned coach totals represent distinct active coaches, not a naive sum of branch rows.',
                     style: TextStyle(
                       fontSize: 11.5,
@@ -1098,53 +1103,53 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
 
   void _exportCsv(
       Map<String, dynamic> result, List<Map> branches, List<Map> daily) {
-    downloadCsv('gainpath-branch-report.csv', [
-      ['Branch scope', _spreadsheetText(result['branchName'])],
-      ['Start MYT', _myt(widget.range.start)],
-      ['End MYT (exclusive)', _myt(widget.range.end)],
-      [
-        'Current snapshot',
-        'Home branch members, coach assignments, inventory and branch status'
-      ],
-      [
-        'Date-scoped activity',
-        'Visits, bookings, coaching sessions and receipts'
-      ],
-      [
-        'Financial amounts',
-        'Confirmed sandbox receipts in MYR. Actual revenue unavailable.'
-      ],
-      ['Metric', 'Value'],
-      for (final (label, value) in _metrics(result))
-        [label, value],
-      if (branches.isNotEmpty) ...[
-        [],
-        [
-          'Branch',
-          'Status',
-          for (final (_, label) in _comparisonColumns) label
-        ],
-        for (final row in branches)
-          [
-            _spreadsheetText(row['branchName']),
-            ..._comparisonValues(row).skip(1)
-          ],
-      ],
-      if (daily.isNotEmpty) ...[
-        [],
-        [
-          'Date (MYT)',
-          for (final (_, label) in _dailyColumns) label
-        ],
-        for (final row in daily)
-          [
-            row['date'],
-            for (final (key, _) in _dailyColumns)
-              _value(row, key)
-          ],
-      ],
-    ]);
+    downloadCsv(
+        'gainpath-branch-report.csv', _exportRows(result, branches, daily));
   }
+
+  List<List<Object?>> _exportRows(
+          Map<String, dynamic> result, List<Map> branches, List<Map> daily) =>
+      [
+        ['Branch scope', _spreadsheetText(result['branchName'])],
+        ['Start MYT', _myt(widget.range.start)],
+        ['End MYT (exclusive)', _myt(widget.range.end)],
+        [
+          'Current snapshot',
+          'Home branch members, coach assignments, inventory and branch status'
+        ],
+        [
+          'Date-scoped activity',
+          'Visits, bookings, coaching sessions and receipts'
+        ],
+        [
+          'Financial amounts',
+          'Confirmed sandbox receipts in MYR. Actual revenue unavailable.'
+        ],
+        ['Metric', 'Value'],
+        for (final (label, value) in _metrics(result)) [label, value],
+        if (branches.isNotEmpty) ...[
+          [],
+          [
+            'Branch',
+            'Status',
+            for (final (_, label) in _comparisonColumns) label
+          ],
+          for (final row in branches)
+            [
+              _spreadsheetText(row['branchName']),
+              ..._comparisonValues(row).skip(1)
+            ],
+        ],
+        if (daily.isNotEmpty) ...[
+          [],
+          ['Date (MYT)', for (final (_, label) in _dailyColumns) label],
+          for (final row in daily)
+            [
+              row['date'],
+              for (final (key, _) in _dailyColumns) _value(row, key)
+            ],
+        ],
+      ];
 
   Widget _buildTopActionBar(
       Map<String, dynamic> result, List<Map> branches, List<Map> daily) {
@@ -1174,6 +1179,15 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
             ],
           ),
           const Spacer(),
+          OutlinedButton.icon(
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+              label: const Text('Export PDF'),
+              onPressed: () => showAdminProjectionPrint(context,
+                  title: 'Branch analytics — ${_branchDisplayName(result)}',
+                  query: AdminReportQuery(
+                      range: widget.range, branchId: _branch ?? 'all'),
+                  rows: _exportRows(result, branches, daily))),
+          const SizedBox(width: 8),
           FilledButton.icon(
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.primary,
@@ -1219,11 +1233,9 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
           const SizedBox(height: 12),
         ],
         _buildOverviewSection(result),
-        if (_branch == 'all' && branches.isNotEmpty)
-          _comparison(branches),
+        if (_branch == 'all' && branches.isNotEmpty) _comparison(branches),
         _buildBookingActivitySection(result),
-        if (_branch != 'unassigned')
-          _buildGymVisitsSection(result),
+        if (_branch != 'unassigned') _buildGymVisitsSection(result),
         _buildFinancialSection(result),
         if (_branch != 'all') ...[
           const SizedBox(height: 24),
@@ -1313,9 +1325,8 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
                   ListTile(
                     dense: true,
                     title: Text(label),
-                    trailing: Text(value == null || value == ''
-                        ? '—'
-                        : value.toString()),
+                    trailing: Text(
+                        value == null || value == '' ? '—' : value.toString()),
                   ),
                 if (_branch == 'all')
                   _comparison(branches)
@@ -1433,9 +1444,8 @@ class _BranchReportDialogState extends State<BranchReportDialog> {
                 row['date'] is String &&
                 DateTime.tryParse(row['date'] as String) != null)
             .toList();
-        final branches = (result['branches'] as List? ?? const [])
-            .whereType<Map>()
-            .toList();
+        final branches =
+            (result['branches'] as List? ?? const []).whereType<Map>().toList();
 
         return _buildEmbeddedDashboard(context, result, branches, daily);
       },

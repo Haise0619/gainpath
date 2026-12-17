@@ -221,7 +221,7 @@ void main() {
         attachment: CoachDirectoryAttachment([]),
         sources: const ['Published coaches']));
     expect(view, isA<ErrorRetryReply>());
-    expect(view.title, 'No coaches available');
+    expect(view.title, 'No coaches in these results');
     expect(view.retryLabel, 'Refresh coaches');
     expect(view.coaches, isEmpty);
   });

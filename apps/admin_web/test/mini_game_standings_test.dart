@@ -23,7 +23,7 @@ class Repo implements MiniGameCompetitionRepository {
         periodKey: 'week',
         entries: const [
           MiniGameScoreRank(
-              rank: 1, displayName: 'Member', score: 100, isYou: false)
+              rank: 1, displayName: 'Member', score: 100, isYou: false, userId: 'member-123')
         ],
         you: const MiniGameScoreRank(
             rank: null, displayName: 'You', score: null, isYou: true),
@@ -55,6 +55,8 @@ void main() {
     await tester.pumpWidget(
         MaterialApp(home: MiniGameStandingsScreen(repository: repo)));
     await tester.pumpAndSettle();
+    expect(find.text('User ID: member-123'), findsWidgets);
+    expect(find.byTooltip('Copy user ID'), findsWidgets);
     expect(repo.calls, ['move-catch-v1/week']);
     expect(find.text('#1'), findsOneWidget);
     expect(find.text('100'), findsOneWidget);

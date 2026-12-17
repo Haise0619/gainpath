@@ -27,7 +27,7 @@ class UnifiedAdminPrograms implements AdminWorkoutProgramRepository {
   Future<AdminProgramDraft> publish(String id,{required int expectedRevision,required String requestId}){_write(id);return canonical.publish(id,expectedRevision:expectedRevision,requestId:requestId);}
 }
 
-class UnifiedAdminRoutines implements RoutineTemplateRepository,RoutineArchivingRepository,RoutineCoverRepository {
+class UnifiedAdminRoutines implements RoutineTemplateRepository,RoutineArchivingRepository,RoutineCoverRepository,RoutineDeletionRepository {
   UnifiedAdminRoutines(this.transport,this.canonical,this.catalog);
   final UnifiedAdminTransport transport;
   final RoutineTemplateRepository canonical;
@@ -57,4 +57,16 @@ class UnifiedAdminRoutines implements RoutineTemplateRepository,RoutineArchiving
   Future<void> publish(String id){if(id.startsWith('demo-m13-'))throw StateError('FYP Routines are read-only.');return canonical.publish(id);}
   @override
   Future<void> archive(RoutineBlueprint b){if(b.readOnly||canonical is! RoutineArchivingRepository)throw StateError('This Routine cannot be archived.');return (canonical as RoutineArchivingRepository).archive(b);}
+  @override
+  bool canDeleteRoutine(RoutineBlueprint blueprint) {
+    final repository = canonical;
+    return transport.isCurrent && !blueprint.readOnly &&
+        repository is RoutineDeletionRepository &&
+        (repository as RoutineDeletionRepository).canDeleteRoutine(blueprint);
+  }
+  @override
+  Future<void> deleteRoutine(RoutineBlueprint blueprint) {
+    if (!canDeleteRoutine(blueprint)) throw const RoutineEditAuthorizationChanged();
+    return (canonical as RoutineDeletionRepository).deleteRoutine(blueprint);
+  }
 }

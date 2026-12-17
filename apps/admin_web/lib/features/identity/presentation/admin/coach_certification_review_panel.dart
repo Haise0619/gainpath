@@ -319,12 +319,14 @@ class _ReviewState extends State<CoachCertificationReviewPanel> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: message!.contains('approved') || message!.contains('verified')
-                  ? const Color(0xFFE8F5E9)
-                  : const Color(0xFFFFF3E0),
+              color:
+                  message!.contains('approved') || message!.contains('verified')
+                      ? const Color(0xFFE8F5E9)
+                      : const Color(0xFFFFF3E0),
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                color: message!.contains('approved') || message!.contains('verified')
+                color: message!.contains('approved') ||
+                        message!.contains('verified')
                     ? const Color(0xFFA5D6A7)
                     : const Color(0xFFFFCC80),
               ),
@@ -336,7 +338,8 @@ class _ReviewState extends State<CoachCertificationReviewPanel> {
                       ? Icons.check_circle_outline
                       : Icons.info_outline,
                   size: 18,
-                  color: message!.contains('approved') || message!.contains('verified')
+                  color: message!.contains('approved') ||
+                          message!.contains('verified')
                       ? const Color(0xFF2E7D32)
                       : const Color(0xFFE65100),
                 ),
@@ -347,7 +350,8 @@ class _ReviewState extends State<CoachCertificationReviewPanel> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
-                      color: message!.contains('approved') || message!.contains('verified')
+                      color: message!.contains('approved') ||
+                              message!.contains('verified')
                           ? const Color(0xFF1B5E20)
                           : const Color(0xFFBF360C),
                     ),
@@ -355,7 +359,8 @@ class _ReviewState extends State<CoachCertificationReviewPanel> {
                 ),
                 InkWell(
                   onTap: () => setState(() => message = null),
-                  child: const Icon(Icons.close, size: 16, color: Colors.black54),
+                  child:
+                      const Icon(Icons.close, size: 16, color: Colors.black54),
                 ),
               ],
             ),

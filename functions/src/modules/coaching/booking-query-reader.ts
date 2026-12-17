@@ -20,8 +20,9 @@ export class FirestoreBookingQueryReader implements BookingQueryReader {
         .slice(0, input.limit);
     }
     if (input.branchIds !== undefined) q = q.where('branchId', 'in', [...input.branchIds]);
+    const direction = input.newestFirst ? 'desc' : 'asc';
     q = q.where('startAtMillis', '>=', input.firstStartAtMillis).where('startAtMillis', '<', input.throughStartAtMillis)
-      .orderBy('startAtMillis', 'asc').orderBy(FieldPath.documentId(), 'asc');
+      .orderBy('startAtMillis', direction).orderBy(FieldPath.documentId(), direction);
     if (input.cursor) q = q.startAfter(input.cursor.startAtMillis, input.cursor.bookingId);
     const result = await q.limit(input.limit).get();
     return result.docs.map(doc => ({ path: doc.ref.path, data: doc.data() }));

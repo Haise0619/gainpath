@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -187,21 +188,16 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
+                    children: [
                       Text(
                         'Mini-games',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
-                          letterSpacing: -0.3,
-                        ),
+                        style: AdminPageHeadingStyle.title(context),
                       ),
-                      SizedBox(height: 6),
+                      SizedBox(height: 4),
                       Text(
                         'Manage game content, leaderboards and reward policies.',
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           color: AppColors.inkSoft,
                         ),
                       ),
@@ -212,15 +208,15 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
                 OutlinedButton.icon(
                   onPressed: _loading ? null : _load,
                   icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: const Text('Reload'),
+                  label: Text('Reload'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.ink,
                     side: const BorderSide(color: AppColors.hairline),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   ),
                 ),
               ],
@@ -248,7 +244,7 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
                     TextButton.icon(
                       onPressed: _load,
                       icon: const Icon(Icons.refresh_rounded, size: 16),
-                      label: const Text('Retry'),
+                      label: Text('Retry'),
                     ),
                   ],
                 ),
@@ -272,7 +268,8 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
       scrollDirection: Axis.horizontal,
       child: Container(
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.hairline, width: 1)),
+          border:
+              Border(bottom: BorderSide(color: AppColors.hairline, width: 1)),
         ),
         child: Row(
           children: [
@@ -382,8 +379,8 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
                 key: const Key('mini-game-search'),
                 decoration: InputDecoration(
                   hintText: 'Search games or ID...',
-                  prefixIcon:
-                      const Icon(Icons.search_rounded, size: 18, color: AppColors.inkSoft),
+                  prefixIcon: const Icon(Icons.search_rounded,
+                      size: 18, color: AppColors.inkSoft),
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.clear_rounded, size: 16),
@@ -730,7 +727,7 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Content revision',
                             style: TextStyle(
                               fontSize: 11,
@@ -754,7 +751,7 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Media assets',
                             style: TextStyle(
                               fontSize: 11,
@@ -837,7 +834,7 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
                         ),
                       ),
                       icon: const Icon(Icons.edit_outlined, size: 15),
-                      label: const Text('Edit content'),
+                      label: Text('Edit content'),
                     ),
                     TextButton.icon(
                       onPressed: () {
@@ -852,7 +849,7 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
                             horizontal: 12, vertical: 8),
                       ),
                       icon: const Icon(Icons.leaderboard_outlined, size: 15),
-                      label: const Text('View leaderboard'),
+                      label: Text('View leaderboard'),
                     ),
                   ],
                 ),
@@ -885,32 +882,6 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Reward Status Cards Row
-        Row(
-          children: [
-            Expanded(
-              child: _buildRewardStatusCard(
-                title: 'Move & Catch',
-                id: 'move-catch-v1',
-                active: true,
-                description:
-                    'Participates in mini-game rewards. Members earn points for completed eligible rounds.',
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: _buildRewardStatusCard(
-                title: 'Reach & Tap',
-                id: 'reach-tap-v1',
-                active: false,
-                description:
-                    'Reward points are currently inactive for this game mode.',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-
         // Reward Policy Panel
         if (configuration != null)
           MiniGameRewardPolicyPanel(
@@ -925,7 +896,7 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: AppColors.hairline),
             ),
-            child: const Text(
+            child: Text(
               'Reward policy configuration is not available for this session.',
               style: TextStyle(fontSize: 13.5, color: AppColors.inkSoft),
             ),
@@ -934,78 +905,7 @@ class _MiniGameContentScreenState extends State<MiniGameContentScreen> {
     );
   }
 
-  Widget _buildRewardStatusCard({
-    required String title,
-    required String id,
-    required bool active,
-    required String description,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.hairline),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: active
-                      ? AppColors.success.withValues(alpha: 0.1)
-                      : AppColors.surfaceAlt,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  active ? 'Active' : 'Inactive',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: active ? AppColors.success : AppColors.inkSoft,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            id,
-            style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            description,
-            style: const TextStyle(
-              fontSize: 12.5,
-              color: AppColors.inkSoft,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+
 }
 
 class _SessionUnavailable extends StatelessWidget {
@@ -1268,7 +1168,7 @@ class _ContentEditorState extends State<_ContentEditor> {
                   final titleCol = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Edit mini-game content',
                         style: TextStyle(
                           fontSize: 22,
@@ -1352,7 +1252,7 @@ class _ContentEditorState extends State<_ContentEditor> {
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
-            child: const Text('Cancel'),
+            child: Text('Cancel'),
           ),
           FilledButton(
             onPressed: _busy || _reloadRequired ? null : _save,
@@ -1373,18 +1273,19 @@ class _ContentEditorState extends State<_ContentEditor> {
           if (_error != null || _reloadRequired)
             TextButton(
               onPressed: _busy ? null : widget.onReload,
-              child: const Text('Discard edits and reload'),
+              child: Text('Discard edits and reload'),
             ),
         ],
       );
 
   Widget _formPanel(BuildContext context) => Form(
         key: _form,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         onChanged: _changed,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Content details',
               style: TextStyle(
                 fontSize: 15,
@@ -1434,8 +1335,7 @@ class _ContentEditorState extends State<_ContentEditor> {
               ),
             ),
             const SizedBox(height: 20),
-
-            const Text(
+            Text(
               'How to play',
               style: TextStyle(
                 fontSize: 15,
@@ -1454,7 +1354,7 @@ class _ContentEditorState extends State<_ContentEditor> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     'Add 1–8 numbered instructions for members.',
                     style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
                   ),
@@ -1477,8 +1377,8 @@ class _ContentEditorState extends State<_ContentEditor> {
                                 labelText: 'Instruction ${i + 1}',
                                 border: const OutlineInputBorder(),
                               ),
-                              validator: (v) =>
-                                  _requiredText(v, 500, 'Enter an instruction.'),
+                              validator: (v) => _requiredText(
+                                  v, 500, 'Enter an instruction.'),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -1506,14 +1406,13 @@ class _ContentEditorState extends State<_ContentEditor> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: OutlinedButton.icon(
-                      onPressed: _busy ||
-                              _reloadRequired ||
-                              _instructions.length >= 8
-                          ? null
-                          : () {
-                              _instructions.add(TextEditingController());
-                              _changed();
-                            },
+                      onPressed:
+                          _busy || _reloadRequired || _instructions.length >= 8
+                              ? null
+                              : () {
+                                  _instructions.add(TextEditingController());
+                                  _changed();
+                                },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.primary,
                         side: const BorderSide(color: AppColors.hairline),
@@ -1522,15 +1421,14 @@ class _ContentEditorState extends State<_ContentEditor> {
                         ),
                       ),
                       icon: const Icon(Icons.add_rounded, size: 16),
-                      label: const Text('Add instruction'),
+                      label: Text('Add instruction'),
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 20),
-
-            const Text(
+            Text(
               'Media management',
               style: TextStyle(
                 fontSize: 15,
@@ -1549,7 +1447,7 @@ class _ContentEditorState extends State<_ContentEditor> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('Cover image',
+                  Text('Cover image',
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(
@@ -1596,20 +1494,19 @@ class _ContentEditorState extends State<_ContentEditor> {
                                     _coverUploaded = false;
                                     _saveId = null;
                                   }),
-                          child: const Text('Remove cover'),
+                          child: Text('Remove cover'),
                         ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'JPG, PNG or WebP · up to 5 MB',
                     style: TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
                   ),
                   const SizedBox(height: 22),
                   const Divider(height: 1, color: AppColors.hairline),
                   const SizedBox(height: 20),
-
-                  const Text('Preview video',
+                  Text('Preview video',
                       style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Text(
@@ -1638,7 +1535,8 @@ class _ContentEditorState extends State<_ContentEditor> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                        icon: const Icon(Icons.video_library_outlined, size: 16),
+                        icon:
+                            const Icon(Icons.video_library_outlined, size: 16),
                         label: Text(_video != null || _videoUrl.isNotEmpty
                             ? 'Replace preview video'
                             : 'Choose preview video'),
@@ -1654,12 +1552,12 @@ class _ContentEditorState extends State<_ContentEditor> {
                                     _videoUploaded = false;
                                     _saveId = null;
                                   }),
-                          child: const Text('Remove video'),
+                          child: Text('Remove video'),
                         ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'MP4 · up to 20 MB. Files upload when you save.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
                   ),
@@ -1675,11 +1573,10 @@ class _ContentEditorState extends State<_ContentEditor> {
               ),
             ),
             const SizedBox(height: 20),
-
             if (_saving) ...[
               const LinearProgressIndicator(),
               const SizedBox(height: 12),
-              const Text('Uploading media and verifying saved content…'),
+              Text('Uploading media and verifying saved content…'),
               const SizedBox(height: 12),
             ],
             if (_error != null)
@@ -1697,7 +1594,7 @@ class _ContentEditorState extends State<_ContentEditor> {
   Widget _preview(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Member preview',
             style: TextStyle(
               fontSize: 15,
@@ -1745,7 +1642,7 @@ class _ContentEditorState extends State<_ContentEditor> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
+                      Text(
                         'How to play',
                         style: TextStyle(
                           fontSize: 14,

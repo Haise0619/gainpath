@@ -1,5 +1,6 @@
 // ignore_for_file: subtype_of_sealed_class
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
@@ -200,6 +201,43 @@ void main() {
           calls.add(input);
           return response;
         });
+  });
+  test('delete requires a confirmed response and sends the current revision',
+      () async {
+    const expected = {
+      'schemaVersion': 1,
+      'organizationId': 'o',
+      'action': 'deletePoints',
+      'itemId': 'item',
+      'requestId': 'delete-request',
+      'baseItemRevision': 2,
+    };
+    Future<void> delete() => repo.deleteReward(
+        itemId: 'item', requestId: 'delete-request', baseItemRevision: 2);
+    await expectLater(delete(), throwsA(isA<RewardDeleteFailure>()));
+    response['confirmed'] = true;
+    await delete();
+    expect(calls, [expected, expected]);
+  });
+  test('delete preserves a server redemption error for the Archive choice',
+      () async {
+    const message = 'This reward has redemption records. Archive the reward.';
+    final repository = FirebaseRewardCatalogRepository(
+        scope: SessionScope(userId: 'admin', organizationId: 'o'),
+        isCurrent: () => current,
+        firestore: db,
+        auth: _Auth(),
+        catalogCall: (_, __) async => throw FirebaseFunctionsException(
+            code: 'failed-precondition',
+            message: message,
+            details: const {'reason': 'reward-has-redemptions'}));
+    await expectLater(
+        repository.deleteReward(
+            itemId: 'item', requestId: 'delete-request', baseItemRevision: 2),
+        throwsA(isA<RewardDeleteFailure>()
+            .having((failure) => failure.message, 'message', message)
+            .having(
+                (failure) => failure.hasRedemptions, 'hasRedemptions', true)));
   });
   test('workout draft commands preserve disabled hold and exact save fields',
       () async {

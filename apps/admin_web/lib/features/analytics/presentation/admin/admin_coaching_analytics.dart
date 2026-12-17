@@ -1,3 +1,5 @@
+import 'report_print_view.dart';
+import 'report_table.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -193,6 +195,14 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
           ),
           icon: const Icon(Icons.download_rounded, size: 18),
         ),
+        IconButton(
+            tooltip: 'Export selected coach PDF',
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+            onPressed: () => showAdminProjectionPrint(context,
+                title: 'Coach performance',
+                query: report.query,
+                capturedAt: report.asOf,
+                rows: report.csv(coach: true, filter: _selectedCoachId))),
       ],
     );
   }
@@ -282,8 +292,12 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
         LayoutBuilder(
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 1000;
-            final leftWidth = wide ? (constraints.maxWidth - 20) * 0.62 : constraints.maxWidth;
-            final rightWidth = wide ? (constraints.maxWidth - 20) * 0.38 : constraints.maxWidth;
+            final leftWidth = wide
+                ? (constraints.maxWidth - 20) * 0.62
+                : constraints.maxWidth;
+            final rightWidth = wide
+                ? (constraints.maxWidth - 20) * 0.38
+                : constraints.maxWidth;
 
             return wide
                 ? Row(
@@ -296,7 +310,8 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
                       const SizedBox(width: 20),
                       SizedBox(
                         width: rightWidth,
-                        child: _buildBookingOutcomesCard(coaches, totalBookings, totalScheduledStarts),
+                        child: _buildBookingOutcomesCard(
+                            coaches, totalBookings, totalScheduledStarts),
                       ),
                     ],
                   )
@@ -304,7 +319,8 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
                     children: [
                       _buildCoachingActivityTrendCard(coaches),
                       const SizedBox(height: 16),
-                      _buildBookingOutcomesCard(coaches, totalBookings, totalScheduledStarts),
+                      _buildBookingOutcomesCard(
+                          coaches, totalBookings, totalScheduledStarts),
                     ],
                   );
           },
@@ -346,8 +362,8 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
       }
     }
     final days = dateMap.values.toList()
-      ..sort((a, b) =>
-          (a['date'] as DateTime).compareTo(b['date'] as DateTime));
+      ..sort(
+          (a, b) => (a['date'] as DateTime).compareTo(b['date'] as DateTime));
 
     return AnalyticsChartCard(
       title: 'Coaching activity over time',
@@ -390,8 +406,7 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
                 primaryXAxis: const DateTimeAxis(
                   majorGridLines: MajorGridLines(width: 0),
                   axisLine: AxisLine(width: 0),
-                  labelStyle:
-                      TextStyle(fontSize: 10, color: AppColors.inkSoft),
+                  labelStyle: TextStyle(fontSize: 10, color: AppColors.inkSoft),
                 ),
                 primaryYAxis: const NumericAxis(
                   minimum: 0,
@@ -401,8 +416,7 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
                     color: AppColors.hairline,
                   ),
                   axisLine: AxisLine(width: 0),
-                  labelStyle:
-                      TextStyle(fontSize: 10, color: AppColors.inkSoft),
+                  labelStyle: TextStyle(fontSize: 10, color: AppColors.inkSoft),
                 ),
                 legend: const Legend(
                   isVisible: true,
@@ -474,12 +488,18 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
           const SizedBox(height: 16),
 
           // Outcome Detail Rows
-          _buildOutcomeRow('Confirmed', confirmed, const Color(0xFF369363), pct(confirmed)),
-          _buildOutcomeRow('Completed', completed, AppColors.primary, pct(completed)),
-          _buildOutcomeRow('Pending hold', pendingHold, const Color(0xFFF59E0B), pct(pendingHold)),
-          _buildOutcomeRow('Cancelled', cancelled, const Color(0xFF94A3B8), pct(cancelled)),
-          _buildOutcomeRow('Expired', expired, const Color(0xFFEF4444), pct(expired)),
-          _buildOutcomeRow('Refunded', refunded, const Color(0xFFF97316), pct(refunded)),
+          _buildOutcomeRow(
+              'Confirmed', confirmed, const Color(0xFF369363), pct(confirmed)),
+          _buildOutcomeRow(
+              'Completed', completed, AppColors.primary, pct(completed)),
+          _buildOutcomeRow('Pending hold', pendingHold, const Color(0xFFF59E0B),
+              pct(pendingHold)),
+          _buildOutcomeRow(
+              'Cancelled', cancelled, const Color(0xFF94A3B8), pct(cancelled)),
+          _buildOutcomeRow(
+              'Expired', expired, const Color(0xFFEF4444), pct(expired)),
+          _buildOutcomeRow(
+              'Refunded', refunded, const Color(0xFFF97316), pct(refunded)),
 
           const Divider(height: 20, color: AppColors.hairline),
           Row(
@@ -621,7 +641,8 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
       title: 'Bookings by coach',
       subtitle: 'Recorded booking activity by coach · Horizontal ranking',
       trailing: TextButton.icon(
-        onPressed: () => setState(() => _selectedTab = CoachingTab.coachComparison),
+        onPressed: () =>
+            setState(() => _selectedTab = CoachingTab.coachComparison),
         icon: const Icon(Icons.table_chart_outlined, size: 16),
         label: const Text('View Comparison Table'),
       ),
@@ -637,7 +658,8 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
               ),
             )
           : SizedBox(
-              height: math.max(200.0, math.min(420.0, sorted.length * 40.0 + 40.0)),
+              height:
+                  math.max(200.0, math.min(420.0, sorted.length * 40.0 + 40.0)),
               child: SfCartesianChart(
                 plotAreaBorderWidth: 0,
                 margin: EdgeInsets.zero,
@@ -660,19 +682,17 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
                     color: AppColors.hairline,
                   ),
                   axisLine: AxisLine(width: 0),
-                  labelStyle:
-                      TextStyle(fontSize: 10, color: AppColors.inkSoft),
+                  labelStyle: TextStyle(fontSize: 10, color: AppColors.inkSoft),
                 ),
                 tooltipBehavior: TooltipBehavior(enable: true),
                 series: <CartesianSeries<CommerceRow, String>>[
                   BarSeries<CommerceRow, String>(
                     name: 'Bookings created',
                     color: AppColors.primary,
-                    borderRadius:
-                        const BorderRadius.horizontal(right: Radius.circular(4)),
+                    borderRadius: const BorderRadius.horizontal(
+                        right: Radius.circular(4)),
                     dataSource: sorted,
-                    xValueMapper: (c, _) =>
-                        _truncate(_resolveName(c), 18),
+                    xValueMapper: (c, _) => _truncate(_resolveName(c), 18),
                     yValueMapper: (c, _) => c['bookings'],
                     dataLabelSettings: const DataLabelSettings(
                       isVisible: true,
@@ -700,8 +720,7 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.info_outline_rounded,
-              size: 20, color: Color(0xFF64748B)),
+          Icon(Icons.info_outline_rounded, size: 20, color: Color(0xFF64748B)),
           SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -887,9 +906,11 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
                 child: TextField(
                   decoration: InputDecoration(
                     hintText: 'Search coaches by name…',
-                    hintStyle: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                    hintStyle:
+                        const TextStyle(fontSize: 13, color: AppColors.inkSoft),
                     prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: const BorderSide(color: AppColors.hairline),
@@ -930,7 +951,8 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
                         value: null,
                         child: Text(
                           'All Coaches',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w500),
                         ),
                       ),
                       ...coaches.map(
@@ -1100,18 +1122,26 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
             spacing: 12,
             runSpacing: 10,
             children: [
-              _buildMiniMetric('Bookings', '$bookings', Icons.event_available_outlined),
-              _buildMiniMetric('Completed', '$completed', Icons.task_alt_outlined),
-              _buildMiniMetric('Consultations', '$consultations', Icons.rate_review_outlined),
+              _buildMiniMetric(
+                  'Bookings', '$bookings', Icons.event_available_outlined),
+              _buildMiniMetric(
+                  'Completed', '$completed', Icons.task_alt_outlined),
+              _buildMiniMetric('Consultations', '$consultations',
+                  Icons.rate_review_outlined),
               _buildMiniMetric(
                 'Reviews',
-                reviews == 0 ? '0' : '$reviews (${(ratingSum / reviews).toStringAsFixed(1)} ★)',
+                reviews == 0
+                    ? '0'
+                    : '$reviews (${(ratingSum / reviews).toStringAsFixed(1)} ★)',
                 Icons.star_outline_rounded,
               ),
-              _buildMiniMetric('Scheduled Starts', '$scheduledStarts', Icons.calendar_today_outlined),
+              _buildMiniMetric('Scheduled Starts', '$scheduledStarts',
+                  Icons.calendar_today_outlined),
               _buildMiniMetric(
                 'Cancellation Rate',
-                bookings == 0 ? '—' : '${(cancelled / bookings * 100).toStringAsFixed(1)}%',
+                bookings == 0
+                    ? '—'
+                    : '${(cancelled / bookings * 100).toStringAsFixed(1)}%',
                 Icons.cancel_outlined,
               ),
             ],
@@ -1205,7 +1235,7 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
           else
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: DataTable(
+              child: ReportTable(table: DataTable(
                 columnSpacing: 22,
                 horizontalMargin: 16,
                 headingRowColor: WidgetStateProperty.all(
@@ -1312,7 +1342,7 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
                     ],
                   );
                 }).toList(),
-              ),
+              )),
             ),
         ],
       ),
@@ -1354,7 +1384,8 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: StatTile('$totalConsultations', 'Consultations published'),
+                child:
+                    StatTile('$totalConsultations', 'Consultations published'),
               ),
             ],
           ),
@@ -1398,7 +1429,8 @@ class _AdminCoachingAnalyticsState extends State<AdminCoachingAnalytics> {
           children: [
             Row(
               children: [
-                Expanded(child: StatTile('$total', 'Bookings created in range')),
+                Expanded(
+                    child: StatTile('$total', 'Bookings created in range')),
                 const SizedBox(width: 10),
                 Expanded(
                   child: StatTile(

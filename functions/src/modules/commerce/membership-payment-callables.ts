@@ -5,15 +5,19 @@ import { FirestoreStore } from '../../platform/firestore/firestore-store';
 import { requireVerifiedEmail } from '../../platform/auth-context';
 import { cancelMembershipBilling, membershipBillingView } from './membership-billing';
 import { DomainError } from '../../platform/errors';
+import { InputValidationError } from '../../platform/validation';
 import { coachCommandError } from '../coaching/coach-profile-callables';
 import { readCoachIdentity } from '../coaching/coach-identity-reader';
 import { BillplzSandboxGateway } from './billplz-sandbox';
 import { requireXenditCheckout, xenditGateway, xenditKey } from './xendit-payment-config';
-import { member, membershipOverview, membershipQuote, createMembershipPayment, readMembershipPayment, membershipRefund } from './membership-payment-service';
+import { member, membershipOverview, membershipQuote, createMembershipPayment, readMembershipPayment, cancelMembershipPayment, membershipRefund } from './membership-payment-service';
 
 import { MembershipCheckoutError } from './membership-plan-registry';
 export function membershipCommandError(error: unknown) {
   if (error instanceof MembershipCheckoutError) return new HttpsError(error.code, error.message, {reason: error.reason, checkoutCreated: false});
+  if (!(error instanceof DomainError) && !(error instanceof InputValidationError)) {
+    console.error('Unexpected membership command error', error);
+  }
   return coachCommandError(error);
 }
 const apiKey = defineSecret('BILLPLZ_SANDBOX_API_KEY');
@@ -49,6 +53,10 @@ export const createMembershipPaymentCommand = onCall({ enforceAppCheck: true, se
 export const getMembershipPaymentCommand = onCall({ enforceAppCheck: true, secrets: [apiKey, xenditKey] }, async r => {
   try {
     check(r.data);
+    if (r.data && typeof r.data === 'object' && (r.data as Record<string, unknown>).action === 'cancel') {
+      return await cancelMembershipPayment(store(), r.auth, r.data,
+        { get: id => legacyGateway().get(id) }, Date.now, readCoachIdentity, xenditGateway());
+    }
     return await readMembershipPayment(store(), r.auth, r.data,
       { get: id => legacyGateway().get(id) }, Date.now, readCoachIdentity,
       { get: id => xenditGateway().get(id) });

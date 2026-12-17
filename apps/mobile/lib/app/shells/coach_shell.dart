@@ -44,6 +44,7 @@ class _CoachShellState extends State<CoachShell> {
         _index = i;
         if (i == 1) _availabilityVisited = true;
         if (i == 0) _rosterVisited = true;
+        if (i == 2) _earningsVisited = true;
       });
     } finally {
       _selectingTab = false;
@@ -53,6 +54,7 @@ class _CoachShellState extends State<CoachShell> {
   CoachModule8Dependencies? _module8;
   late bool _availabilityVisited = widget.initialIndex == 1;
   late bool _rosterVisited = widget.initialIndex == 0;
+  late bool _earningsVisited = widget.initialIndex == 2;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -86,7 +88,9 @@ class _CoachShellState extends State<CoachShell> {
                       ? unavailable('Availability')
                       : const AvailabilityScreen(),
               widget.liveEarningsBuilder != null
-                  ? widget.liveEarningsBuilder!(context)
+                  ? (_earningsVisited
+                      ? widget.liveEarningsBuilder!(context)
+                      : const SizedBox.shrink())
                   : EarningsScreen(
                       connected: widget.restrictUnsupportedWorkflows),
               CoachAccountScreen(

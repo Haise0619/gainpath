@@ -14,7 +14,9 @@ class WorkoutHubAttempt {
       {required SessionScope scope,
       required PublishedRoutine routine,
       required List<RoutineCheckpoint> checkpoints,
-      Set<String> scheduledAttemptIds = const {}}) {
+      Set<String> scheduledAttemptIds = const {},
+      DateTime? now}) {
+    final asOf = now ?? DateTime.now();
     final days = routine.exercises.map((e) => e.dayNumber).toSet().toList()
       ..sort();
     final signature = routinePlanSignature(routine);
@@ -24,6 +26,7 @@ class WorkoutHubAttempt {
             c.routineId == routine.id &&
             c.planSignature == signature &&
             !scheduledAttemptIds.contains(c.id) &&
+            !c.startedBeforeMalaysiaDay(asOf) &&
             days.contains(c.day))
         .toList()
       ..sort((a, b) => b.updatedAtMicros.compareTo(a.updatedAtMicros));

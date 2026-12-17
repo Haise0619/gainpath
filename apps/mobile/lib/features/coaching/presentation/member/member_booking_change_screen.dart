@@ -96,10 +96,12 @@ class _ChangeState extends State<MemberBookingChangeScreen> {
   Future<void> _submit() async {
     if (!_current || _busy) return;
     if (_request == null) {
-      if (_reason.text.trim().isEmpty ||
-          widget.reschedule && _selected == null) {
-        setState(() => _message =
-            'Select a replacement time when rescheduling and enter a reason.');
+      if (_reason.text.trim().isEmpty) {
+        setState(() => _message = 'Enter a reason for this change.');
+        return;
+      }
+      if (widget.reschedule && _selected == null) {
+        setState(() => _message = 'Select a replacement session time.');
         return;
       }
       final confirmed = await showDialog<bool>(
@@ -250,7 +252,11 @@ class _ChangeState extends State<MemberBookingChangeScreen> {
                   'Same Coach, branch and duration. Original paid price retained. No second payment.'),
             ],
             const SizedBox(height: 16),
-            TextField(
+            TextFormField(
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                validator: (v) => (v ?? '').trim().isEmpty
+                    ? 'Enter a reason for this change.'
+                    : null,
                 controller: _reason,
                 enabled: !_busy && _request == null,
                 maxLength: 500,

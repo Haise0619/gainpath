@@ -57,3 +57,9 @@ abstract class RoutineTemplateRepository {
 abstract interface class RoutineArchivingRepository {
   Future<void> archive(RoutineBlueprint blueprint);
 }
+
+/// Permanently deletes a template after the server verifies its references.
+abstract interface class RoutineDeletionRepository {
+  bool canDeleteRoutine(RoutineBlueprint blueprint);
+  Future<void> deleteRoutine(RoutineBlueprint blueprint);
+}

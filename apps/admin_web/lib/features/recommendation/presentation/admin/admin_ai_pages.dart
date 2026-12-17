@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -148,7 +149,7 @@ class _AiContentPlannerPageState extends State<AiContentPlannerPage> {
           const SizedBox(height: 10),
           Text('${_result!['scope'] ?? ''}'),
           const SizedBox(height: 6),
-          const Text(
+          Text(
               'Suggestions use GainPath data. Web research is not enabled.'),
           _AiMetrics(value: _result!['ai']),
         ])),
@@ -239,8 +240,8 @@ class _PlannerCard extends StatelessWidget {
             FilledButton.icon(
                 onPressed: onApply,
                 icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Apply suggestion')),
-            TextButton(onPressed: onDismiss, child: const Text('Dismiss')),
+                label: Text('Apply suggestion')),
+            TextButton(onPressed: onDismiss, child: Text('Dismiss')),
           ]),
         ]));
   }
@@ -275,7 +276,7 @@ class _ExercisePlannerDetails extends StatelessWidget {
           Text('Distinct variant: ${draft['variantDifference']}'),
         ExpansionTile(
             tilePadding: EdgeInsets.zero,
-            title: const Text('Preview details'),
+            title: Text('Preview details'),
             children: [
               for (final (i, step)
                   in (draft['instructions'] as List? ?? []).indexed)
@@ -299,7 +300,7 @@ class _RoutinePlannerDetails extends StatelessWidget {
             '${(draft['exercises'] as List? ?? []).length} exercises · ${draft['equipment']}'),
         ExpansionTile(
             tilePadding: EdgeInsets.zero,
-            title: const Text('Preview details'),
+            title: Text('Preview details'),
             children: [
               for (final e in draft['exercises'] as List? ?? [])
                 ListTile(
@@ -323,7 +324,7 @@ class _ProgramPlannerDetails extends StatelessWidget {
             '${(draft['trainingDays'] as List? ?? []).length} training days per week · remaining days rest'),
         ExpansionTile(
             tilePadding: EdgeInsets.zero,
-            title: const Text('Preview details'),
+            title: Text('Preview details'),
             children: [
               for (final day in draft['trainingDays'] as List? ?? [])
                 ListTile(
@@ -570,8 +571,7 @@ class _AiMemberOutreachPageState extends State<AiMemberOutreachPage> {
             ),
             _MuscleGroupActivitySection(
               muscleGroups: (_analysis!['muscleGroups'] is Map)
-                  ? Map<String, dynamic>.from(
-                      _analysis!['muscleGroups'] as Map)
+                  ? Map<String, dynamic>.from(_analysis!['muscleGroups'] as Map)
                   : {},
             ),
             _ExistingRecommendationsSection(
@@ -650,8 +650,7 @@ class _SharedAnalysisToolbar extends StatelessWidget {
             runSpacing: 12,
             children: [
               ConstrainedBox(
-                constraints:
-                    const BoxConstraints(minWidth: 150, maxWidth: 190),
+                constraints: const BoxConstraints(minWidth: 150, maxWidth: 190),
                 child: _Period(
                   value: days,
                   enabled: !busy,
@@ -787,16 +786,12 @@ class _MemberDirectoryPanel extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     'Members',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.ink,
-                        ),
+                    style: AdminPageHeadingStyle.title(context),
                   ),
                 ],
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: searched ? AppColors.infoTint : AppColors.primaryTint,
                   borderRadius: BorderRadius.circular(10),
@@ -850,8 +845,8 @@ class _MemberDirectoryPanel extends StatelessWidget {
                             size: 15, color: AppColors.inkSoft),
                         splashRadius: 16,
                         padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(
-                            minWidth: 26, minHeight: 26),
+                        constraints:
+                            const BoxConstraints(minWidth: 26, minHeight: 26),
                         onPressed: onClearSearch,
                       ),
                     IconButton(
@@ -867,8 +862,8 @@ class _MemberDirectoryPanel extends StatelessWidget {
                               size: 16, color: AppColors.primary),
                       splashRadius: 16,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                          minWidth: 26, minHeight: 26),
+                      constraints:
+                          const BoxConstraints(minWidth: 26, minHeight: 26),
                       onPressed: busy ? null : onSearch,
                     ),
                     const SizedBox(width: 4),
@@ -887,8 +882,8 @@ class _MemberDirectoryPanel extends StatelessWidget {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(
-                      color: AppColors.primary, width: 1.5),
+                  borderSide:
+                      const BorderSide(color: AppColors.primary, width: 1.5),
                 ),
               ),
             ),
@@ -914,8 +909,8 @@ class _MemberDirectoryPanel extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Loading members...',
-                      style: TextStyle(
-                          fontSize: 11.5, color: AppColors.inkSoft),
+                      style:
+                          TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
                     ),
                   ),
                 ],
@@ -928,8 +923,8 @@ class _MemberDirectoryPanel extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.dangerTint,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                    color: AppColors.danger.withValues(alpha: 0.3)),
+                border:
+                    Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -954,8 +949,8 @@ class _MemberDirectoryPanel extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.successTint,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                    color: AppColors.success.withValues(alpha: 0.3)),
+                border:
+                    Border.all(color: AppColors.success.withValues(alpha: 0.3)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -977,7 +972,7 @@ class _MemberDirectoryPanel extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Search Results',
                   style: TextStyle(
                     fontSize: 12,
@@ -988,13 +983,13 @@ class _MemberDirectoryPanel extends StatelessWidget {
                 TextButton(
                   onPressed: onClearSearch,
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     visualDensity: VisualDensity.compact,
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text('Back to Top 10',
+                  child: Text('Back to Top 10',
                       style: TextStyle(fontSize: 11.5)),
                 ),
               ],
@@ -1003,7 +998,7 @@ class _MemberDirectoryPanel extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'Top 10 Most Active',
                   style: TextStyle(
                     fontSize: 12,
@@ -1161,7 +1156,7 @@ class _TopActiveMemberRow extends StatelessWidget {
                                 color: AppColors.primary,
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Selected member',
                                 style: TextStyle(
                                   fontSize: 9,
@@ -1235,6 +1230,15 @@ class _SearchResultRow extends StatelessWidget {
     final canAnalyze = member['canAnalyze'] != false;
     final initial = name.isNotEmpty ? name[0].toUpperCase() : 'M';
     final workouts = member['workouts'] as num?;
+    final reason =
+        member['reason'] is String ? (member['reason'] as String).trim() : '';
+    final resultMessage = isTest
+        ? 'TEST account · excluded from ranking'
+        : !canAnalyze
+            ? (reason.isNotEmpty
+                ? reason
+                : 'Analysis is unavailable for this member. Refresh the results and try again.')
+            : 'Available for analysis';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
@@ -1309,7 +1313,7 @@ class _SearchResultRow extends StatelessWidget {
                                 color: AppColors.primary,
                                 borderRadius: BorderRadius.circular(4),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Selected member',
                                 style: TextStyle(
                                   fontSize: 9,
@@ -1333,19 +1337,22 @@ class _SearchResultRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         )
                       else
-                        Text(
-                          isTest
-                              ? 'TEST account · excluded from ranking'
-                              : !canAnalyze
-                                  ? '${member['reason']}'
-                                  : 'Available for analysis',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isTest
-                                ? AppColors.warning
-                                : AppColors.inkSoft,
+                        Tooltip(
+                          message: resultMessage,
+                          waitDuration: const Duration(milliseconds: 400),
+                          showDuration: const Duration(seconds: 10),
+                          constraints: const BoxConstraints(maxWidth: 360),
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            resultMessage,
+                            maxLines: 1,
+                            style: TextStyle(
+                                fontSize: 11,
+                                color: isTest
+                                    ? AppColors.warning
+                                    : AppColors.inkSoft),
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
                     ],
                   ),
@@ -1358,9 +1365,8 @@ class _SearchResultRow extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   constraints:
                       const BoxConstraints(minWidth: 28, minHeight: 28),
-                  onPressed: (busy || !canAnalyze)
-                      ? null
-                      : () => onAnalyze(memberId),
+                  onPressed:
+                      (busy || !canAnalyze) ? null : () => onAnalyze(memberId),
                 ),
               ],
             ),
@@ -1748,7 +1754,7 @@ class _ExerciseActivitySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Exercise workout session counts. Represents recorded appearances in verified workouts.',
             style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
           ),
@@ -1802,9 +1808,10 @@ class _ExerciseActivitySection extends StatelessWidget {
                             color: AppColors.surfaceAlt,
                             alignment: Alignment.centerLeft,
                             child: FractionallySizedBox(
-                              widthFactor: (((e['count'] as num?)?.toInt() ?? 0) /
-                                      maxCount)
-                                  .clamp(0.04, 1.0),
+                              widthFactor:
+                                  (((e['count'] as num?)?.toInt() ?? 0) /
+                                          maxCount)
+                                      .clamp(0.04, 1.0),
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: AppColors.primary,
@@ -1845,8 +1852,8 @@ class _ExerciseActivitySection extends StatelessWidget {
               children: [
                 for (final r in routines.map(aiMap))
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceAlt,
                       borderRadius: BorderRadius.circular(8),
@@ -1925,8 +1932,7 @@ class _MuscleGroupActivitySection extends StatelessWidget {
     }
 
     final entries = muscleGroups.entries
-        .map((e) =>
-            MapEntry(e.key.toString(), (e.value as num?)?.toInt() ?? 0))
+        .map((e) => MapEntry(e.key.toString(), (e.value as num?)?.toInt() ?? 0))
         .toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
@@ -1964,8 +1970,7 @@ class _MuscleGroupActivitySection extends StatelessWidget {
                 ],
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: AppColors.primaryTint,
                   borderRadius: BorderRadius.circular(6),
@@ -1981,7 +1986,7 @@ class _MuscleGroupActivitySection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Distribution of completed workout sessions across targeted muscle groups.',
             style: TextStyle(fontSize: 12.5, color: AppColors.inkSoft),
           ),
@@ -2099,8 +2104,7 @@ class _ExistingRecommendationsSection extends StatelessWidget {
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           initiallyExpanded: false,
-          tilePadding:
-              const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
           leading: Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
@@ -2115,7 +2119,7 @@ class _ExistingRecommendationsSection extends StatelessWidget {
             spacing: 8,
             runSpacing: 4,
             children: [
-              const Text(
+              Text(
                 'Existing recommendations',
                 style: TextStyle(
                     fontWeight: FontWeight.w700,
@@ -2123,8 +2127,7 @@ class _ExistingRecommendationsSection extends StatelessWidget {
                     color: AppColors.ink),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(10),
@@ -2139,7 +2142,7 @@ class _ExistingRecommendationsSection extends StatelessWidget {
               ),
             ],
           ),
-          subtitle: const Text(
+          subtitle: Text(
             'Past recommendations issued to this member',
             style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
           ),
@@ -2232,7 +2235,7 @@ class _GenerateAiActionCard extends StatelessWidget {
                           ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'Generate AI recommendations tailored to member activity, goals, and eligible content.',
                       style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
                     ),
@@ -2245,8 +2248,7 @@ class _GenerateAiActionCard extends StatelessWidget {
           FilledButton.icon(
             onPressed: busy ? null : onGenerate,
             style: FilledButton.styleFrom(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
             ),
@@ -2258,7 +2260,7 @@ class _GenerateAiActionCard extends StatelessWidget {
                         strokeWidth: 2, color: Colors.white),
                   )
                 : const Icon(Icons.auto_awesome, size: 18),
-            label: const Text('Generate AI recommendations'),
+            label: Text('Generate AI recommendations'),
           ),
           if (error != null && nearGenerate)
             Padding(
@@ -2423,12 +2425,12 @@ class _RecommendationPreviewSection extends StatelessWidget {
                         actions: [
                           TextButton(
                               onPressed: () => Navigator.pop(context),
-                              child: const Text('Close')),
+                              child: Text('Close')),
                         ],
                       ),
                     ),
                     icon: const Icon(Icons.visibility_outlined, size: 18),
-                    label: const Text('Preview details'),
+                    label: Text('Preview details'),
                   ),
                 ],
               ),
@@ -2510,16 +2512,10 @@ class _OutreachWorkspace extends StatelessWidget {
                           children: [
                             Text(
                               'AI Member Outreach',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.ink,
-                                  ),
+                              style: AdminPageHeadingStyle.title(context),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
+                            Text(
                               'Review member activity, personalize recommendations and send selected guidance.',
                               style: TextStyle(
                                   fontSize: 13, color: AppColors.inkSoft),
@@ -2666,9 +2662,7 @@ class _AiMetrics extends StatelessWidget {
 
 class _OutreachImage extends StatefulWidget {
   const _OutreachImage(
-      {super.key,
-      required this.target,
-      required this.repository});
+      {super.key, required this.target, required this.repository});
   final Map<String, dynamic> target;
   final AdminAiRepository repository;
   @override

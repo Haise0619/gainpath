@@ -18,7 +18,8 @@ Future<void> resetPasswordFlow(BuildContext context, UserAccount user) async {
   final ok = await confirmDialog(
     context,
     title: 'Reset password for ${user.name}?',
-    message: 'They will get an email at ${user.email} with a link to set a new password. Their current password stops working once they do.',
+    message:
+        'They will get an email at ${user.email} with a link to set a new password. Their current password stops working once they do.',
     confirmLabel: 'Send reset link',
   );
   if (ok && context.mounted) {
@@ -27,7 +28,8 @@ Future<void> resetPasswordFlow(BuildContext context, UserAccount user) async {
 }
 
 /// AD-M11.3 — Suspend Gym Member Account.
-Future<void> suspendMemberFlow(BuildContext context, UserAccount user, VoidCallback onChanged) async {
+Future<void> suspendMemberFlow(
+    BuildContext context, UserAccount user, VoidCallback onChanged) async {
   final result = await showDialog<Map<String, String>>(
     context: context,
     builder: (ctx) => _SuspendMemberDialog(memberName: user.name),
@@ -36,23 +38,28 @@ Future<void> suspendMemberFlow(BuildContext context, UserAccount user, VoidCallb
     user.status = AccountStatus.suspended;
     onChanged();
     if (context.mounted) {
-      showToast(context, '${user.name} suspended (${result['duration']}) — ${result['reason']}.');
+      showToast(context,
+          '${user.name} suspended (${result['duration']}) — ${result['reason']}.');
     }
   }
 }
 
-Future<void> liftSuspensionFlow(BuildContext context, UserAccount user, VoidCallback onChanged) async {
+Future<void> liftSuspensionFlow(
+    BuildContext context, UserAccount user, VoidCallback onChanged) async {
   final ok = await confirmDialog(context,
-      title: 'Lift suspension for ${user.name}?', message: 'Their account regains full access immediately.');
+      title: 'Lift suspension for ${user.name}?',
+      message: 'Their account regains full access immediately.');
   if (ok) {
     user.status = AccountStatus.active;
     onChanged();
-    if (context.mounted) showToast(context, '${user.name} can access their account again.');
+    if (context.mounted)
+      showToast(context, '${user.name} can access their account again.');
   }
 }
 
 /// AD-M11.3 — Deactivate Coach Account.
-Future<void> deactivateCoachFlow(BuildContext context, UserAccount user, VoidCallback onChanged) async {
+Future<void> deactivateCoachFlow(
+    BuildContext context, UserAccount user, VoidCallback onChanged) async {
   final reason = await showDialog<String>(
     context: context,
     builder: (ctx) => _DeactivateCoachDialog(coachName: user.name),
@@ -61,23 +68,30 @@ Future<void> deactivateCoachFlow(BuildContext context, UserAccount user, VoidCal
     user.status = AccountStatus.deactivated;
     onChanged();
     if (context.mounted) {
-      showToast(context, '${user.name} deactivated. Upcoming sessions were cancelled and members notified.');
+      showToast(context,
+          '${user.name} deactivated. Upcoming sessions were cancelled and members notified.');
     }
   }
 }
 
 /// AD-M11.3 — Verify Coach Credentials.
-Future<void> verifyCoachFlow(BuildContext context, UserAccount user, VoidCallback onChanged) async {
-  await showDialog(context: context, builder: (ctx) => _VerifyCoachDialog(user: user));
+Future<void> verifyCoachFlow(
+    BuildContext context, UserAccount user, VoidCallback onChanged) async {
+  await showDialog(
+      context: context, builder: (ctx) => _VerifyCoachDialog(user: user));
   onChanged();
 }
 
 /// AD-M11.3 — Provision Coach Account.
-Future<void> provisionCoachFlow(BuildContext context, VoidCallback onChanged) async {
-  final created = await showDialog<bool>(context: context, builder: (ctx) => const _ProvisionCoachDialog());
+Future<void> provisionCoachFlow(
+    BuildContext context, VoidCallback onChanged) async {
+  final created = await showDialog<bool>(
+      context: context, builder: (ctx) => const _ProvisionCoachDialog());
   if (created == true) {
     onChanged();
-    if (context.mounted) showToast(context, 'Invitation sent — visible in the directory as Invited.');
+    if (context.mounted)
+      showToast(
+          context, 'Invitation sent — visible in the directory as Invited.');
   }
 }
 
@@ -109,22 +123,30 @@ class _SuspendMemberDialogState extends State<_SuspendMemberDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Suspend ${widget.memberName}?', style: Theme.of(context).textTheme.titleLarge),
+          Text('Suspend ${widget.memberName}?',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Future bookings are cancelled and gamification points are frozen while suspended.',
+          Text(
+              'Future bookings are cancelled and gamification points are frozen while suspended.',
               style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
             initialValue: _reason,
-            decoration: const InputDecoration(labelText: 'Violation reason', isDense: true),
-            items: _reasons.map((r) => DropdownMenuItem(value: r, child: Text(r))).toList(),
+            decoration: const InputDecoration(
+                labelText: 'Violation reason', isDense: true),
+            items: _reasons
+                .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                .toList(),
             onChanged: (v) => setState(() => _reason = v ?? _reason),
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
             initialValue: _duration,
-            decoration: const InputDecoration(labelText: 'Duration', isDense: true),
-            items: _durations.map((d) => DropdownMenuItem(value: d, child: Text(d))).toList(),
+            decoration:
+                const InputDecoration(labelText: 'Duration', isDense: true),
+            items: _durations
+                .map((d) => DropdownMenuItem(value: d, child: Text(d)))
+                .toList(),
             onChanged: (v) => setState(() => _duration = v ?? _duration),
           ),
           const SizedBox(height: 18),
@@ -139,9 +161,13 @@ class _SuspendMemberDialogState extends State<_SuspendMemberDialog> {
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-                  onPressed: () => Navigator.pop(context, {'reason': _reason, 'duration': _duration}),
-                  child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Suspend account', maxLines: 1)),
+                  style:
+                      FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                  onPressed: () => Navigator.pop(
+                      context, {'reason': _reason, 'duration': _duration}),
+                  child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Suspend account', maxLines: 1)),
                 ),
               ),
             ],
@@ -178,15 +204,20 @@ class _DeactivateCoachDialogState extends State<_DeactivateCoachDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Deactivate ${widget.coachName}?', style: Theme.of(context).textTheme.titleLarge),
+          Text('Deactivate ${widget.coachName}?',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Their profile is removed from the directory and upcoming sessions are cancelled.',
+          Text(
+              'Their profile is removed from the directory and upcoming sessions are cancelled.',
               style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 14),
           TextField(
             controller: _reason,
             maxLines: 2,
-            decoration: InputDecoration(labelText: 'Reason for deactivation', errorText: _error, isDense: true),
+            decoration: InputDecoration(
+                labelText: 'Reason for deactivation',
+                errorText: _error,
+                isDense: true),
           ),
           const SizedBox(height: 18),
           Row(
@@ -200,7 +231,8 @@ class _DeactivateCoachDialogState extends State<_DeactivateCoachDialog> {
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                  style:
+                      FilledButton.styleFrom(backgroundColor: AppColors.danger),
                   onPressed: () {
                     if (_reason.text.trim().isEmpty) {
                       setState(() => _error = 'A reason is required.');
@@ -208,7 +240,9 @@ class _DeactivateCoachDialogState extends State<_DeactivateCoachDialog> {
                     }
                     Navigator.pop(context, _reason.text.trim());
                   },
-                  child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Deactivate', maxLines: 1)),
+                  child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Deactivate', maxLines: 1)),
                 ),
               ),
             ],
@@ -246,7 +280,8 @@ class _ProvisionCoachDialogState extends State<_ProvisionCoachDialog> {
     setState(() => _triedSubmit = true);
     final formOk = _formKey.currentState?.validate() ?? false;
     if (!formOk || _branch == null) return;
-    context.read<UserAccountRepository>().users.add(UserAccount(_name.text.trim(), _email.text.trim(), 'Coach', AccountStatus.invited,
+    context.read<UserAccountRepository>().users.add(UserAccount(
+        _name.text.trim(), _email.text.trim(), 'Coach', AccountStatus.invited,
         branch: _branch, specialty: _specialty.text.trim()));
     Navigator.pop(context, true);
   }
@@ -272,22 +307,31 @@ class _ProvisionCoachDialogState extends State<_ProvisionCoachDialog> {
                 Expanded(
                   child: TextFormField(
                     controller: _name,
-                    decoration: const InputDecoration(labelText: 'Full name', isDense: true),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    decoration: const InputDecoration(
+                        labelText: 'Full name', isDense: true),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Enter the full name.'
+                        : null,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextFormField(
                     controller: _email,
-                    decoration: const InputDecoration(labelText: 'Work email', isDense: true),
+                    decoration: const InputDecoration(
+                        labelText: 'Work email', isDense: true),
                     validator: (v) {
                       final value = v?.trim() ?? '';
-                      if (value.isEmpty) return 'Required';
-                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value)) {
+                      if (value.isEmpty) return 'Enter the work email.';
+                      if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                          .hasMatch(value)) {
                         return 'Enter a valid email.';
                       }
-                      final taken = context.read<UserAccountRepository>().users.any((u) => u.email.toLowerCase() == value.toLowerCase());
+                      final taken = context
+                          .read<UserAccountRepository>()
+                          .users
+                          .any((u) =>
+                              u.email.toLowerCase() == value.toLowerCase());
                       if (taken) return 'Already registered.';
                       return null;
                     },
@@ -302,8 +346,11 @@ class _ProvisionCoachDialogState extends State<_ProvisionCoachDialog> {
                 Expanded(
                   child: TextFormField(
                     controller: _specialty,
-                    decoration: const InputDecoration(labelText: 'Specialty', isDense: true),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    decoration: const InputDecoration(
+                        labelText: 'Specialty', isDense: true),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Enter a specialty.'
+                        : null,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -313,9 +360,16 @@ class _ProvisionCoachDialogState extends State<_ProvisionCoachDialog> {
                     decoration: InputDecoration(
                       labelText: 'Branch',
                       isDense: true,
-                      errorText: _triedSubmit && _branch == null ? 'Required' : null,
+                      errorText: _triedSubmit && _branch == null
+                          ? 'Select a branch.'
+                          : null,
                     ),
-                    items: context.read<UserAccountRepository>().branches.map((b) => DropdownMenuItem(value: b.name, child: Text(b.name))).toList(),
+                    items: context
+                        .read<UserAccountRepository>()
+                        .branches
+                        .map((b) => DropdownMenuItem(
+                            value: b.name, child: Text(b.name)))
+                        .toList(),
                     onChanged: (v) => setState(() => _branch = v),
                   ),
                 ),
@@ -377,7 +431,8 @@ class _VerifyCoachDialogState extends State<_VerifyCoachDialog> {
       return;
     }
     if (_rejectReason.text.trim().isEmpty) {
-      setState(() => _reasonError = 'Enter a reason so the coach knows what to fix.');
+      setState(() =>
+          _reasonError = 'Enter a reason so the coach knows what to fix.');
       return;
     }
     widget.user.status = AccountStatus.rejected;
@@ -394,9 +449,11 @@ class _VerifyCoachDialogState extends State<_VerifyCoachDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Verify credentials', style: Theme.of(context).textTheme.titleLarge),
+          Text('Verify credentials',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('${user.name}  ·  ${user.email}', style: Theme.of(context).textTheme.bodyMedium),
+          Text('${user.name}  ·  ${user.email}',
+              style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 14),
           Container(
             height: 120,
@@ -409,10 +466,14 @@ class _VerifyCoachDialogState extends State<_VerifyCoachDialog> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.description_outlined, size: 30, color: AppColors.inkSoft),
+                  Icon(Icons.description_outlined,
+                      size: 30, color: AppColors.inkSoft),
                   SizedBox(height: 6),
                   Text('NASM-CPT-Certificate.pdf',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.inkSoft)),
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkSoft)),
                 ],
               ),
             ),
@@ -438,11 +499,13 @@ class _VerifyCoachDialogState extends State<_VerifyCoachDialog> {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.danger),
                   onPressed: _reject,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(_rejecting ? 'Confirm rejection' : 'Reject', maxLines: 1),
+                    child: Text(_rejecting ? 'Confirm rejection' : 'Reject',
+                        maxLines: 1),
                   ),
                 ),
               ),
@@ -450,7 +513,9 @@ class _VerifyCoachDialogState extends State<_VerifyCoachDialog> {
               Expanded(
                 child: FilledButton(
                   onPressed: _approve,
-                  child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Approve and publish', maxLines: 1)),
+                  child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Approve and publish', maxLines: 1)),
                 ),
               ),
             ],

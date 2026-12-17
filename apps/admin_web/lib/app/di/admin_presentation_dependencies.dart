@@ -1,3 +1,4 @@
+import 'legacy_fyp_admin_integration.dart';
 import 'dart:typed_data';
 import 'package:gainpath_domain/analytics.dart';
 import 'package:gainpath_domain/coaching.dart';
@@ -43,7 +44,7 @@ class AdminPresentationDependencies {
     ReportingGatewayFactory? reportingFactory,
   }) {
     final gateway = reportingFactory?.call(scope, isCurrent) ??
-        FirebaseAdminReportingGateway(scope: scope, isCurrent: isCurrent,unified:scope.datasetScope==null);
+        FirebaseAdminReportingGateway(scope: scope, isCurrent: isCurrent,unified: legacyFypAdminIntegration && scope.datasetScope == null);
 
     return AdminPresentationDependencies(
       reportingGateway: gateway,

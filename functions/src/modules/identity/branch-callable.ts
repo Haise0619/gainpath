@@ -1,3 +1,10 @@
+import { readPublishedRoutineCovers } from '../recommendation/published-routine-covers';
+import { getStorage } from 'firebase-admin/storage';
+import { adminCertificationDocument } from '../coaching/admin-certification-document';
+import { adminCoachReviews } from '../coaching/admin-coach-reviews';
+import { lookupBranchAddress } from './branch-address-geocoding';
+import { adminAccountAccess, adminAccountActions } from './admin-account-access';
+import { requireCurrentLifecycleIdentity } from './member-account-lifecycle-callables';
 import { getAuth } from 'firebase-admin/auth';
 import { provisionCoach } from './coach-provisioning';
 import { AggregateField, FieldPath, getFirestore } from 'firebase-admin/firestore';
@@ -20,6 +27,43 @@ export const branchManagementCommand = onCall({ region: 'asia-southeast1', enfor
   try {
     const db = getFirestore();
     const input = request.data;
+    if (input?.action === 'publishedRoutineCovers') {
+      requireVerifiedEmail(request.auth);
+      const org = requiredIdentifier(input.organizationId, 'organizationId');
+      return await new FirestoreStore(db).transact(async tx => {
+        await requireBookingOrganization(tx, org);
+        await currentBookingMembership(tx, org, request.auth!.uid);
+        return readPublishedRoutineCovers(tx, org, {schemaVersion:1,organizationId:org,routineIds:input.routineIds});
+      });
+    }
+    if (input?.action === 'coachCertificationDocument') return await adminCertificationDocument(new FirestoreStore(db), request.auth, input, async (path, generation) => {
+      const file = getStorage().bucket().file(path, {generation});
+      const [metadata] = await file.getMetadata();
+      const size = Number(metadata.size), contentType = metadata.contentType ?? '';
+      if (!Number.isSafeInteger(size) || size < 1 || size > 5 * 1024 * 1024) throw new HttpsError('failed-precondition', 'Document exceeds the preview limit or is empty.');
+      const [bytes] = await file.download({start:0,end:size-1,validation:false});
+      return {bytes,contentType};
+    });
+    if (input?.action === 'coachMemberReviews') return await adminCoachReviews(new FirestoreStore(db), request.auth, input, {
+      aggregate: async (org, coach) => {
+        const data = (await db.collection(`orgs/${org}/coaches/${coach}/reviews`)
+          .where('stars', '>=', 1).where('stars', '<=', 5)
+          .aggregate({count: AggregateField.count(), total: AggregateField.sum('stars')}).get()).data();
+        return {count:data.count,total:data.total};
+      },
+      latest: async (org, coach) => (await db.collection(`orgs/${org}/coaches/${coach}/reviews`)
+        .orderBy('reviewedAtMillis','desc').limit(10).get()).docs.map(doc => ({id:doc.id,data:doc.data()})),
+    });
+    if (input?.action === 'lookupBranchAddress') return await lookupBranchAddress(new FirestoreStore(db), request.auth, input);
+    if (adminAccountActions.has(input?.action)) {
+      const auth = getAuth();
+      const actor = await requireCurrentLifecycleIdentity(request.auth, uid => auth.getUser(uid));
+      return await adminAccountAccess(new FirestoreStore(db), actor, input, {
+        read: uid => auth.getUser(uid),
+        setDisabled: (uid, disabled) => auth.updateUser(uid, { disabled }),
+        revoke: uid => auth.revokeRefreshTokens(uid),
+      });
+    }
     if (input?.action === 'coachRosterAssignments') {
       requireVerifiedEmail(request.auth);
       const org = requiredIdentifier(input.organizationId, 'organizationId');
@@ -39,7 +83,7 @@ export const branchManagementCommand = onCall({ region: 'asia-southeast1', enfor
       requireVerifiedEmail(request.auth);
       return await provisionCoach(new FirestoreStore(db), getAuth(), request.auth!, input);
     }
-    if (input?.action === 'calendarEvents' || input?.action === 'calendarInsights') {
+    if (input?.action === 'calendarEvents' || input?.action === 'calendarInsights' || input?.action === 'calendarCoaches') {
       return await readOperationsCalendar(db, request.auth, input);
     }
     if (input?.action === 'memberAnnouncements') {

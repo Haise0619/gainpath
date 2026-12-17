@@ -168,6 +168,7 @@ class GroupClassCover extends StatelessWidget {
               ? _fallback
               : Image.network(
                   remoteUrl,
+                  key: ValueKey(remoteUrl),
                   fit: BoxFit.cover,
                   webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                   errorBuilder: (_, __, ___) => _fallback,

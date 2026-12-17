@@ -1,3 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import '../../../../infrastructure/firebase/firebase_password_actions.dart';
+import 'package:gainpath_admin_web/shared/validation/admin_input_validation.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:typed_data';
@@ -11,7 +14,9 @@ import 'package:gainpath_domain/gainpath_domain.dart' show AuthSession;
 /// details, notifications, and password — not something every staff member
 /// shares.
 class AdminSettingsScreen extends StatefulWidget {
-  const AdminSettingsScreen({super.key, this.liveSession, this.onSaved});
+  const AdminSettingsScreen(
+      {super.key, this.liveSession, this.onSaved, this.modal = false});
+  final bool modal;
   final AuthSession? liveSession;
   final VoidCallback? onSaved;
 
@@ -297,7 +302,20 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: _live ? AppBar(title: const Text('My account')) : null,
+      appBar: _live || widget.modal
+          ? AppBar(
+              automaticallyImplyLeading: !widget.modal,
+              title: const Text('My account'),
+              actions: [
+                  if (widget.modal)
+                    IconButton(
+                        tooltip: 'Close',
+                        onPressed: _saving || _picking
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close))
+                ])
+          : null,
       backgroundColor: Colors.transparent,
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(28, 24, 28, 40),
@@ -328,7 +346,12 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        TextField(
+                        TextFormField(
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          validator: (v) => _live
+                              ? AdminInputValidation.text(v, 'Full name', 80,
+                                  optional: true)
+                              : null,
                           controller: _name,
                           enabled:
                               !_live || (!_loading && !_saving && !_blocked),
@@ -357,8 +380,8 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                   if (_live)
                     const Padding(
                         padding: EdgeInsets.only(bottom: 8),
-                        child: Text(
-                            'In-app alerts appear under the Admin bell.')),
+                        child:
+                            Text('In-app alerts appear under the Admin bell.')),
                   Panel(
                     padding: EdgeInsets.zero,
                     child: Column(
@@ -417,16 +440,40 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     child: ListTile(
                       leading: const Icon(Icons.lock_outline_rounded),
                       title: const Text('Change password'),
-                      enabled: !_live,
-                      subtitle: _live
-                          ? const Text('Password changes are unavailable here.')
-                          : null,
+                      enabled: !_saving && !_picking && !_blocked,
+                      subtitle: const Text(
+                          'Verify your current password to set a new one.'),
                       trailing:
                           const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-                      onTap: _live
+                      onTap: _saving || _picking || _blocked
                           ? null
-                          : () =>
-                              showChangePasswordSheet(context, asDialog: true),
+                          : () {
+                              final session = widget.liveSession;
+                              if (session == null) {
+                                showChangePasswordSheet(context,
+                                    asDialog: true);
+                                return;
+                              }
+                              final user = FirebaseAuth.instance.currentUser;
+                              if (user == null ||
+                                  user.uid != session.scope.userId) {
+                                showToast(context,
+                                    'Your session changed. Sign in again.');
+                                return;
+                              }
+                              if (!user.providerData.any((provider) =>
+                                  provider.providerId == 'password')) {
+                                showToast(context,
+                                    'Manage your password with your sign-in provider.');
+                                return;
+                              }
+                              final actions =
+                                  FirebasePasswordActions(scope: session.scope);
+                              showChangePasswordSheet(context,
+                                  asDialog: true,
+                                  verifyCurrent: actions.verifyCurrent,
+                                  saveNew: actions.saveNew);
+                            },
                     ),
                   ),
                   const SizedBox(height: 20),

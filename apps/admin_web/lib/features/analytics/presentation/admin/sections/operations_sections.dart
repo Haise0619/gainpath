@@ -78,7 +78,7 @@ class UsageEngagementSection extends StatelessWidget {
                 Text(
                     live
                         ? 'Hourly session distribution — tracking unavailable'
-                        : 'Sessions started, by hour — illustrative, all platform activity',
+                        : 'Sessions started by hour · recorded platform activity',
                     style: Theme.of(context).textTheme.bodyMedium),
                 const SizedBox(height: 10),
                 SizedBox(

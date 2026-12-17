@@ -625,6 +625,54 @@ class _MembershipPaymentScreenState extends State<MembershipPaymentScreen>
     _timer = Timer(const Duration(seconds: 10), _check);
   }
 
+  Future<void> _cancel() async {
+    final repo = widget.repository;
+    if (_busy || !mounted || !repo.current) return;
+    if (repo is! CancellableMembershipPayment) return;
+    final cancellable = repo as CancellableMembershipPayment;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cancel pending payment?'),
+        content: const Text(
+          'This closes the current checkout so you can start a new payment or request a refund on an earlier payment. Do not cancel if you have already completed payment in your bank app.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep waiting'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Cancel payment'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || !widget.repository.current) return;
+    _timer?.cancel();
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final updated = await cancellable
+          .cancelPayment(_payment['transactionId'] as String);
+      if (mounted) {
+        setState(() => _payment = updated);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _message =
+            'Could not cancel this payment yet. Check payment status first.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
   Future<void> _open() async {
     final value = _payment['checkoutUrl'];
     if (value is! String) return;
@@ -729,6 +777,12 @@ class _MembershipPaymentScreenState extends State<MembershipPaymentScreen>
                 FilledButton(
                     onPressed: _busy ? null : _open,
                     child: const Text('Continue payment')),
+              if (widget.repository is CancellableMembershipPayment &&
+                  _payment['paymentStatus'] != 'cleared' &&
+                  ['creating', 'awaiting_payment'].contains(status))
+                OutlinedButton(
+                    onPressed: _busy ? null : _cancel,
+                    child: const Text('Cancel payment')),
               if (_payment['paymentStatus'] == 'cleared' &&
                   status == 'confirmed')
                 FilledButton(

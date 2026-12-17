@@ -61,8 +61,18 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
     try {
       final dt = DateTime.parse('${isoDate}T00:00:00Z');
       const months = [
-        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec'
       ];
       const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       return '${days[dt.weekday - 1]}, ${dt.day} ${months[dt.month - 1]} ${dt.year}';
@@ -137,20 +147,20 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
                 color: AppColors.primary,
               ),
               const SizedBox(width: 8),
-              Text(
-                _editingIndex == null
-                    ? 'New Time Window'
-                    : 'Edit Time Window',
+              Expanded(
+                  child: Text(
+                _editingIndex == null ? 'New Time Window' : 'Edit Time Window',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 14,
                   color: AppColors.primaryDark,
                 ),
-              ),
+              )),
             ],
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _branch,
             decoration: InputDecoration(
               labelText: 'Branch',
@@ -165,73 +175,103 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
             ),
             items: state.context!.assignedBranchIds
                 .map((b) => DropdownMenuItem(
-                    value: b, child: Text(widget.branchNames[b] ?? b)))
+                    value: b,
+                    child: Text(widget.branchNames[b] ?? b,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)))
                 .toList(),
             onChanged: enabled ? (b) => setState(() => _branch = b!) : null,
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<int>(
-                  initialValue: _start,
-                  decoration: InputDecoration(
-                    labelText: 'Start Time',
-                    prefixIcon: const Icon(Icons.schedule_rounded,
-                        size: 18, color: AppColors.primary),
-                    filled: true,
-                    fillColor: AppColors.surface,
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
-                  ),
-                  items: boundaries
-                      .take(boundaries.length - 1)
-                      .map((b) => DropdownMenuItem(
-                          value: b.atMillis, child: Text(b.label)))
-                      .toList(),
-                  onChanged: enabled
-                      ? (v) => setState(() {
-                            _start = v!;
-                            if (_end! <= _start!) {
-                              _end = boundaries
-                                  .firstWhere((b) => b.atMillis > _start!)
-                                  .atMillis;
-                            }
-                          })
-                      : null,
-                ),
+          const Text('Times in Malaysia (GMT+8)',
+              style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+          const SizedBox(height: 8),
+          LayoutBuilder(builder: (context, constraints) {
+            final startField = DropdownButtonFormField<int>(
+              isExpanded: true,
+              selectedItemBuilder: (context) => boundaries
+                  .take(boundaries.length - 1)
+                  .map((b) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                          b.label.replaceFirst(RegExp(r'\s+GMT.*$'), ''),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis)))
+                  .toList(),
+              initialValue: _start,
+              decoration: InputDecoration(
+                labelText: 'Start Time',
+                prefixIcon: const Icon(Icons.schedule_rounded,
+                    size: 18, color: AppColors.primary),
+                filled: true,
+                fillColor: AppColors.surface,
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
+              items: boundaries
+                  .take(boundaries.length - 1)
+                  .map((b) =>
+                      DropdownMenuItem(value: b.atMillis, child: Text(b.label)))
+                  .toList(),
+              onChanged: enabled
+                  ? (v) => setState(() {
+                        _start = v!;
+                        if (_end! <= _start!) {
+                          _end = boundaries
+                              .firstWhere((b) => b.atMillis > _start!)
+                              .atMillis;
+                        }
+                      })
+                  : null,
+            );
+            final endField = DropdownButtonFormField<int>(
+              isExpanded: true,
+              selectedItemBuilder: (context) => boundaries
+                  .where((b) => b.atMillis > _start!)
+                  .map((b) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                          b.label.replaceFirst(RegExp(r'\s+GMT.*$'), ''),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis)))
+                  .toList(),
+              key: ValueKey((_start, _end)),
+              initialValue: _end,
+              decoration: InputDecoration(
+                labelText: 'End Time',
+                prefixIcon: const Icon(Icons.schedule_rounded,
+                    size: 18, color: AppColors.primary),
+                filled: true,
+                fillColor: AppColors.surface,
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              ),
+              items: boundaries
+                  .where((b) => b.atMillis > _start!)
+                  .map((b) =>
+                      DropdownMenuItem(value: b.atMillis, child: Text(b.label)))
+                  .toList(),
+              onChanged: enabled ? (v) => setState(() => _end = v!) : null,
+            );
+            if (constraints.maxWidth < 300 ||
+                MediaQuery.textScalerOf(context).scale(14) > 18) {
+              return Column(
+                  children: [startField, const SizedBox(height: 12), endField]);
+            }
+            return Row(children: [
+              Expanded(child: startField),
               const SizedBox(width: 10),
-              Expanded(
-                child: DropdownButtonFormField<int>(
-                  key: ValueKey((_start, _end)),
-                  initialValue: _end,
-                  decoration: InputDecoration(
-                    labelText: 'End Time',
-                    prefixIcon: const Icon(Icons.schedule_rounded,
-                        size: 18, color: AppColors.primary),
-                    filled: true,
-                    fillColor: AppColors.surface,
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
-                  ),
-                  items: boundaries
-                      .where((b) => b.atMillis > _start!)
-                      .map((b) => DropdownMenuItem(
-                          value: b.atMillis, child: Text(b.label)))
-                      .toList(),
-                  onChanged: enabled ? (v) => setState(() => _end = v!) : null,
-                ),
-              ),
-            ],
-          ),
+              Expanded(child: endField)
+            ]);
+          }),
           const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               TextButton(
                 onPressed: () => setState(() => _editingDay = null),
@@ -264,8 +304,8 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
                     : null,
                 icon: Icon(_editingIndex == null ? Icons.add : Icons.check,
                     size: 16),
-                label:
-                    Text(_editingIndex == null ? 'Add Window' : 'Update Window'),
+                label: Text(
+                    _editingIndex == null ? 'Add Window' : 'Update Window'),
               ),
             ],
           ),
@@ -411,11 +451,11 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
                                     final prior =
                                         _shift(data.days.first.localDate, -7);
                                     controller.loadWeek(
-                                        firstLocalDate:
-                                            prior.compareTo(data.todayLocalDate) <
-                                                    0
-                                                ? data.todayLocalDate
-                                                : prior);
+                                        firstLocalDate: prior.compareTo(
+                                                    data.todayLocalDate) <
+                                                0
+                                            ? data.todayLocalDate
+                                            : prior);
                                   },
                             child: const Text('Previous 7 days')),
                         TextButton(
@@ -425,8 +465,8 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
                                     state.conflict ||
                                     data.writableThroughLocalDate == null ||
                                     _shift(data.days.first.localDate, 7)
-                                            .compareTo(
-                                                data.writableThroughLocalDate!) >
+                                            .compareTo(data
+                                                .writableThroughLocalDate!) >
                                         0
                                 ? null
                                 : () => controller.loadWeek(
@@ -544,8 +584,7 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
                                     widget.branchNames[entry.$2.branchId] ??
                                         entry.$2.branchId,
                                     style: const TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.inkSoft),
+                                        fontSize: 12, color: AppColors.inkSoft),
                                   ),
                                 ],
                               ),
@@ -563,10 +602,9 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
                               tooltip: 'Remove window',
                               onPressed: canEdit && !editing
                                   ? () {
-                                      final next =
-                                          List<DatedCoachWindow>.of(
-                                              state.windows)
-                                            ..removeAt(entry.$1);
+                                      final next = List<DatedCoachWindow>.of(
+                                          state.windows)
+                                        ..removeAt(entry.$1);
                                       controller.setWindows(next);
                                     }
                                   : null,
@@ -587,16 +625,14 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
                         Expanded(
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 12),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10)),
                             ),
-                            onPressed: canEdit &&
-                                    !editing &&
-                                    state.windows.length < 16
-                                ? () => _window(state)
-                                : null,
+                            onPressed:
+                                canEdit && !editing && state.windows.length < 16
+                                    ? () => _window(state)
+                                    : null,
                             icon: const Icon(Icons.add_rounded, size: 18),
                             label: const Text('Add window'),
                           ),
@@ -606,8 +642,7 @@ class _CoachSpecificDateSheetState extends State<CoachSpecificDateSheet> {
                           child: FilledButton(
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.primary,
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 12),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10)),
                             ),

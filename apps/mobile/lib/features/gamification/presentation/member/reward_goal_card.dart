@@ -409,14 +409,18 @@ class _RewardGoalCardState extends State<RewardGoalCard> {
     if (!repo.current) return;
     final generation = _generation;
     await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => RewardsRepositoryGuard(
-        repository: repo,
-        child: VerifiedRewardShopView(
-          repository: repo,
-          initialRewardId: id,
-          onBalanceChanged: widget.onBalanceChanged,
-        ),
-      ),
+      builder: (_) {
+        Widget shop(VerifiedRewardsRepository repository) =>
+            VerifiedRewardShopView(
+                repository: repository,
+                initialRewardId: id,
+                onBalanceChanged: widget.onBalanceChanged);
+        // The goal can rebuild after its wallet refresh. Pushed routes own their
+        // session host so its disposal cannot invalidate a confirmed voucher.
+        return repo.connected
+            ? RewardsFeatureHost(builder: shop)
+            : RewardsRepositoryGuard(repository: repo, child: shop(repo));
+      },
     ));
     if (mounted && generation == _generation && repo.current) await _load();
   }

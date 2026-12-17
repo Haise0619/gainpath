@@ -1,4 +1,5 @@
 export 'src/app_frame.dart';
+export 'src/shared/charts/chart_datum.dart';
 export 'src/backend_startup_error_app.dart';
 export 'src/theme.dart';
 export 'src/tokens/app_theme.dart';

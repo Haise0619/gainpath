@@ -1,0 +1,7 @@
+﻿Build Artifact Inventory (10 December 2026, Commit f81fb2d5d48857c75cb5f1b8491086fc4bcceba6)
+- build/app/outputs/flutter-apk/app-release.apk : 106,901,617 bytes (101.95 MB)
+- build/app/outputs/flutter-apk/app-profile.apk : 130,876,709 bytes (124.81 MB)
+- build/app/outputs/flutter-apk/app-debug.apk   : 236,357,808 bytes (225.41 MB)
+- apps/admin_web/build/web/                     : 51 files, 37,948,638 bytes (36.19 MB)
+- assets/models/pose_detection.tflite           : 2,959,046 bytes
+- assets/models/pose_landmark_full.tflite       : 6,440,512 bytes

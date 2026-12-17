@@ -1,9 +1,23 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import '../../application/admin_reporting_gateway.dart';
 import '../../application/business_dashboard_metrics.dart';
 import '../../application/admin_operational_metrics.dart';
 import 'original_report_data_widgets.dart';
+
+/// Restrained visual treatment scoped to Reports → Overview.
+class ReportOverviewTone extends InheritedWidget {
+  const ReportOverviewTone(
+      {super.key, required this.quiet, required super.child});
+  final bool quiet;
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReportOverviewTone>()?.quiet ??
+      false;
+  @override
+  bool updateShouldNotify(ReportOverviewTone oldWidget) =>
+      oldWidget.quiet != quiet;
+}
 
 /// Reusable Analytics Page Header.
 class AnalyticsPageHeader extends StatelessWidget {
@@ -13,6 +27,7 @@ class AnalyticsPageHeader extends StatelessWidget {
     required this.subtitle,
     required this.onRefresh,
     this.onExport,
+    this.onExportPdf,
     this.loading = false,
     this.exporting = false,
     this.exportEnabled = true,
@@ -23,6 +38,7 @@ class AnalyticsPageHeader extends StatelessWidget {
   final String subtitle;
   final VoidCallback? onRefresh;
   final VoidCallback? onExport;
+  final VoidCallback? onExportPdf;
   final bool loading;
   final bool exporting;
   final bool exportEnabled;
@@ -39,19 +55,12 @@ class AnalyticsPageHeader extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink,
-                      letterSpacing: -0.3,
-                    ),
+                style: AdminPageHeadingStyle.title(context),
               ),
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.inkSoft,
-                      height: 1.35,
-                    ),
+                style: AdminPageHeadingStyle.subtitle(context),
               ),
             ],
           ),
@@ -83,6 +92,15 @@ class AnalyticsPageHeader extends StatelessWidget {
                     )
                   : const Icon(Icons.refresh_rounded, size: 19),
             ),
+            if (onExportPdf != null) ...[
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                  onPressed: !exportEnabled || loading || exporting
+                      ? null
+                      : onExportPdf,
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
+                  label: const Text('Export PDF')),
+            ],
             if (onExport != null) ...[
               const SizedBox(width: 10),
               Tooltip(
@@ -175,7 +193,7 @@ class AnalyticsDateRangeToolbar extends StatelessWidget {
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
-            children: const [
+            children: [
               Icon(Icons.tune_rounded, size: 16, color: AppColors.inkSoft),
               SizedBox(width: 6),
               Text(
@@ -208,8 +226,7 @@ class AnalyticsDateRangeToolbar extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(999),
                 side: BorderSide(
-                  color:
-                      isSelected ? AppColors.primary : AppColors.hairline,
+                  color: isSelected ? AppColors.primary : AppColors.hairline,
                 ),
               ),
             );
@@ -228,12 +245,9 @@ class AnalyticsDateRangeToolbar extends StatelessWidget {
                   : 'Custom dates',
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: customRange != null
-                    ? FontWeight.w700
-                    : FontWeight.w500,
-                color: customRange != null
-                    ? AppColors.primary
-                    : AppColors.ink,
+                fontWeight:
+                    customRange != null ? FontWeight.w700 : FontWeight.w500,
+                color: customRange != null ? AppColors.primary : AppColors.ink,
               ),
             ),
             style: OutlinedButton.styleFrom(
@@ -250,8 +264,7 @@ class AnalyticsDateRangeToolbar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
               ),
               visualDensity: VisualDensity.compact,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
             onPressed: onPickCustomDates,
           ),
@@ -296,8 +309,7 @@ class AnalyticsDataScope extends StatelessWidget {
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-          childrenPadding:
-              const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
           leading: const Icon(
             Icons.info_outline_rounded,
             size: 18,
@@ -308,7 +320,7 @@ class AnalyticsDataScope extends StatelessWidget {
             spacing: 10,
             runSpacing: 4,
             children: [
-              const Text(
+              Text(
                 'Reporting period & coverage',
                 style: TextStyle(
                   fontSize: 13,
@@ -317,8 +329,7 @@ class AnalyticsDataScope extends StatelessWidget {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(999),
@@ -360,13 +371,14 @@ class AnalyticsDataScope extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Inclusion rules: Current organization account census independent of selected dates. Appointments by creation time; payment receipts by clearance time. Excludes review-associated and refunded transactions from cleared collection totals.',
+                  Text(
+                    'Active accounts are counted as of the latest refresh. Bookings use creation dates. Collections use payment clearance dates and exclude payments under review and completed refunds.',
                     style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.inkSoft,
-                        height: 1.45),
+                        fontSize: 11.5, color: AppColors.inkSoft, height: 1.45),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                      'Recorded payment values do not establish settlement, net income or payouts.'),
                   if (snapshot.unified != null) ...[
                     const SizedBox(height: 6),
                     Text(
@@ -419,28 +431,32 @@ class AnalyticsMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final emphasis = highlighted && !ReportOverviewTone.of(context);
     return Container(
       width: width,
       constraints: const BoxConstraints(minHeight: 116),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: highlighted
+        color: emphasis
             ? AppColors.primaryTint.withValues(alpha: 0.6)
             : AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: highlighted
+          color: emphasis
               ? AppColors.primary.withValues(alpha: 0.35)
               : AppColors.hairline,
-          width: highlighted ? 1.5 : 1.0,
+          width: emphasis ? 1.5 : 1.0,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: highlighted ? 0.04 : 0.015),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        boxShadow: ReportOverviewTone.of(context)
+            ? const []
+            : [
+                BoxShadow(
+                  color: AppColors.primary
+                      .withValues(alpha: emphasis ? 0.04 : 0.015),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -456,10 +472,9 @@ class AnalyticsMetricCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: highlighted
-                        ? AppColors.primaryDark
-                        : AppColors.inkSoft,
+                    fontWeight: FontWeight.w500,
+                    color:
+                        highlighted ? AppColors.primaryDark : AppColors.inkSoft,
                   ),
                 ),
               ),
@@ -468,7 +483,7 @@ class AnalyticsMetricCard extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: highlighted
+                  color: emphasis
                       ? AppColors.primary.withValues(alpha: 0.15)
                       : AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(8),
@@ -476,9 +491,7 @@ class AnalyticsMetricCard extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: 17,
-                  color: highlighted
-                      ? AppColors.primary
-                      : AppColors.inkSoft,
+                  color: emphasis ? AppColors.primary : AppColors.inkSoft,
                 ),
               ),
             ],
@@ -490,9 +503,9 @@ class AnalyticsMetricCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 24,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: highlighted ? AppColors.primary : AppColors.ink,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 0,
+              color: emphasis ? AppColors.primary : AppColors.ink,
               height: 1.1,
             ),
           ),
@@ -504,7 +517,7 @@ class AnalyticsMetricCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w500,
-              color: highlighted
+              color: emphasis
                   ? AppColors.primaryDark.withValues(alpha: 0.8)
                   : AppColors.inkSoft,
             ),
@@ -541,15 +554,17 @@ class AnalyticsChartCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.hairline),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        boxShadow: ReportOverviewTone.of(context)
+            ? const []
+            : [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.02),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
       ),
       padding: padding,
       child: Column(
@@ -570,7 +585,7 @@ class AnalyticsChartCard extends StatelessWidget {
                             title,
                             style: const TextStyle(
                               fontSize: 16,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w500,
                               color: AppColors.ink,
                             ),
                           ),
@@ -599,7 +614,7 @@ class AnalyticsChartCard extends StatelessWidget {
           const SizedBox(height: 16),
           child,
           if (footer != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             footer!,
           ],
         ],
@@ -631,7 +646,9 @@ class MemberWorkoutCoverageRing extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt.withValues(alpha: 0.45),
+        color: ReportOverviewTone.of(context)
+            ? AppColors.surface
+            : AppColors.surfaceAlt.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.hairline),
       ),
@@ -651,7 +668,9 @@ class MemberWorkoutCoverageRing extends StatelessWidget {
                     strokeWidth: 8,
                     strokeCap: StrokeCap.round,
                     backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                    color: AppColors.primary,
+                    color: ReportOverviewTone.of(context)
+                        ? AppColors.inkSoft
+                        : AppColors.primary,
                   ),
                 ),
                 FittedBox(
@@ -661,14 +680,16 @@ class MemberWorkoutCoverageRing extends StatelessWidget {
                     children: [
                       Text(
                         isLoading ? '…' : '$percentage%',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                          color: ReportOverviewTone.of(context)
+                              ? AppColors.inkSoft
+                              : AppColors.primary,
                           height: 1.0,
                         ),
                       ),
-                      const Text(
+                      Text(
                         'Coverage',
                         style: TextStyle(
                           fontSize: 9.5,
@@ -691,12 +712,12 @@ class MemberWorkoutCoverageRing extends StatelessWidget {
                   '$membersWithActivity of $totalActiveMembers active members',
                   style: const TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w500,
                     color: AppColors.ink,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Recorded workout activity in the selected period. Denominator reflects total active accounts.',
                   style: TextStyle(
                     fontSize: 11.5,
@@ -788,7 +809,8 @@ class MembershipPlanDistribution extends StatelessWidget {
                           Expanded(
                             flex: entry.value,
                             child: Container(
-                              color: _tierColors[entry.key] ?? AppColors.inkSoft,
+                              color:
+                                  _tierColors[entry.key] ?? AppColors.inkSoft,
                             ),
                           ),
                     ],
@@ -880,7 +902,7 @@ class AnalyticsAttentionPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: const [
+            children: [
               Icon(Icons.assignment_late_outlined,
                   size: 18, color: AppColors.warning),
               SizedBox(width: 8),
@@ -897,7 +919,7 @@ class AnalyticsAttentionPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Operational states requiring administrator oversight or follow-up.',
             style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
           ),
@@ -937,7 +959,7 @@ class AnalyticsAttentionPanel extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           'Appointment outcomes created in selected dates.',
                           style: TextStyle(
                             fontSize: 11.5,
@@ -977,9 +999,8 @@ class AnalyticsAttentionPanel extends StatelessWidget {
                         ? Icons.receipt_long_outlined
                         : Icons.check_circle_outline_rounded,
                     size: 20,
-                    color: reviewCount > 0
-                        ? AppColors.warning
-                        : AppColors.success,
+                    color:
+                        reviewCount > 0 ? AppColors.warning : AppColors.success,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -1076,7 +1097,7 @@ class AnalyticsQuickLinks extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Explore Detailed Reports',
             style: TextStyle(
               fontSize: 15,
@@ -1085,7 +1106,7 @@ class AnalyticsQuickLinks extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Drill down into domain-specific operational datasets.',
             style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
           ),
@@ -1113,8 +1134,8 @@ class AnalyticsQuickLinks extends StatelessWidget {
                           color: AppColors.primaryTint,
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Icon(link.$3,
-                            size: 18, color: AppColors.primary),
+                        child:
+                            Icon(link.$3, size: 18, color: AppColors.primary),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

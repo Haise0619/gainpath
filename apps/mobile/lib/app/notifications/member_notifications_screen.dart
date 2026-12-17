@@ -497,13 +497,66 @@ class _MemberNotificationsScreenState extends State<MemberNotificationsScreen> {
     return _items.where((i) => i.category == _selectedFilter).toList();
   }
 
+  int _unreadCountFor(NotificationCategoryFilter filter) {
+    final list = filter == NotificationCategoryFilter.all
+        ? _items
+        : _items.where((i) => i.category == filter);
+    return list.where((i) => i.isRead == false).length;
+  }
+
   Widget _buildCategoryChip(String label, NotificationCategoryFilter filter) {
     final selected = _selectedFilter == filter;
+    final unread = _unreadCountFor(filter);
+    final icon = _iconForCategory(filter);
+
     return ChoiceChip(
-      label: Text(label),
+      avatar: Icon(
+        icon,
+        size: 15,
+        color: selected ? AppColors.primary : AppColors.inkSoft,
+      ),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          if (unread > 0) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: selected ? AppColors.primary : const Color(0xFFEDE7FB),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$unread',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : AppColors.primary,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
       selected: selected,
-      selectedColor: AppColors.primaryTint,
+      showCheckmark: false,
+      backgroundColor: Colors.white,
+      selectedColor: const Color(0xFFF0E9FA),
+      side: BorderSide(
+        color: selected ? AppColors.primary : const Color(0xFFE2D6F6),
+        width: selected ? 1.2 : 1.0,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       labelStyle: TextStyle(
+        fontSize: 12.5,
         color: selected ? AppColors.primary : AppColors.ink,
         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
       ),
@@ -584,10 +637,13 @@ class _MemberNotificationsScreenState extends State<MemberNotificationsScreen> {
                       style: TextStyle(
                           color: AppColors.primary,
                           fontWeight: FontWeight.w700))),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
                 scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   children: [
                     _buildCategoryChip('All', NotificationCategoryFilter.all),
@@ -607,7 +663,7 @@ class _MemberNotificationsScreenState extends State<MemberNotificationsScreen> {
                 ),
               ),
             ),
-            const Divider(height: 1),
+            const Divider(height: 1, thickness: 1, color: AppColors.hairline),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(16),

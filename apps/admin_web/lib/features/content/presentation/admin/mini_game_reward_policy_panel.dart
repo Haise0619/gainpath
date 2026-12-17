@@ -25,11 +25,18 @@ class _MiniGameRewardPolicyPanelState extends State<MiniGameRewardPolicyPanel> {
   final _points = TextEditingController();
   final _limit = TextEditingController();
   final _cap = TextEditingController();
+  final _reachPoints = TextEditingController();
+  final _reachLimit = TextEditingController();
   late SessionScope _scope;
   MiniGameRewardPolicy? _policy;
   bool _expanded = false, _loading = false, _saving = false;
   bool _conflict = false, _invalidated = false;
   int _generation = 0;
+  String? _savedValues;
+  String get _values => [_cap, _points, _limit, _reachPoints, _reachLimit]
+      .map((c) => c.text.trim())
+      .join('|');
+  bool get _dirty => _savedValues != null && _values != _savedValues;
   String? _error, _success, _request, _signature;
 
   @override
@@ -55,6 +62,8 @@ class _MiniGameRewardPolicyPanelState extends State<MiniGameRewardPolicyPanel> {
       _points.clear();
       _limit.clear();
       _cap.clear();
+      _reachPoints.clear();
+      _reachLimit.clear();
     }
   }
 
@@ -64,6 +73,8 @@ class _MiniGameRewardPolicyPanelState extends State<MiniGameRewardPolicyPanel> {
     _points.dispose();
     _limit.dispose();
     _cap.dispose();
+    _reachPoints.dispose();
+    _reachLimit.dispose();
     super.dispose();
   }
 
@@ -89,6 +100,13 @@ class _MiniGameRewardPolicyPanelState extends State<MiniGameRewardPolicyPanel> {
     _points.text = '${game.points}';
     _limit.text = '${game.dailyClaimLimit}';
     _cap.text = '${policy.dailyPointsCap}';
+    final reach = policy.games
+            .where((g) => g.gameId == MiniGameContent.reachTapId)
+            .firstOrNull ??
+        const MiniGameRewardGame(gameId: MiniGameContent.reachTapId);
+    _reachPoints.text = '${reach.points}';
+    _reachLimit.text = '${reach.dailyClaimLimit}';
+    _savedValues = _values;
     _request = _signature = null;
     _conflict = false;
   }
@@ -134,14 +152,13 @@ class _MiniGameRewardPolicyPanelState extends State<MiniGameRewardPolicyPanel> {
     final baseline = _policy!;
     final policy =
         baseline.copyWith(dailyPointsCap: int.parse(_cap.text.trim()), games: [
-      for (final game in baseline.games)
-        if (game.gameId == MiniGameContent.supportedId)
-          MiniGameRewardGame(
-              gameId: game.gameId,
-              points: int.parse(_points.text.trim()),
-              dailyClaimLimit: int.parse(_limit.text.trim()))
-        else
-          game
+      MiniGameRewardGame(
+          points: int.parse(_points.text.trim()),
+          dailyClaimLimit: int.parse(_limit.text.trim())),
+      MiniGameRewardGame(
+          gameId: MiniGameContent.reachTapId,
+          points: int.parse(_reachPoints.text.trim()),
+          dailyClaimLimit: int.parse(_reachLimit.text.trim())),
     ]);
     final signature = jsonEncode({
       'baseRevision': baseline.revision,
@@ -220,6 +237,7 @@ class _MiniGameRewardPolicyPanelState extends State<MiniGameRewardPolicyPanel> {
                 child: TextFormField(
                     key: Key(keyName),
                     controller: controller,
+                    onChanged: (_) => setState(() => _success = null),
                     enabled: !_saving && !_conflict,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
@@ -236,6 +254,39 @@ class _MiniGameRewardPolicyPanelState extends State<MiniGameRewardPolicyPanel> {
                     })),
           ]));
 
+  Widget _gameSettings(String title, String prefix,
+          TextEditingController points, TextEditingController limit) =>
+      Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+              color: AppColors.surface,
+              border: Border.all(color: AppColors.hairline),
+              borderRadius: BorderRadius.circular(12)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            const Text('Reward for a completed eligible round',
+                style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+            const SizedBox(height: 20),
+            _number(
+                keyName: '$prefix-points',
+                label: 'Points per eligible round',
+                helper:
+                    'Fixed points per completed round, independent of score.',
+                controller: points,
+                maximum: 1000),
+            _number(
+                keyName: '$prefix-limit',
+                label: 'Rewarded rounds per game type',
+                helper:
+                    'Per day: 1 allows rewards; 0 disables rewards for this game.',
+                controller: limit,
+                maximum: 1,
+                invalid:
+                    'Enter 0 or 1. Each game type can reward once per day.'),
+          ]));
+
   @override
   Widget build(BuildContext context) {
     if (!_current) {
@@ -243,110 +294,134 @@ class _MiniGameRewardPolicyPanelState extends State<MiniGameRewardPolicyPanel> {
           child: Text(
               'This Admin session has ended. Reopen the policy with your current account.'));
     }
-    return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Panel(
-            child: ExpansionTile(
-                key: ObjectKey(widget.repository),
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(top: 16),
-                initiallyExpanded: _expanded,
-                title: const Text('Mini-game reward policy',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Points and daily limits',
-                    style: TextStyle(color: AppColors.primary)),
-                onExpansionChanged: (expanded) {
-                  setState(() => _expanded = expanded);
-                  if (expanded && _policy == null && !_loading) _load();
-                },
-                children: [
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text(
-                    'Set points per completed round and daily earning limits.'),
-                const SizedBox(height: 12),
-                const Text(
-                    'Mini-game points use the Member’s reward balance. Daily Check-in and Workout Rewards keep separate earning limits.'),
-                const SizedBox(height: 20),
-                if (_loading) const LinearProgressIndicator(),
-                if (_error != null) ...[
-                  Text(_error!,
-                      style: const TextStyle(color: AppColors.danger)),
-                  const SizedBox(height: 12),
-                ],
-                if (_success != null) ...[
-                  Text(_success!,
-                      style: const TextStyle(color: AppColors.primary)),
-                  const SizedBox(height: 12),
-                ],
-                if (_policy != null) ...[
-                  Text(_policy!.revision == 0
-                      ? 'Default settings'
-                      : 'Saved settings · revision ${_policy!.revision}'),
-                  const SizedBox(height: 8),
-                  const Text(
-                      'Limits reset by Malaysia calendar day (Asia/Kuala_Lumpur). The shared cap applies across all mini-game types.'),
-                  const SizedBox(height: 20),
-                  Form(
-                      key: _form,
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+    return Panel(
+        child: ExpansionTile(
+      key: ObjectKey(widget.repository),
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(top: 20),
+      initiallyExpanded: _expanded,
+      title: const Text('Mini-game reward policy',
+          style: TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: const Text('Points and daily limits',
+          style: TextStyle(color: AppColors.inkSoft)),
+      onExpansionChanged: (expanded) {
+        setState(() => _expanded = expanded);
+        if (expanded && _policy == null && !_loading) _load();
+      },
+      children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_loading) const LinearProgressIndicator(),
+          if (_error != null)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(_error!,
+                    style: const TextStyle(color: AppColors.danger))),
+          if (_success != null)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(_success!,
+                    style: const TextStyle(color: AppColors.success))),
+          if (_policy != null) ...[
+            Form(
+                key: _form,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                              color: AppColors.surfaceAlt,
+                              borderRadius: BorderRadius.circular(12)),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Shared daily limit',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium),
+                                const SizedBox(height: 4),
+                                const Text(
+                                    'One points cap across both games. Resets each day at midnight, Malaysia time.',
+                                    style: TextStyle(
+                                        color: AppColors.inkSoft,
+                                        fontSize: 13)),
+                                const SizedBox(height: 16),
+                                ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 440),
+                                    child: _number(
+                                        keyName: 'mini-game-cap',
+                                        label: 'Shared daily point cap',
+                                        helper:
+                                            '0 disables mini-game rewards. Check-in and workout limits are separate.',
+                                        controller: _cap,
+                                        maximum: 10000)),
+                              ])),
+                      const SizedBox(height: 20),
+                      LayoutBuilder(builder: (context, box) {
+                        final width = box.maxWidth >= 900
+                            ? (box.maxWidth - 16) / 2
+                            : box.maxWidth;
+                        return Wrap(spacing: 16, runSpacing: 16, children: [
+                          SizedBox(
+                              width: width,
+                              child: _gameSettings('Move & Catch', 'mini-game',
+                                  _points, _limit)),
+                          SizedBox(
+                              width: width,
+                              child: _gameSettings(
+                                  'Reach & Tap',
+                                  'mini-game-reach',
+                                  _reachPoints,
+                                  _reachLimit)),
+                        ]);
+                      }),
+                      const SizedBox(height: 20),
+                      const Divider(height: 1, color: AppColors.hairline),
+                      const SizedBox(height: 16),
+                      Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 16,
+                          runSpacing: 12,
                           children: [
-                            _number(
-                                keyName: 'mini-game-cap',
-                                label: 'Shared daily point cap',
-                                helper:
-                                    'Across all mini-games. 0 prevents mini-game rewards.',
-                                controller: _cap,
-                                maximum: 10000),
-                            const Text('Move & Catch',
-                                style: TextStyle(
-                                    color: AppColors.primary,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800)),
-                            const SizedBox(height: 16),
-                            _number(
-                                keyName: 'mini-game-points',
-                                label: 'Points per eligible round',
-                                helper:
-                                    'A fixed amount for a completed participation round; independent of game score.',
-                                controller: _points,
-                                maximum: 1000),
-                            _number(
-                                keyName: 'mini-game-limit',
-                                label: 'Rewarded rounds per game type',
-                                helper:
-                                    'Per Malaysia day. 1 allows one eligible round; 0 disables rewards for this game.',
-                                controller: _limit,
-                                maximum: 1,
-                                invalid:
-                                    'Enter 0 or 1. Each game type can reward once per day.'),
-                            FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                    minimumSize: const Size(48, 48),
-                                    padding: const EdgeInsets.all(16),
-                                    backgroundColor: AppColors.primary,
-                                    foregroundColor: Colors.white),
-                                onPressed: _saving || _loading || _conflict
-                                    ? null
-                                    : _save,
-                                icon: const Icon(Icons.save_outlined),
-                                label: const Text('Save settings')),
-                          ])),
-                ],
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        padding: const EdgeInsets.all(16)),
-                    onPressed: _saving || _loading ? null : _load,
+                            Text(
+                                _dirty
+                                    ? 'Unsaved changes'
+                                    : _policy!.revision == 0
+                                        ? 'Default settings'
+                                        : 'Saved settings',
+                                style: const TextStyle(
+                                    color: AppColors.inkSoft, fontSize: 13)),
+                            Wrap(spacing: 12, runSpacing: 12, children: [
+                              OutlinedButton.icon(
+                                  onPressed: _saving || _loading ? null : _load,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: const Text('Reload policy')),
+                              FilledButton.icon(
+                                  onPressed: _saving || _loading || _conflict
+                                      ? null
+                                      : _save,
+                                  icon: const Icon(Icons.save_outlined),
+                                  label: const Text('Save settings')),
+                            ]),
+                          ]),
+                    ])),
+          ] else if (!_loading)
+            Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                    onPressed: _load,
                     icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Reload policy')),
-                if (_saving) ...[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(
-                      semanticsLabel: 'Saving settings'),
-                ]
-              ])
-            ])));
+                    label: const Text('Reload policy'))),
+          if (_saving)
+            const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child:
+                    LinearProgressIndicator(semanticsLabel: 'Saving settings')),
+        ])
+      ],
+    ));
   }
 }

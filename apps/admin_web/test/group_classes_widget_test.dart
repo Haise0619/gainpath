@@ -121,6 +121,7 @@ void main() {
                 }
                 return {'url': 'https://example.invalid/cover.png'};
               case 'save':
+                expect((input['item'] as Map)['venue'], 'Yoga Hall');
                 savedDraftId = input['id'] as String;
                 return {};
               case 'publish':
@@ -179,6 +180,15 @@ void main() {
     await tester.enterText(description, 'Practice basic yoga.');
     await tester.tap(find.text('Next Step'));
     await tester.pumpAndSettle();
+    final venueSelector = find.byKey(const ValueKey('class-venue-selector'));
+    expect(
+        find.widgetWithText(TextFormField, 'Venue / Studio *'), findsNothing);
+    await tester.tap(venueSelector);
+    await tester.pumpAndSettle();
+    expect(find.text('Studio B'), findsOneWidget);
+    await tester.tap(find.text('Yoga Hall').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Yoga Hall'), findsWidgets);
     final instructorType = find.byType(SegmentedButton<bool>);
     final coach = find.byType(DropdownButtonFormField<String>).last;
     expect(find.text('Assign Coach *'), findsOneWidget);
@@ -243,6 +253,30 @@ void main() {
     expect(result.events.single.type, CalendarEventType.groupClass);
     expect(result.events.single.sourceId, 'strength');
     expect(result.events.single.description, contains('12/16 registered'));
+  });
+
+  testWidgets(
+      'class reports include future schedules by default and offer upcoming dates',
+      (tester) async {
+    addTearDown(await installFypOfflineFonts());
+    final requests = <Map<String, dynamic>>[];
+    await tester.pumpWidget(
+        MaterialApp(home: GroupClassAnalytics(call: (_, input) async {
+      requests.add(input);
+      return {
+        'classes': [first]
+      };
+    })));
+    await tester.pumpAndSettle();
+    expect(requests.single.containsKey('endAtMillis'), isFalse);
+    expect(find.text('All scheduled dates'), findsWidgets);
+    await tester.tap(find.text('Upcoming 30 days'));
+    await tester.pumpAndSettle();
+    expect(requests.last['endAtMillis'],
+        greaterThan(DateTime.now().millisecondsSinceEpoch));
+    expect(
+        requests.last['startAtMillis'], lessThan(requests.last['endAtMillis']));
+    expect(find.text('No registrations in this date range.'), findsNothing);
   });
 
   testWidgets('reports calculate rates from marked attendance only',
@@ -378,6 +412,7 @@ void main() {
     final scheduled = {
       ...first,
       'status': 'Scheduled',
+      'venue': 'Heritage Training Room',
       'startAtMillis': classStart.millisecondsSinceEpoch,
       'endAtMillis':
           classStart.add(const Duration(hours: 1)).millisecondsSinceEpoch,
@@ -409,6 +444,7 @@ void main() {
             writes.add(action);
             expect(input['id'], scheduled['id']);
             expect((input['item'] as Map)['openAtMillis'], newOpens);
+            expect((input['item'] as Map)['venue'], 'Heritage Training Room');
             return {};
           case 'publish':
             writes.add(action);
@@ -425,6 +461,27 @@ void main() {
     await tester.ensureVisible(edit);
     await tester.tap(edit);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('2. Schedule & Coach'));
+    await tester.pumpAndSettle();
+    for (final hour in ['9', '10']) {
+      await tester.tap(find.text('Class End Time (MYT)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Switch to text input mode'));
+      await tester.pumpAndSettle();
+      final timeFields = find.descendant(
+          of: find.byType(TimePickerDialog),
+          matching: find.byType(TextFormField));
+      await tester.enterText(timeFields.at(0), hour);
+      await tester.enterText(timeFields.at(1), '00');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Class end time must be later than the start time.'),
+          findsOneWidget);
+      expect(find.textContaining('-60 min'), findsNothing);
+    }
+    final venue = tester.widget<DropdownButtonFormField<String>>(
+        find.byKey(const ValueKey('class-venue-selector')));
+    expect(venue.initialValue, 'Heritage Training Room');
     await tester.tap(find.text('3. Registration'));
     await tester.pumpAndSettle();
     expect(find.text('Publish Class'), findsNothing);

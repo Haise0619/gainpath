@@ -217,6 +217,7 @@ class _CurlWorkoutRouteState extends State<CurlWorkoutRoute>
             'Single-arm curl · provisional tracking. Results stay on this device; cloud upload and rewards are unavailable.',
         resultBuilder: (summary) => ScopedSquatResult(
             summary: summary,
+            offerCheckIn: true,
             auth: context.read<AuthBloc>(),
             returnToRoutine: widget.launch.returnToRoutine));
   }

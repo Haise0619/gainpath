@@ -20,7 +20,7 @@ class FirebaseEquipmentImageStore implements EquipmentImageStore {
         '${scope.dataRootPath}/equipmentImages/${scope.userId}/$id');
     try {
       await ref.putData(
-          image.bytes, SettableMetadata(contentType: image.contentType));
+          image.copyBytes(), SettableMetadata(contentType: image.contentType));
       return await ref.getDownloadURL();
     } catch (_) {
       // SDK errors may contain object URLs. Never surface them to UI or logs.

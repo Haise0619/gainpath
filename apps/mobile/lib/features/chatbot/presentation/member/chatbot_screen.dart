@@ -165,6 +165,114 @@ class _ChatbotViewState extends State<_ChatbotView> {
     _openSavedAdvice();
   }
 
+  static const _quickAccessItems = [
+    (
+      id: 'coaches',
+      label: 'Coaches',
+      prompt: 'Which coaches are available?',
+      icon: Icons.person_search_rounded,
+    ),
+    (
+      id: 'meals',
+      label: 'Meal ideas',
+      prompt: 'Suggest a balanced, healthy meal.',
+      icon: Icons.restaurant_rounded,
+    ),
+    (
+      id: 'progress',
+      label: 'My progress',
+      prompt: 'How is my workout progress?',
+      icon: Icons.insights_rounded,
+    ),
+    (
+      id: 'membership',
+      label: 'Membership',
+      prompt: 'What does my membership include?',
+      icon: Icons.card_membership_rounded,
+    ),
+    (
+      id: 'health',
+      label: 'Healthy habits',
+      prompt: 'Suggest a few practical healthy daily habits.',
+      icon: Icons.spa_rounded,
+    ),
+  ];
+
+  void _openQuickPromptsSheet(BuildContext context, ChatState chat) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.auto_awesome_rounded,
+                      size: 20, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Quick prompts',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close_rounded,
+                        size: 20, color: AppColors.inkSoft),
+                    onPressed: () => Navigator.pop(sheetContext),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final item in _quickAccessItems)
+                    ActionChip(
+                      avatar:
+                          Icon(item.icon, size: 14, color: AppColors.primary),
+                      label: Text(item.label),
+                      backgroundColor: const Color(0xFFF0E9FA),
+                      side: const BorderSide(color: Color(0xFFE2D6F6)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999)),
+                      labelStyle: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        _controller.value = TextEditingValue(
+                          text: item.prompt,
+                          selection: TextSelection.collapsed(
+                              offset: item.prompt.length),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _send() {
     if (!context.read<ChatBloc>().state.canSend) return;
     final text = _controller.text.trim();
@@ -406,6 +514,7 @@ class _ChatbotViewState extends State<_ChatbotView> {
                         text: m.text,
                         fromUser: m.fromUser,
                         attachment: m.attachment,
+                        attachments: m.attachments,
                         isBookmarked: chat.savedAdvice
                             .contains(_adviceText(m.text, m.attachment)),
                         helpful: chat.ratings[m.id ?? m.text],
@@ -420,40 +529,163 @@ class _ChatbotViewState extends State<_ChatbotView> {
                     },
                   ),
           ),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _controller,
+            builder: (context, draft, _) {
+              final isKeyboardOpen =
+                  MediaQuery.of(context).viewInsets.bottom > 0;
+              final hasStarted = chat.messages.isNotEmpty;
+              // Before chatting: Show Quick Access chips above the message input.
+              // While typing (keyboard open) or after conversation starts: Automatically hide.
+              final showQuickAccess = !hasStarted && !isKeyboardOpen;
+
+              if (!showQuickAccess) return const SizedBox.shrink();
+
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    children: [
+                      for (final item in _quickAccessItems)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Tooltip(
+                            message: draft.text.trim().isEmpty
+                                ? item.prompt
+                                : 'Send or clear your current question first',
+                            child: ActionChip(
+                              key: ValueKey('chat-quick-${item.id}'),
+                              avatar: Icon(item.icon,
+                                  size: 14, color: AppColors.primary),
+                              label: Text(item.label),
+                              backgroundColor: const Color(0xFFF0E9FA),
+                              disabledColor: const Color(0xFFF0E9FA)
+                                  .withValues(alpha: 0.6),
+                              side: const BorderSide(color: Color(0xFFE2D6F6)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 4, vertical: 2),
+                              labelStyle: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              onPressed:
+                                  chat.canSend && draft.text.trim().isEmpty
+                                      ? () {
+                                          _controller.value = TextEditingValue(
+                                            text: item.prompt,
+                                            selection: TextSelection.collapsed(
+                                                offset: item.prompt.length),
+                                          );
+                                        }
+                                      : null,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
           Container(
             padding: EdgeInsets.fromLTRB(
-                12, 10, 12, 10 + MediaQuery.of(context).padding.bottom),
+                12, 8, 12, 8 + MediaQuery.of(context).padding.bottom),
             decoration: const BoxDecoration(
               color: AppColors.surface,
               border: Border(top: BorderSide(color: AppColors.hairline)),
             ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0E9FA),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFE2D6F6)),
+                    ),
+                    child: IconButton(
+                      tooltip: 'Quick prompts',
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(
+                        Icons.auto_awesome_rounded,
+                        color: AppColors.primary,
+                        size: 18,
+                      ),
+                      onPressed: chat.canSend
+                          ? () => _openQuickPromptsSheet(context, chat)
+                          : null,
+                    ),
+                  ),
+                ),
                 Expanded(
-                  child: TextField(
-                    enabled: chat.acknowledged && !chat.isLoading,
-                    minLines: 1,
-                    maxLines:
-                        MediaQuery.textScalerOf(context).scale(16) > 24 ? 3 : 5,
-                    maxLength: 2000,
-                    textCapitalization: TextCapitalization.sentences,
-                    controller: _controller,
-                    textInputAction: TextInputAction.newline,
-                    onSubmitted: (_) => _send(),
-                    decoration: const InputDecoration(
-                      hintText: 'Ask GainPath…',
-                      labelText: 'Your question',
-                      counterText: '',
-                      contentPadding:
-                          EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: const Color(0xFFE2D6F6)),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: TextField(
+                      enabled: chat.acknowledged && !chat.isLoading,
+                      minLines: 1,
+                      maxLines: MediaQuery.textScalerOf(context).scale(16) > 24
+                          ? 3
+                          : 5,
+                      maxLength: 2000,
+                      textCapitalization: TextCapitalization.sentences,
+                      controller: _controller,
+                      textInputAction: TextInputAction.newline,
+                      onSubmitted: (_) => _send(),
+                      style:
+                          const TextStyle(fontSize: 15, color: AppColors.ink),
+                      decoration: const InputDecoration(
+                        hintText: 'Ask GainPath…',
+                        hintStyle:
+                            TextStyle(color: AppColors.inkSoft, fontSize: 14.5),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        filled: false,
+                        fillColor: Colors.transparent,
+                        counterText: '',
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 10),
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                IconButton.filled(
-                  tooltip: 'Send message',
-                  onPressed: chat.canSend ? _send : null,
-                  icon: const Icon(Icons.arrow_upward_rounded),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 1),
+                  child: IconButton.filled(
+                    tooltip: 'Send message',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor:
+                          AppColors.hairline.withValues(alpha: 0.7),
+                      disabledForegroundColor:
+                          AppColors.inkSoft.withValues(alpha: 0.5),
+                      minimumSize: const Size(40, 40),
+                      padding: EdgeInsets.zero,
+                    ),
+                    onPressed: chat.canSend ? _send : null,
+                    icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+                  ),
                 ),
               ],
             ),
@@ -474,6 +706,7 @@ class _Bubble extends StatelessWidget {
       required this.text,
       required this.fromUser,
       this.attachment,
+      this.attachments = const [],
       this.isBookmarked = false,
       this.onToggleBookmark,
       this.helpful,
@@ -485,11 +718,15 @@ class _Bubble extends StatelessWidget {
   final bool fromUser, isBookmarked;
   final VoidCallback? onRetry;
   final ChatAttachment? attachment;
+  final List<ChatAttachment> attachments;
   final VoidCallback? onToggleBookmark;
   final bool? helpful;
   final ValueChanged<bool>? onRate;
   @override
   Widget build(BuildContext context) {
+    final richAttachments = attachments.isEmpty
+        ? [if (attachment != null) attachment!]
+        : attachments;
     final compactActions = MediaQuery.textScalerOf(context).scale(16) > 24;
     final reply = fromUser
         ? null
@@ -518,53 +755,57 @@ class _Bubble extends StatelessWidget {
                         style: const TextStyle(
                             fontSize: 16, height: 1.5, color: Colors.white)))
               else
-                AssistantReplyView(
-                    reply: reply!,
+                AssistantMessageReplyView(
+                    message: ChatMessage(text, false,
+                        attachments: richAttachments, sources: sources),
                     onRetry: onRetry,
                     onOpenFact: onOpenFact,
                     onReviewBooking: onReviewBooking),
-              if (attachment case EquipmentAttachment(:final equipment))
-                Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: _EquipmentCard(equipment: equipment)),
-              if (attachment case NearbyGymsAttachment(:final organizationId))
-                TextButton.icon(
-                  icon: const Icon(Icons.near_me_outlined),
-                  label: const Text('Find nearby gyms'),
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => BranchDirectoryPage(
-                      locate: locateNearbyGyms,
-                      request: (input) async {
-                        final result = await FirebaseFunctions.instanceFor(
-                                region: 'asia-southeast1')
-                            .httpsCallable('branchManagementCommand')
-                            .call({'organizationId': organizationId, ...input});
-                        return Map<String, dynamic>.from(result.data as Map);
-                      },
-                      openDirections: (uri) =>
-                          launchUrl(uri, mode: LaunchMode.externalApplication),
-                    ),
-                  )),
-                ),
-              if (attachment case BranchChatAttachment gym)
-                Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: _BranchChatCard(gym: gym)),
-              if (attachment
-                  case ProgressChartAttachment(
-                    :final title,
-                    :final unit,
-                    :final values,
-                    :final delta
-                  ))
-                Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: _ChartCard(
-                        title: title,
-                        unit: unit,
-                        values: values,
-                        delta: delta)),
+              for (final attachment in richAttachments) ...[
+                if (attachment case EquipmentAttachment(:final equipment))
+                  Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _EquipmentCard(equipment: equipment)),
+                if (attachment case NearbyGymsAttachment(:final organizationId))
+                  TextButton.icon(
+                    icon: const Icon(Icons.near_me_outlined),
+                    label: const Text('Find nearby gyms'),
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => BranchDirectoryPage(
+                        locate: locateNearbyGyms,
+                        request: (input) async {
+                          final result = await FirebaseFunctions.instanceFor(
+                                  region: 'asia-southeast1')
+                              .httpsCallable('branchManagementCommand')
+                              .call(
+                                  {'organizationId': organizationId, ...input});
+                          return Map<String, dynamic>.from(result.data as Map);
+                        },
+                        openDirections: (uri) => launchUrl(uri,
+                            mode: LaunchMode.externalApplication),
+                      ),
+                    )),
+                  ),
+                if (attachment case BranchChatAttachment gym)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _BranchChatCard(gym: gym)),
+                if (attachment
+                    case ProgressChartAttachment(
+                      :final title,
+                      :final unit,
+                      :final values,
+                      :final delta
+                    ))
+                  Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _ChartCard(
+                          title: title,
+                          unit: unit,
+                          values: values,
+                          delta: delta)),
+              ],
               if (onToggleBookmark != null)
                 Padding(
                     padding: EdgeInsets.only(

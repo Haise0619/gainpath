@@ -1,3 +1,5 @@
+import 'pair_chat_media.dart';
+
 class PairChatMessage {
   const PairChatMessage(
       {required this.id,
@@ -6,7 +8,9 @@ class PairChatMessage {
       required this.sentAtMillis,
       this.sourceBookingId,
       this.sourceBookingLabel,
-      this.orderKey});
+      this.orderKey,
+      this.attachment});
+  final PairChatAttachment? attachment;
   final String id, senderRole, text;
   final int sentAtMillis;
   final String? sourceBookingId;
@@ -40,7 +44,9 @@ class PairChatPage {
       required this.reason,
       required this.messages,
       this.context,
-      this.nextBefore});
+      this.nextBefore,
+      this.mediaSupported = false});
+  final bool mediaSupported;
   final String conversationId, peerId, peerName, reason;
   final int serverNowMillis;
   final bool canSend;
@@ -79,4 +85,25 @@ abstract interface class PairConversationRepository {
       required String requestId,
       required String text});
   Future<PairChatInboxPage> loadInbox({String? cursor});
+}
+
+abstract interface class PairChatMediaRepository {
+  Future<PairChatMediaReservation> reserveMedia(
+      {required String conversationId,
+      required String peerId,
+      required String requestId,
+      required PairChatMediaSelection file});
+  PairChatMediaTransfer<void> uploadMedia(PairChatMediaReservation reservation,
+      PairChatMediaSelection file, void Function(double) progress);
+  Future<PairChatPage> finalizeMedia(
+      {required String conversationId,
+      required String peerId,
+      required String reservationId,
+      required String caption});
+  Future<void> cancelMedia(
+      {required String conversationId,
+      required String peerId,
+      required String reservationId});
+  PairChatMediaTransfer<PairChatLocalMedia> downloadMedia(
+      PairChatAttachment attachment, void Function(double) progress);
 }

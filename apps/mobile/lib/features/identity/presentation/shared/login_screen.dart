@@ -122,12 +122,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _recover() async {
     if (const bool.fromEnvironment('ENABLE_PASSWORD_RECOVERY_OTP') &&
-        widget.onPasswordReset != null && widget.role != AppRole.admin) {
+        widget.onPasswordReset != null &&
+        widget.role != AppRole.admin) {
       final useLink = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(builder: (routeContext) => PasswordRecoveryScreen(
-          initialEmail: _email.text.trim(),
-          onEmailLink: () => Navigator.of(routeContext).pop(true),
-        )),
+        MaterialPageRoute(
+            builder: (routeContext) => PasswordRecoveryScreen(
+                  initialEmail: _email.text.trim(),
+                  onEmailLink: () => Navigator.of(routeContext).pop(true),
+                )),
       );
       if (!mounted || useLink != true) return;
     }
@@ -371,8 +373,7 @@ class _LoginScreenState extends State<LoginScreen> {
       errorText: errorText,
       filled: true,
       fillColor: const Color(0xFFF7F6FC),
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: Color(0xFFEDE9FE)),
@@ -438,6 +439,9 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.only(bottom: 14),
           child: TextField(
             controller: _name,
+            onChanged: (_) {
+              if (_nameError != null) setState(() => _nameError = null);
+            },
             textCapitalization: TextCapitalization.words,
             decoration: _fieldDecoration(
               hint: 'Full name',
@@ -451,6 +455,9 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       TextField(
         controller: _email,
+        onChanged: (_) {
+          if (_emailError != null) setState(() => _emailError = null);
+        },
         keyboardType: TextInputType.emailAddress,
         decoration: _fieldDecoration(
           hint: 'Email address',
@@ -846,8 +853,7 @@ class _LoginScreenState extends State<LoginScreen> {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.shield_outlined,
-                    size: 13, color: Color(0xFF9CA3AF)),
+                Icon(Icons.shield_outlined, size: 13, color: Color(0xFF9CA3AF)),
                 SizedBox(width: 6),
                 Flexible(
                   child: Text(

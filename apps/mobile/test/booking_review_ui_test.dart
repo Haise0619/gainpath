@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gainpath_domain/coaching.dart' show BookingReviewRepository, BookingReviewResult;
+import 'package:gainpath_domain/coaching.dart'
+    show BookingReviewRepository, BookingReviewResult;
 import 'package:gainpath_domain/gainpath_domain.dart';
 import 'package:gainpath_mobile/features/coaching/presentation/shared/live_booking_list_view.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -119,6 +120,14 @@ void main() {
         find.byType(TextField), 'Fantastic session with thorough form cues!');
     await tester.pumpAndSettle();
 
+    expect(
+        tester
+            .widget<ElevatedButton>(
+                find.widgetWithText(ElevatedButton, 'Submit review'))
+            .onPressed,
+        isNull);
+    await tester.tap(find.byTooltip('Rate 5 out of 5'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Submit review'));
     await tester.pumpAndSettle();
 
@@ -130,7 +139,7 @@ void main() {
     expect(reviewRepo.lastStars, 5);
     expect(reviewRepo.lastReviewText,
         'Fantastic session with thorough form cues!');
-    expect(
-        find.text('Review submitted. Thank you for your feedback!'), findsOneWidget);
+    expect(find.text('Review submitted. Thank you for your feedback!'),
+        findsOneWidget);
   });
 }

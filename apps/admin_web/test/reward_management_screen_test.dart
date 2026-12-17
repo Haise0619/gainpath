@@ -15,7 +15,22 @@ import 'package:gainpath_ui/gainpath_ui.dart';
 import '../../../test_support/fyp_render_support.dart';
 import 'support/module13_demo_render.dart' show loadDemoRenderFonts;
 
-class _Repo implements RewardManagementRepository, RewardMediaRepository {
+const _deletionCandidate = PublishedReward(
+    itemId: 'voucher-item',
+    title: 'Training towel voucher',
+    pointCost: 50,
+    stock: 3,
+    revision: 1,
+    active: true,
+    validityDays: 7,
+    conditions: 'Terms',
+    collectionInstructions: 'Reception');
+
+class _Repo
+    implements
+        RewardManagementRepository,
+        RewardMediaRepository,
+        RewardDeletionRepository {
   @override
   bool current = true;
   int allocations = 0;
@@ -25,6 +40,8 @@ class _Repo implements RewardManagementRepository, RewardMediaRepository {
   Future<RewardShopAdministration> Function()? read;
   List<PublishedReward> items = [];
   int removals = 0;
+  int deletions = 0;
+  bool deletionBlocked = false;
   int uploads = 0;
   bool uploadFails = false;
   @override
@@ -85,6 +102,20 @@ class _Repo implements RewardManagementRepository, RewardMediaRepository {
       required String requestId,
       required int baseItemRevision}) async {
     removals++;
+  }
+
+  @override
+  Future<void> deleteReward(
+      {required String itemId,
+      required String requestId,
+      required int baseItemRevision}) async {
+    deletions++;
+    if (deletionBlocked) {
+      throw const RewardDeleteFailure(
+          'This reward has redemption records. Archive it to preserve vouchers.',
+          hasRedemptions: true);
+    }
+    items = items.where((item) => item.itemId != itemId).toList();
   }
 
   @override
@@ -503,8 +534,8 @@ void main() {
         value: _Picker(),
         child: MaterialApp(home: RewardManagementScreen(repository: repo))));
     await tester.pumpAndSettle();
-    expect(find.text('Removed'), findsOneWidget);
-    expect(find.text('Remove from shop'), findsNothing);
+    expect(find.text('Archived'), findsOneWidget);
+    expect(find.text('Archive'), findsNothing);
     await tester.ensureVisible(find.text('Edit reward'));
     await tester.tap(find.text('Edit reward'));
     await tester.pumpAndSettle();
@@ -521,6 +552,42 @@ void main() {
     expect(repo.saves.single['stockToAdd'], 0);
     expect(repo.saves.single['baseItemRevision'], 4);
     expect(repo.allocations, 0);
+  });
+  testWidgets('Reward Delete confirms and removes an unredeemed catalog entry',
+      (tester) async {
+    final repo = _Repo()..items = [_deletionCandidate];
+    await tester.pumpWidget(
+        MaterialApp(home: RewardManagementScreen(repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Delete reward'));
+    await tester.tap(find.byTooltip('Delete reward'));
+    await tester.pumpAndSettle();
+    expect(repo.deletions, 0);
+    await tester.tap(find.text('Delete permanently'));
+    await tester.pumpAndSettle();
+    expect(repo.deletions, 1);
+    expect(find.text(_deletionCandidate.title), findsNothing);
+  });
+  testWidgets('Reward Delete shows the redemption reason and offers Archive',
+      (tester) async {
+    final repo = _Repo()
+      ..deletionBlocked = true
+      ..items = [_deletionCandidate];
+    await tester.pumpWidget(
+        MaterialApp(home: RewardManagementScreen(repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Delete reward'));
+    await tester.tap(find.byTooltip('Delete reward'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete permanently'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('This reward has redemption records.'),
+        findsWidgets);
+    expect(repo.removals, 0);
+    await tester.tap(find.descendant(
+        of: find.byType(AdminDialog), matching: find.text('Archive')));
+    await tester.pumpAndSettle();
+    expect(repo.removals, 1);
   });
   testWidgets(
       'all information is created in one action with stable retry identity',

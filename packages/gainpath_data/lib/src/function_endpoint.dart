@@ -98,8 +98,12 @@ class FunctionEndpointSelector {
     final singaporeCommands = _singaporeCommands();
     // These new Module 13 APIs have no legacy US deployment. Global rollback
     // switches for older callables must not send their clients to a 404.
-    if (const {'module13MemberCommand', 'module13AdminCommand'}
-        .contains(name)) {
+    if (const {
+      'module13MemberCommand',
+      'module13AdminCommand',
+      'pairChatMediaCommand',
+      'memberMeasurementsCommand'
+    }.contains(name)) {
       return FunctionEndpoint(name, 'asia-southeast1');
     }
     const replacements = {

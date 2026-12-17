@@ -215,6 +215,7 @@ class _CalfRaiseWorkoutRouteState extends State<CalfRaiseWorkoutRoute>
             'Standing calf raise · provisional tracking. Results stay on this device; cloud upload and rewards are unavailable.',
         resultBuilder: (summary) => ScopedSquatResult(
             summary: summary,
+            offerCheckIn: true,
             auth: context.read<AuthBloc>(),
             returnToRoutine: widget.launch.returnToRoutine));
   }

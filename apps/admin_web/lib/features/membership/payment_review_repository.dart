@@ -8,14 +8,18 @@ typedef PaymentReviewCall = Future<Map<String, dynamic>> Function(
     String, Map<String, dynamic>);
 
 class PaymentReviewException implements Exception {
-  const PaymentReviewException(this.code);
+  const PaymentReviewException(this.code, [this.message]);
   final String code;
+  final String? message;
   @override
   String toString() {
     switch (code) {
       case 'permission-denied':
         return 'This Admin session is no longer authorized. Sign in again.';
       case 'failed-precondition':
+        if (message != null && message!.trim().isNotEmpty) {
+          return message!.trim();
+        }
         return 'Payment review state changed or order ID required. Refresh the record before retrying.';
       case 'invalid-argument':
         return 'Invalid payment review request. Check the entered details and retry.';
@@ -396,7 +400,7 @@ class FirebasePaymentReviewRepository implements PaymentReviewRepository {
       return response;
     } on FirebaseFunctionsException catch (e) {
       _check();
-      throw PaymentReviewException(e.code);
+      throw PaymentReviewException(e.code, e.message);
     } catch (_) {
       _check();
       rethrow;

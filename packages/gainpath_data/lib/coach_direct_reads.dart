@@ -1,5 +1,6 @@
 import 'package:gainpath_domain/gainpath_domain.dart' show SessionScope;
 import 'package:gainpath_domain/identity.dart' show CoachRepositoryException;
+import 'src/function_endpoint.dart' show InFlightRead;
 
 /// Scoped direct reads; existing SDK/repository injection remains available.
 /// The production Rules and server-owned scope attestations enforce authority.
@@ -19,13 +20,16 @@ class CoachDirectReads {
   CoachDirectReads(
       {required this.scope,
       required this.gateway,
-      required this.checkSession}) {
+      required this.checkSession,
+      this.refreshScope}) {
     _identifier(scope.userId);
     _identifier(scope.organizationId);
   }
   final SessionScope scope;
   final CoachDirectReadGateway gateway;
   final void Function() checkSession;
+  final Future<void> Function()? refreshScope;
+  final _scopeRefresh = InFlightRead<void>();
   static final _id = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
   static final _certificationId = RegExp(r'^[a-f0-9]{32}$');
   static void _identifier(String value) {
@@ -35,6 +39,20 @@ class CoachDirectReads {
   }
 
   Future<T> _read<T>(Future<T> Function(CoachReadSnapshot) action) async {
+    try {
+      return await _readOnce(action);
+    } on CoachRepositoryException catch (error) {
+      final refresh = refreshScope;
+      if (error.code != 'permission-denied' || refresh == null) rethrow;
+      checkSession();
+      // The callable only refreshes the proof. The data still comes from
+      // a new server snapshot under the same Firestore Rules.
+      await _scopeRefresh.run('coachReadScope', refresh);
+      return _readOnce(action);
+    }
+  }
+
+  Future<T> _readOnce<T>(Future<T> Function(CoachReadSnapshot) action) async {
     checkSession();
     final value = await gateway.transact((snapshot) async {
       checkSession();

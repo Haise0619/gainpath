@@ -26,6 +26,14 @@ class TestCallable implements HttpsCallable {
 
 void main() {
   test(
+      'new media and measurement services cannot fall back to undeployed US endpoints',
+      () {
+    const endpoints = FunctionEndpointSelector(callablesRegion: 'us-central1');
+    for (final name in ['pairChatMediaCommand', 'memberMeasurementsCommand']) {
+      expect(endpoints.forCommand(name).region, 'asia-southeast1');
+    }
+  });
+  test(
       'assigned accounts never route unsupported writes to canonical Functions',
       () async {
     final functions = RecordingFunctions();

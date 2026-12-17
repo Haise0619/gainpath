@@ -1,3 +1,4 @@
+import 'package:gainpath_mobile/features/recommendation/presentation/member/recommendation_content_card.dart';
 import 'package:gainpath_mobile/features/recommendation/presentation/member/recommendation_presentation_copy.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -88,6 +89,58 @@ void main() {
     expect(calls, 2);
     await t.pumpWidget(const SizedBox());
     await updates.close();
+  });
+  testWidgets('returning Home retains usable cards during a pending refresh',
+      (t) async {
+    var visible = true;
+    Completer<MemberRecommendationPage>? pending;
+    final repo = RpcMemberRecommendationRepository(
+        scope: scope,
+        isCurrent: () => true,
+        invoke: (_) async => memberDetail());
+    final record =
+        MemberRecommendationDetail.parse(memberDetail(), 'gym1', 'r1');
+    var calls = 0;
+    Widget screen() => MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: MemberRecommendationsView(
+                    repository: repo,
+                    visible: visible,
+                    isCurrent: () => true,
+                    onOpenTarget: (_, __) async {},
+                    loadPage: ({required bool history, String? afterId}) async {
+                      calls++;
+                      return pending?.future ??
+                          MemberRecommendationPage(records: [record]);
+                    }))));
+    await t.pumpWidget(screen());
+    await t.pumpAndSettle();
+    expect(calls, 1);
+    expect(
+        t
+            .widget<RecommendationContentCard>(
+                find.byType(RecommendationContentCard))
+            .busy,
+        false);
+    visible = false;
+    await t.pumpWidget(screen());
+    pending = Completer<MemberRecommendationPage>();
+    visible = true;
+    await t.pumpWidget(screen());
+    await t.pump();
+    expect(calls, 2);
+    expect(find.text('Coach Alex'), findsOneWidget);
+    expect(
+        t
+            .widget<RecommendationContentCard>(
+                find.byType(RecommendationContentCard))
+            .busy,
+        false);
+    pending.complete(MemberRecommendationPage(records: [record]));
+    await t.pumpAndSettle();
+    expect(find.text('Coach Alex'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
   testWidgets('returning Home discovers a delayed automatic delivery',
       (t) async {
@@ -189,8 +242,7 @@ void main() {
     await expectLater(load, throwsA(isA<MemberRecommendationUnavailable>()));
   });
   for (final width in [320.0, 360.0, 390.0]) {
-    testWidgets('delivered feed at $width and 200 percent',
-        (t) async {
+    testWidgets('delivered feed at $width and 200 percent', (t) async {
       t.view.physicalSize = Size(width, 844);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);

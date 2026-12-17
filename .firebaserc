@@ -2,6 +2,14 @@
   "projects": {
     "dev": "gainpath-0619"
   },
-  "targets": {},
+  "targets": {
+    "gainpath-0619": {
+      "hosting": {
+        "admin": [
+          "gainpath-admin-0619"
+        ]
+      }
+    }
+  },
   "etags": {}
 }

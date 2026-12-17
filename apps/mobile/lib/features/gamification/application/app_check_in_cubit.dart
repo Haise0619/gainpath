@@ -47,7 +47,11 @@ class AppCheckInCubit extends Cubit<AppCheckInState> {
     final generation = ++_generation;
     _claiming = claim;
     emit(AppCheckInState(
-        status: claim ? state.status : AppCheckInStatus.loading,
+        // Refresh confirmed data in place; only the first load needs a skeleton.
+        // Preserve error/unavailable states until a successful server response.
+        status: claim || state.snapshot != null
+            ? state.status
+            : AppCheckInStatus.loading,
         snapshot: state.snapshot,
         claiming: claim));
     try {
@@ -62,9 +66,14 @@ class AppCheckInCubit extends Cubit<AppCheckInState> {
         throw const FormatException('Check-in scope changed');
       }
       final awardedPoints = claim && result.awarded
-          ? result.snapshot.recentClaims
-              .firstWhere((receipt) => receipt.date == result.snapshot.today)
-              .points
+          ? () {
+              for (final receipt in result.snapshot.recentClaims) {
+                if (receipt.date == result.snapshot.today) {
+                  return receipt.points;
+                }
+              }
+              return result.snapshot.pointsPerClaim;
+            }()
           : null;
       emit(AppCheckInState(
           status: AppCheckInStatus.ready,

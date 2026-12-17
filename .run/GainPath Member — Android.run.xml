@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="GainPath Member — Android" type="FlutterRunConfigurationType" factoryName="Flutter">
+    <option name="additionalArgs" value="--profile --dart-define=GAINPATH_RECOMMENDATIONS_ENABLED=true --dart-define=USE_FIREBASE_EMULATORS=false --dart-define=APP_CHECK_MODE=debug --dart-define=WORKOUT_CLOUD_BACKUP_ENABLED=true --dart-define=APP_CHECK_IN_ENABLED=true --dart-define=ENABLE_PASSWORD_RECOVERY_OTP=true --dart-define=WORKOUT_EXERCISE_POINTS_ENABLED=true --dart-define=GAINPATH_REACH_TAP_PROFILE=false --dart-define=GAINPATH_POSE_QUALITY_DEBUG=false" />
+    <option name="filePath" value="$PROJECT_DIR$/apps/mobile/lib/main.dart" />
+    <method v="2" />
+  </configuration>
+</component>

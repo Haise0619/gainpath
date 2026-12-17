@@ -15,6 +15,7 @@ class _AdminBranchEditor extends StatefulWidget {
     required this.onSaved,
     required this.onCancel,
     required this.onLeaveCheckChanged,
+    this.onOpenEquipment,
   });
 
   final Map<String, dynamic>? branch;
@@ -22,6 +23,7 @@ class _AdminBranchEditor extends StatefulWidget {
   final Future<String?> Function()? pickCover;
   final VoidCallback onSaved;
   final VoidCallback onCancel;
+  final VoidCallback? onOpenEquipment;
   final ValueChanged<Future<bool> Function()?> onLeaveCheckChanged;
 
   @override
@@ -68,7 +70,7 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
     'branchId': 'Branch ID',
     'displayName': 'Branch name',
     'description': 'Description',
-    'address': 'Full address',
+    'address': 'Street address',
     'city': 'City',
     'state': 'State',
     'postalCode': 'Postal code',
@@ -117,7 +119,13 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
   late bool _active = widget.branch?['status'] != 'inactive';
   late String? _coverUrl = widget.branch?['coverUrl'] as String?;
   late final String _initialDraft;
+  final _customFacility = TextEditingController();
+  String _phonePrefix = '+60';
+  bool _structuredPhone = false;
+  bool _phoneEdited = false;
+  bool _customCountry = false;
   bool _busy = false;
+  bool _confirmingStatus = false;
   bool _uploading = false;
   bool _idConflict = false;
   String? _error;
@@ -125,12 +133,28 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
   String? _selectedCover;
   Uint8List? _selectedPreview;
   bool _coverUploadFailed = false;
-  bool _pickingLocation = false;
-  LatLng? _locationDraft;
+  bool _geocoding = false;
+  String? _geocodeError, _resolvedAddress, _locationMatch, _locationProvider;
+  List<Map<String, dynamic>> _addressMatches = [];
+  late final String _initialAddressFingerprint = jsonEncode([
+    for (final key in ['address', ..._addressFields])
+      widget.branch?[key]?.toString().trim() ??
+          (_creating && key == 'country' ? 'Malaysia' : ''),
+  ]);
+  String? _previousAddressFingerprint;
+  bool _addressTrackingAttached = false;
+  String get _addressFingerprint => jsonEncode([
+        for (final key in ['address', ..._addressFields]) _text(key)
+      ]);
+  String get _fullAddress => BranchFormOptions.fullAddress({
+        for (final key in ['address', ..._addressFields]) key: _text(key)
+      });
+  bool get _addressMatched =>
+      _coordinates != null && _resolvedAddress == _fullAddress;
   Future<bool>? _discardDialog;
 
   bool get _creating => widget.branch == null;
-  bool get _locked => _busy || _uploading;
+  bool get _locked => _busy || _uploading || _confirmingStatus || _geocoding;
   String get _identity =>
       (widget.branch?['branchId'] as String?) ?? _text('branchId');
   String _text(String key) => _values[key]!.text.trim();
@@ -138,6 +162,11 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
   String get _formDraft => jsonEncode([
         for (final field in _values.values) field.text,
         _active,
+        _resolvedAddress,
+        _locationMatch,
+        _phonePrefix,
+        _phoneEdited,
+        _customFacility.text,
         _coverUrl,
         _selectedCover != null,
         _editHours,
@@ -150,6 +179,23 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
   @override
   void initState() {
     super.initState();
+    if (_creating && _text('country').isEmpty) {
+      _values['country']!.text = 'Malaysia';
+    }
+    final phone = _text('contactPhone');
+    final prefix = BranchFormOptions.phonePrefixes
+        .where((p) => phone.startsWith(p))
+        .firstOrNull;
+    _structuredPhone = phone.isEmpty ||
+        (prefix != null && RegExp(r'^\+[0-9]{7,15}$').hasMatch(phone));
+    if (prefix != null && _structuredPhone) {
+      _phonePrefix = prefix;
+      _values['contactPhone']!.text = phone.substring(prefix.length);
+    }
+    _resolvedAddress = widget.branch?['locationAddress'] as String?;
+    _locationMatch = widget.branch?['locationMatch'] as String?;
+    _locationProvider = widget.branch?['locationProvider'] as String?;
+    _attachAddressTracking();
     _initialDraft = _formDraft;
     widget.onLeaveCheckChanged(_confirmLeave);
   }
@@ -157,6 +203,7 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
   @override
   void dispose() {
     widget.onLeaveCheckChanged(null);
+    _customFacility.dispose();
     for (final field in _values.values) {
       field.dispose();
     }
@@ -247,22 +294,102 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
         'longitude': double.tryParse(_text('longitude')),
       });
 
-  void _startLocationPicker() {
-    FocusScope.of(context).unfocus();
+  @override
+  void didUpdateWidget(covariant _AdminBranchEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _attachAddressTracking();
+  }
+
+  void _attachAddressTracking() {
+    if (_addressTrackingAttached) return;
+    _addressTrackingAttached = true;
+    _previousAddressFingerprint = _addressFingerprint;
+    for (final key in ['address', ..._addressFields]) {
+      _values[key]!.addListener(_addressChanged);
+    }
+    if (_addressFingerprint != _initialAddressFingerprint &&
+        _coordinates != null) {
+      _values['latitude']!.clear();
+      _values['longitude']!.clear();
+      _resolvedAddress = _locationMatch = _locationProvider = null;
+    }
+  }
+
+  void _addressChanged() {
+    final fingerprint = _addressFingerprint;
+    if (fingerprint == _previousAddressFingerprint) return;
+    _previousAddressFingerprint = fingerprint;
     setState(() {
-      _locationDraft = _coordinates;
-      _pickingLocation = true;
+      _values['latitude']!.clear();
+      _values['longitude']!.clear();
+      _resolvedAddress = _locationMatch = _locationProvider = null;
+      _addressMatches = [];
+      _geocodeError = null;
     });
   }
 
-  void _confirmLocation() {
-    final selected = _locationDraft;
-    if (_busy || selected == null) return;
+  Future<void> _findAddress() async {
+    if (_locked) return;
+    if (_text('address').length < 4) {
+      setState(() =>
+          _geocodeError = 'Enter the public branch street address first.');
+      return;
+    }
+    final fingerprint = _addressFingerprint;
     setState(() {
-      _values['latitude']!.text = selected.latitude.toStringAsFixed(6);
-      _values['longitude']!.text = selected.longitude.toStringAsFixed(6);
-      _locationDraft = null;
-      _pickingLocation = false;
+      _geocoding = true;
+      _geocodeError = null;
+      _addressMatches = [];
+    });
+    try {
+      final result = await widget.request({
+        'action': 'lookupBranchAddress',
+        'address': {
+          'street': _text('address'),
+          for (final key in _addressFields) key: _text(key),
+        }
+      });
+      if (!mounted || fingerprint != _addressFingerprint) return;
+      final matches = (result['matches'] as List)
+          .map((m) => Map<String, dynamic>.from(m as Map))
+          .toList();
+      setState(() {
+        _addressMatches = matches;
+        if (matches.isEmpty)
+          _geocodeError =
+              'No street-level location found. Add the building number, city and postal code, then try again.';
+      });
+      if (matches.length == 1) _useAddressMatch(matches.single);
+    } catch (_) {
+      if (mounted)
+        setState(() => _geocodeError =
+            'Could not find the address right now. Check the address, wait a moment and try again.');
+    } finally {
+      if (mounted) setState(() => _geocoding = false);
+    }
+  }
+
+  void _useAddressMatch(Map<String, dynamic> match) {
+    final latitude = match['latitude'], longitude = match['longitude'];
+    if (latitude is! num ||
+        longitude is! num ||
+        !latitude.isFinite ||
+        !longitude.isFinite ||
+        latitude.abs() > 90 ||
+        longitude.abs() > 180 ||
+        match['label'] is! String) {
+      setState(() => _geocodeError =
+          'The address result has no valid map location. Try another address.');
+      return;
+    }
+    setState(() {
+      _values['latitude']!.text = latitude.toString();
+      _values['longitude']!.text = longitude.toString();
+      _resolvedAddress = _fullAddress;
+      _locationMatch = match['label'] as String;
+      _locationProvider = 'OpenStreetMap / Nominatim';
+      _addressMatches = [];
+      _geocodeError = null;
       _error = null;
     });
   }
@@ -287,6 +414,29 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
     if (_optionalTextFields.contains(key) && value.length > 1000) {
       return 'Use 1,000 characters or fewer.';
     }
+    if (key == 'contactEmail' &&
+        value.isNotEmpty &&
+        (_creating ||
+            value !=
+                (widget.branch?['contactEmail']?.toString().trim() ?? '')) &&
+        (value.length > 254 ||
+            !RegExp(r'^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$').hasMatch(value))) {
+      return 'Enter a valid email address.';
+    }
+    if (key == 'contactPhone' &&
+        value.isNotEmpty &&
+        (_phoneEdited || _creating) &&
+        !RegExp(r'^\+[1-9][0-9]{6,14}$').hasMatch(_phoneValue)) {
+      return 'Enter a valid phone number with country code.';
+    }
+    if (key == 'postalCode' &&
+        value.isNotEmpty &&
+        BranchFormOptions.isMalaysia(_text('country')) &&
+        (_creating ||
+            value != (widget.branch?['postalCode']?.toString().trim() ?? '') ||
+            _text('country') != (widget.branch?['country'] ?? '')) &&
+        !RegExp(r'^\d{5}$').hasMatch(value))
+      return 'Enter a five-digit Malaysian postal code.';
     if (key == 'facilities') {
       final facilities = _facilities;
       if (facilities.length > 30 ||
@@ -311,9 +461,9 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
           final closes = day.closes.text.trim();
           if (!_timeShape.hasMatch(opens) ||
               !_timeShape.hasMatch(closes) ||
-              opens == closes) {
+              closes.compareTo(opens) <= 0) {
             setState(() => _error =
-                'Enter distinct HH:mm opening and closing times for ${_weekdayNames[index]}.');
+                'Closing time must be later than opening time for ${_weekdayNames[index]}.');
             return null;
           }
           schedule.add({'open': opens, 'close': closes});
@@ -326,6 +476,26 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
     return schedule;
   }
 
+  Future<void> _changeStatus() async {
+    if (_creating || _locked) return;
+    final activate = widget.branch?['status'] == 'inactive';
+    setState(() => _confirmingStatus = true);
+    final confirmed = await confirmDialog(
+      context,
+      title: activate ? 'Activate branch?' : 'Deactivate branch?',
+      message: activate
+          ? 'This saves your current edits and marks the branch active. It can appear in member discovery and be used for new assignments and check-in codes, subject to existing access rules.'
+          : 'This saves your current edits and marks the branch inactive. It will be hidden from member discovery and unavailable for new assignments and check-in codes. Existing records are retained.',
+      confirmLabel: activate ? 'Save and activate' : 'Save and deactivate',
+      destructive: !activate,
+    );
+    if (!mounted) return;
+    setState(() => _confirmingStatus = false);
+    if (!confirmed) return;
+    setState(() => _active = activate);
+    await _save();
+  }
+
   Future<void> _save() async {
     if (_locked) return;
     FocusScope.of(context).unfocus();
@@ -334,8 +504,11 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
           'Retry the selected cover upload or discard it before saving.');
       return;
     }
-    if (_pickingLocation) {
-      setState(() => _error = 'Confirm or cancel the location selection.');
+    if (_text('address').isNotEmpty &&
+        (_creating || _addressFingerprint != _initialAddressFingerprint) &&
+        !_addressMatched) {
+      setState(() => _error =
+          'Find the map location from the current address before saving.');
       return;
     }
     if (!_form.currentState!.validate()) {
@@ -365,6 +538,25 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
         'branch': {
           'displayName': _text('displayName'),
           for (final key in _optionalTextFields) key: _text(key),
+          'contactPhone': _phoneValue,
+          'locationAddress': _addressMatched
+              ? _resolvedAddress
+              : (point != null &&
+                      _addressFingerprint == _initialAddressFingerprint
+                  ? (widget.branch?['locationAddress'] ?? '')
+                  : ''),
+          'locationProvider': _addressMatched
+              ? _locationProvider
+              : (point != null &&
+                      _addressFingerprint == _initialAddressFingerprint
+                  ? (widget.branch?['locationProvider'] ?? '')
+                  : ''),
+          'locationMatch': _addressMatched
+              ? _locationMatch
+              : (point != null &&
+                      _addressFingerprint == _initialAddressFingerprint
+                  ? (widget.branch?['locationMatch'] ?? '')
+                  : ''),
           'latitude': point?.latitude,
           'longitude': point?.longitude,
           'status': _active ? 'active' : 'inactive',
@@ -417,8 +609,11 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
     return TextFormField(
       key: ValueKey('branch-editor-$key'),
       controller: _values[key],
-      enabled: !_busy && !unavailable,
-      readOnly: key == 'branchId' && !_creating,
+      enabled: !_locked && !unavailable,
+      readOnly: (key == 'branchId' && !_creating) ||
+          key == 'latitude' ||
+          key == 'longitude',
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       maxLines: lines,
       keyboardType: switch (key) {
         'contactEmail' => TextInputType.emailAddress,
@@ -495,22 +690,202 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
         _field('description', lines: 3),
       ]);
 
+  void _editValue(String key, String value) => setState(() {
+        _values[key]!.text = value;
+        _error = null;
+      });
+
+  Widget _selector(String key, List<String> options,
+      {required ValueChanged<String> onChanged}) {
+    final current = _text(key);
+    final values = <String>{if (current.isNotEmpty) current, ...options};
+    return DropdownButtonFormField<String>(
+      key: ValueKey(('branch-selector', key, current, options.join('|'))),
+      initialValue: current.isEmpty ? null : current,
+      isExpanded: true,
+      decoration: _decoration(_labels[key]!),
+      items: [
+        for (final value in values)
+          DropdownMenuItem(value: value, child: Text(value))
+      ],
+      onChanged: _locked
+          ? null
+          : (value) {
+              if (value != null) onChanged(value);
+            },
+    );
+  }
+
+  Widget _cityInput() => Autocomplete<String>(
+        key: ValueKey(('branch-city', _text('country'), _text('state'))),
+        initialValue: TextEditingValue(text: _text('city')),
+        optionsBuilder: (value) {
+          final cities = BranchFormOptions.isMalaysia(_text('country'))
+              ? BranchFormOptions.malaysiaCities[_text('state')] ?? <String>[]
+              : <String>[];
+          return cities.where(
+              (city) => city.toLowerCase().contains(value.text.toLowerCase()));
+        },
+        onSelected: (value) => _editValue('city', value),
+        fieldViewBuilder: (context, controller, focus, submit) => TextFormField(
+          controller: controller,
+          focusNode: focus,
+          enabled: !_locked,
+          decoration:
+              _decoration('City', hint: 'Select a suggestion or enter a city'),
+          onChanged: (value) => _editValue('city', value),
+          validator: (_) => _validateData('city'),
+        ),
+      );
+
   Widget _address() => _section('Address', [
         _field('address', lines: 2),
         const SizedBox(height: 16),
-        _fieldPair(_field('city'), _field('state')),
+        _fieldPair(
+            _selector('country', BranchFormOptions.countries,
+                onChanged: (value) {
+              setState(() {
+                _customCountry = value == 'Other';
+                _values['country']!.text = _customCountry ? '' : value;
+                _values['state']!.clear();
+                _values['city']!.clear();
+                _error = null;
+              });
+            }),
+            BranchFormOptions.isMalaysia(_text('country'))
+                ? _selector(
+                    'state', BranchFormOptions.malaysiaCities.keys.toList(),
+                    onChanged: (value) {
+                    setState(() {
+                      _values['state']!.text = value;
+                      _values['city']!.clear();
+                      _error = null;
+                    });
+                  })
+                : _field('state')),
+        if (_customCountry) ...[const SizedBox(height: 16), _field('country')],
         const SizedBox(height: 16),
-        _fieldPair(_field('postalCode'), _field('country')),
+        _fieldPair(_cityInput(), _field('postalCode')),
+        const SizedBox(height: 8),
+        _note('City suggestions are examples; you can enter another city.'),
+        const SizedBox(height: 12),
+        _note('Address preview'),
+        Text(
+            BranchFormOptions.addressPreview([
+              _text('address'),
+              _text('city'),
+              _text('postalCode'),
+              _text('state'),
+              _text('country')
+            ]),
+            key: const ValueKey('branch-address-preview')),
       ]);
 
-  Widget _contact() => _section('Contact details', [
-        _fieldPair(_field('contactPhone'), _field('contactEmail')),
+  String get _phoneValue {
+    final value = _text('contactPhone');
+    if (!_creating && !_phoneEdited)
+      return widget.branch?['contactPhone']?.toString() ?? '';
+    if (!_structuredPhone || value.isEmpty) return value;
+    final digits = value.replaceAll(RegExp(r'[\s()\-]'), '');
+    return '$_phonePrefix${_phonePrefix == '+60' ? digits.replaceFirst(RegExp(r'^0'), '') : digits}';
+  }
+
+  Widget _phone() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (_structuredPhone) ...[
+          DropdownButtonFormField<String>(
+              initialValue: _phonePrefix,
+              isExpanded: true,
+              decoration: _decoration('Calling code'),
+              items: [
+                for (final prefix in BranchFormOptions.phonePrefixes)
+                  DropdownMenuItem(value: prefix, child: Text(prefix))
+              ],
+              onChanged: _locked
+                  ? null
+                  : (value) => setState(() {
+                        _phonePrefix = value!;
+                        _phoneEdited = true;
+                      })),
+          const SizedBox(height: 12),
+        ],
+        TextFormField(
+            key: const ValueKey('branch-editor-contactPhone'),
+            controller: _values['contactPhone'],
+            enabled: !_locked,
+            keyboardType: TextInputType.phone,
+            decoration: _decoration('Phone',
+                hint: _structuredPhone
+                    ? 'Local number'
+                    : 'Existing phone; include country code when editing'),
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            validator: (_) => _validateData('contactPhone'),
+            onChanged: (_) => setState(() {
+                  _phoneEdited = true;
+                  _error = null;
+                })),
       ]);
+
+  Widget _contact() => _section(
+      'Contact details', [_fieldPair(_phone(), _field('contactEmail'))]);
+
+  void _toggleFacility(String value, bool selected) {
+    setState(() {
+      final values = _facilities.toSet();
+      selected ? values.add(value) : values.remove(value);
+      _values['facilities']!.text = values.join(', ');
+      _error = null;
+    });
+  }
 
   Widget _facilitiesSection() => _section('Facilities', [
-        _field('facilities', lines: 2),
-        const SizedBox(height: 6),
-        _note('Separate facilities with commas.'),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final value in {...BranchFormOptions.facilities, ..._facilities})
+            FilterChip(
+                label: Text(value),
+                selected: _facilities.contains(value),
+                onSelected: _locked
+                    ? null
+                    : (selected) => _toggleFacility(value, selected))
+        ]),
+        const SizedBox(height: 12),
+        _fieldPair(
+            TextField(
+                controller: _customFacility,
+                enabled: !_locked,
+                decoration: _decoration('Custom facility'),
+                onChanged: (_) => setState(() {})),
+            OutlinedButton(
+                onPressed: _locked
+                    ? null
+                    : () {
+                        final value = _customFacility.text.trim();
+                        if (value.isNotEmpty) {
+                          _toggleFacility(value, true);
+                          setState(_customFacility.clear);
+                        }
+                      },
+                child: const Text('Add facility'))),
+        if (_validateData('facilities') case final String message)
+          _errorText(message),
+      ]);
+
+  Future<void> _openEquipment() async {
+    if (_locked || widget.onOpenEquipment == null) return;
+    if (await _confirmLeave() && mounted) widget.onOpenEquipment!();
+  }
+
+  Widget _equipmentSection() => _section('Equipment', [
+        _note(_creating
+            ? 'Save the branch before managing equipment.'
+            : 'Manage equipment assigned to this branch in Equipment Management.'),
+        if (!_creating && widget.onOpenEquipment != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+              onPressed: _locked ? null : _openEquipment,
+              icon: const Icon(Icons.fitness_center),
+              label: const Text('Manage branch equipment'))
+        ],
       ]);
 
   Widget _status() => _section('Branch status', [
@@ -531,12 +906,44 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
             : 'Inactive branches are hidden from member discovery and cannot be used for new assignments or new gym check-in codes.'),
       ]);
 
+  Future<void> _pickHours(int index, {required bool open}) async {
+    final controller = open ? _hours[index].opens : _hours[index].closes;
+    final pieces = controller.text.split(':');
+    final hour = int.tryParse(pieces.first),
+        minute = pieces.length == 2 ? int.tryParse(pieces.last) : null;
+    final result = await showTimePicker(
+        context: context,
+        initialTime: hour != null && hour < 24 && minute != null && minute < 60
+            ? TimeOfDay(hour: hour, minute: minute)
+            : const TimeOfDay(hour: 9, minute: 0),
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+            child: child!));
+    if (!mounted || result == null) return;
+    setState(() {
+      controller.text =
+          '${result.hour.toString().padLeft(2, '0')}:${result.minute.toString().padLeft(2, '0')}';
+      _error = null;
+    });
+  }
+
+  void _copyMonday(int count) => setState(() {
+        for (var index = 1; index < count; index++) {
+          _hours[index].mode = _hours.first.mode;
+          _hours[index].opens.text = _hours.first.opens.text;
+          _hours[index].closes.text = _hours.first.closes.text;
+        }
+        _error = null;
+      });
+
   Widget _hoursField(int index, {required bool open}) {
     final day = _hours[index];
     return TextFormField(
       key: ValueKey(('branch-day-time', index, open)),
       controller: open ? day.opens : day.closes,
       enabled: !_busy,
+      readOnly: true,
+      onTap: _locked ? null : () => _pickHours(index, open: open),
       keyboardType: TextInputType.datetime,
       decoration: _decoration(open ? 'Opens' : 'Closes', hint: 'HH:mm'),
       onChanged: (_) => setState(() => _error = null),
@@ -604,7 +1011,7 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
 
   Widget _openingHours() => _section('Opening hours', [
         _note(
-            'Malaysia time (Asia/Kuala_Lumpur). Set all seven days. A closing time before the opening time continues into the following day.'),
+            'Malaysia time (Asia/Kuala_Lumpur). Set all seven days. Closing time must be later than opening time. Select 24 hours for an all-day opening.'),
         if (!_hasSavedHours)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -618,6 +1025,15 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
                       _error = null;
                     }),
           ),
+        if (_editHours)
+          Wrap(spacing: 8, children: [
+            TextButton(
+                onPressed: _locked ? null : () => _copyMonday(5),
+                child: const Text('Copy Monday to weekdays')),
+            TextButton(
+                onPressed: _locked ? null : () => _copyMonday(7),
+                child: const Text('Copy Monday to all days')),
+          ]),
         if (_editHours)
           for (var day = 0; day < _weekdayNames.length; day++) _hoursRow(day),
       ]);
@@ -721,80 +1137,62 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
       ]);
 
   Widget _location() {
-    final coordinates = _coordinates;
-    final saved = branchMapPoint(widget.branch ?? const {});
-    final hasInput =
-        _text('latitude').isNotEmpty || _text('longitude').isNotEmpty;
-    final draft = _locationDraft;
+    final point = _coordinates;
     return _section('Map location', [
-      _note('The map pin and street address are saved separately.'),
-      const SizedBox(height: 14),
-      _fieldPair(
-        _field('latitude', unavailable: _pickingLocation),
-        _field('longitude', unavailable: _pickingLocation),
-        breakpoint: 220,
-      ),
-      const SizedBox(height: 10),
-      if (!_pickingLocation) ...[
-        if (saved != null && coordinates == saved) ...[
-          BranchMap(
-            key: const ValueKey('branch-saved-location-preview'),
-            pin: saved,
-            height: 180,
-          ),
-          const SizedBox(height: 10),
-        ],
-        _note(coordinates != null
-            ? coordinates == saved
-                ? 'Saved coordinates'
-                : 'Coordinates ready to save'
-            : hasInput
-                ? 'Coordinates are incomplete or invalid'
-                : saved == null
-                    ? 'No location set'
-                    : 'Save the branch to clear its location'),
-        const SizedBox(height: 10),
-        Align(
+      _note(
+          'Find the map location from the full branch address. Coordinates are filled automatically.'),
+      const SizedBox(height: 12),
+      Text(_fullAddress.isEmpty
+          ? 'Enter the branch address first.'
+          : _fullAddress),
+      const SizedBox(height: 12),
+      Align(
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
-            onPressed: _busy ? null : _startLocationPicker,
-            icon: const Icon(Icons.map_outlined),
-            label: const Text('Pick Location on Map'),
-          ),
-        ),
-      ] else ...[
-        _note('Tap the map or drag the marker to choose a location.'),
-        const SizedBox(height: 8),
-        BranchMap(
-          pin: draft,
-          onPin: (point) {
-            final valid = branchMapPoint({
-              'latitude': point.latitude,
-              'longitude': point.longitude,
-            });
-            if (valid != null) setState(() => _locationDraft = valid);
-          },
-        ),
-        const SizedBox(height: 8),
-        _note(draft == null
-            ? 'No coordinates selected'
-            : 'Latitude ${draft.latitude.toStringAsFixed(6)} · Longitude ${draft.longitude.toStringAsFixed(6)}'),
+              onPressed: _locked ? null : _findAddress,
+              icon: _geocoding
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.location_searching_rounded),
+              label: Text(_geocoding
+                  ? 'Finding location…'
+                  : 'Find location from address'))),
+      if (_geocodeError != null) ...[
         const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton.tonal(
-            onPressed: draft == null ? null : _confirmLocation,
-            child: const Text('Confirm Location'),
-          ),
-          TextButton(
-            onPressed: () => setState(() {
-              _pickingLocation = false;
-              _locationDraft = null;
-              _error = null;
-            }),
-            child: const Text('Cancel location selection'),
-          ),
-        ]),
+        _errorText(_geocodeError!)
       ],
+      if (_addressMatches.length > 1) ...[
+        const SizedBox(height: 12),
+        _note('Choose the address that matches this branch:'),
+        for (final match in _addressMatches)
+          Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton(
+                  onPressed: _locked ? null : () => _useAddressMatch(match),
+                  child: Text(match['label'].toString()))),
+      ],
+      const SizedBox(height: 14),
+      _fieldPair(_field('latitude'), _field('longitude'), breakpoint: 220),
+      const SizedBox(height: 12),
+      if (point != null) ...[
+        BranchMap(
+            key: ValueKey(
+                ('branch-address-location', point.latitude, point.longitude)),
+            pin: point,
+            height: 180),
+        const SizedBox(height: 10),
+        _note(_addressMatched
+            ? 'Address matched. Check the preview before saving.'
+            : 'Existing saved location has not been matched to this address. Use address lookup to verify it.'),
+        if (_addressMatched && _locationMatch != null) Text(_locationMatch!),
+      ] else
+        _note(
+            'No location matched. Changing the address clears its previous map location.'),
+      const SizedBox(height: 10),
+      _note(
+          'Address search: © OpenStreetMap contributors · Nominatim. Use a public business address.'),
     ]);
   }
 
@@ -837,6 +1235,7 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
           _contact(),
           _openingHours(),
           _facilitiesSection(),
+          _equipmentSection(),
           _status()
         ]);
         final right = _sectionStack([_cover(), _location()]);
@@ -879,6 +1278,20 @@ class _AdminBranchEditorState extends State<_AdminBranchEditor> {
                     runSpacing: 6,
                     alignment: WrapAlignment.end,
                     children: [
+                      if (!_creating)
+                        OutlinedButton.icon(
+                          onPressed: _locked ? null : _changeStatus,
+                          style: widget.branch?['status'] == 'inactive'
+                              ? null
+                              : OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.danger),
+                          icon: Icon(widget.branch?['status'] == 'inactive'
+                              ? Icons.check_circle_outline
+                              : Icons.block_outlined),
+                          label: Text(widget.branch?['status'] == 'inactive'
+                              ? 'Activate branch'
+                              : 'Deactivate branch'),
+                        ),
                       OutlinedButton(
                         onPressed: _locked ? null : _cancel,
                         child: const Text('Cancel'),

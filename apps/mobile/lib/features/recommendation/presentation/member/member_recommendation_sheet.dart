@@ -291,19 +291,78 @@ class _MemberRecommendationSheetState extends State<MemberRecommendationSheet> {
         uri.host.isNotEmpty &&
         uri.userInfo.isEmpty &&
         !uri.hasFragment;
+
+    if (detail.kind == RecommendationKind.trainer) {
+      Widget avatarContent;
+      if (valid) {
+        avatarContent = Image.network(
+          uri.toString(),
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+          errorBuilder: (_, __, ___) => Container(
+            color: AppColors.primaryTint,
+            alignment: Alignment.center,
+            child: const Icon(Icons.person_rounded,
+                size: 48, color: AppColors.primary),
+          ),
+          loadingBuilder: (_, child, progress) => progress == null
+              ? child
+              : Container(
+                  color: AppColors.primaryTint,
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.person_rounded,
+                      size: 48, color: AppColors.primary),
+                ),
+        );
+      } else {
+        avatarContent = Container(
+          color: AppColors.primaryTint,
+          alignment: Alignment.center,
+          child: const Icon(Icons.person_rounded,
+              size: 48, color: AppColors.primary),
+        );
+      }
+      return Container(
+        width: double.infinity,
+        height: 156,
+        decoration: BoxDecoration(
+          color: AppColors.primaryTint,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppColors.primary.withValues(alpha: 0.12),
+            width: 1,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Container(
+          width: 104,
+          height: 104,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primary.withValues(alpha: 0.12),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+            border: Border.all(color: Colors.white, width: 3),
+          ),
+          child: ClipOval(child: avatarContent),
+        ),
+      );
+    }
+
     final fallback = Container(
         color: AppColors.primaryTint,
         alignment: Alignment.center,
-        child: Icon(
-            detail.kind == RecommendationKind.trainer
-                ? Icons.person_outline_rounded
-                : Icons.fitness_center_rounded,
-            size: 48,
-            color: AppColors.primary));
+        child: const Icon(Icons.fitness_center_rounded,
+            size: 48, color: AppColors.primary));
     return ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: SizedBox(
-            height: 112,
+            height: 160,
             width: double.infinity,
             child: valid
                 ? Image.network(uri.toString(),

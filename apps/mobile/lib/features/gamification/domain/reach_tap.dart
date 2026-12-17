@@ -44,6 +44,7 @@ class ReachTapEngine {
   final Random _random;
   static const _freshMicros = 200000;
   static const _alignmentMicros = 2000000;
+  static const _startupHoldMicros = 400000;
   static const _recoveryWindowMicros = 3000000;
   static const _returnHoldMicros = 400000;
   static const _roundMicros = 40000000;
@@ -69,10 +70,13 @@ class ReachTapEngine {
   int get countdownSeconds => _phase == ReachTapPhase.countdown
       ? ((3000000 - _countdownMicros + 999999) ~/ 1000000).clamp(1, 3)
       : 0;
+  /// Startup holds preserve progress, never tracking evidence or game time.
+  bool get startupWaiting => _startupInterruptedAt != null;
   bool get trackingReady =>
-      _phase == ReachTapPhase.ready ||
-      _phase == ReachTapPhase.countdown ||
-      _phase == ReachTapPhase.playing;
+      !startupWaiting &&
+      (_phase == ReachTapPhase.ready ||
+          _phase == ReachTapPhase.countdown ||
+          _phase == ReachTapPhase.playing);
   String _feedback = 'Stand still with shoulders, hips and both hands visible';
   String get feedback => _feedback;
   Point<double>? _leftHand, _rightHand, _target;
@@ -84,6 +88,7 @@ class ReachTapEngine {
   double get cursorRadius => _cursorRadius;
   int? _lastNow, _lastCapture, _activeAt, _dwellAt, _hitAt;
   int? _recoveryStarted, _returnCapture, _returnNow, _lastSampleNow;
+  int? _startupInterruptedAt;
   int _recoveryMicros = 0, _captureFloor = 0;
   int _returnHands = 0;
   int _alignedMicros = 0, _readyMicros = 0, _countdownMicros = 0;
@@ -166,9 +171,16 @@ class ReachTapEngine {
       a.geometryKey == b.geometryKey &&
       a.boardWidth == b.boardWidth &&
       a.boardHeight == b.boardHeight;
-  bool _stable(ReachTapSample s) {
+  bool _stable(ReachTapSample s, {bool torsoOnly = false}) {
     final anchor = _anchor!;
-    final a = _joints(anchor), b = _joints(s);
+    List<Point<double>?> torso(ReachTapSample sample) => [
+          sample.leftShoulder,
+          sample.rightShoulder,
+          sample.leftHip,
+          sample.rightHip
+        ];
+    final a = torsoOnly ? torso(anchor) : _joints(anchor);
+    final b = torsoOnly ? torso(s) : _joints(s);
     final tolerance = _short(s) * .035;
     for (var i = 0; i < a.length; i++) {
       if (_distance(a[i]!, b[i]!, s) > tolerance) return false;
@@ -262,6 +274,20 @@ class ReachTapEngine {
   }
 
   void _interrupt(String reason, int now, {int? boundary}) {
+    if ((_phase == ReachTapPhase.ready ||
+            _phase == ReachTapPhase.countdown) &&
+        _anchor != null) {
+      // A brief rejected/missing observation pauses the start sequence. Keep
+      // its fixed calibration, but never hold cursors or accrue missing time.
+      // Use the last good delivery so repeated failures cannot extend the hold.
+      _startupInterruptedAt ??= _lastSampleNow ?? now;
+      _leftHand = null;
+      _rightHand = null;
+      _clearDwell();
+      _feedback = reason;
+      _expireStartup(now);
+      return;
+    }
     final startingLoss = _phase == ReachTapPhase.playing;
     final interruptingReturn = _returnCapture != null;
     if (_phase == ReachTapPhase.playing) {
@@ -283,6 +309,15 @@ class ReachTapEngine {
     _lose(reason, now: now);
   }
 
+  bool _expireStartup(int now) {
+    if (!startupWaiting ||
+        now - _startupInterruptedAt! <= _startupHoldMicros) {
+      return false;
+    }
+    _lose('Tracking interrupted. Hold position to align again', now: now);
+    return true;
+  }
+
   void _expireRecovery(int now) {
     if (_phase == ReachTapPhase.recovering &&
         now - _recoveryStarted! >= _recoveryWindowMicros) {
@@ -300,6 +335,7 @@ class ReachTapEngine {
       _feedback = reason;
       return;
     }
+    _startupInterruptedAt = null;
     if (_phase != ReachTapPhase.trackingLost) {
       _captureFloor = max(_captureFloor, now);
     }
@@ -323,6 +359,7 @@ class ReachTapEngine {
         _phase == ReachTapPhase.paused) {
       return;
     }
+    if (_expireStartup(nowMicros)) return;
     _expireRecovery(nowMicros);
     final capture = sample.capturedAtMicros;
     if (capture < 0 ||
@@ -359,7 +396,9 @@ class ReachTapEngine {
           now: nowMicros);
       return;
     }
-    final dt = _lastCapture == null ? 0 : capture - _lastCapture!;
+    final dt = _lastCapture == null || startupWaiting
+        ? 0
+        : capture - _lastCapture!;
     _lastCapture = capture;
     _lastSampleNow = nowMicros;
     _previous = sample;
@@ -420,7 +459,21 @@ class ReachTapEngine {
     if (_phase == ReachTapPhase.calibrating ||
         _phase == ReachTapPhase.ready ||
         _phase == ReachTapPhase.countdown) {
-      if (_anchor == null || !_stable(sample)) {
+      if (_anchor != null &&
+          _phase != ReachTapPhase.calibrating &&
+          !_stable(sample, torsoOnly: true)) {
+        _interrupt('Keep your torso steady and both hands visible', nowMicros);
+        return;
+      }
+      if (startupWaiting) {
+        _startupInterruptedAt = null;
+        _feedback = _phase == ReachTapPhase.ready ? 'Ready' : 'Get ready';
+      }
+      // Arm lengths are established during the initial stable hold. Once
+      // ready, visible hand movement must not restart the countdown; the
+      // same torso/view stability and all joint validity checks still apply.
+      if (_anchor == null ||
+          !_stable(sample, torsoOnly: _phase != ReachTapPhase.calibrating)) {
         _anchor = sample;
         _alignedMicros = 0;
         _readyMicros = 0;
@@ -684,10 +737,20 @@ class ReachTapEngine {
         _phase == ReachTapPhase.finished) {
       return;
     }
+    if (_expireStartup(now)) return;
     _expireRecovery(now);
-    if (_lastCapture != null && now - _lastCapture! > _freshMicros) {
+    // A valid result has already paid the inference latency. Measure silence
+    // from its delivery, not capture, so regular delayed results do not lose
+    // calibration between arrivals. Incoming samples still obey the strict
+    // 200 ms capture-age/gap limits; held results never enter hit detection.
+    // The absolute bound also prevents extending a result beyond both budgets.
+    if (_lastCapture != null &&
+        _lastSampleNow != null &&
+        (now - _lastSampleNow! > _freshMicros ||
+            now - _lastCapture! > 2 * _freshMicros)) {
       _interrupt('Fresh camera frames lost', now,
-          boundary: _lastCapture! + _freshMicros);
+          boundary: min(_lastSampleNow! + _freshMicros,
+              _lastCapture! + 2 * _freshMicros));
       return;
     }
     _advance(now);
@@ -705,6 +768,7 @@ class ReachTapEngine {
     // An invalid backward clock remains rejected by a later Resume.
     _clock(now);
     _phase = ReachTapPhase.paused;
+    _startupInterruptedAt = null;
     _recoveryStarted = null;
     _clearReturn();
     _activeAt = null;
@@ -727,6 +791,7 @@ class ReachTapEngine {
   }
 
   void _resetAlignment() {
+    _startupInterruptedAt = null;
     _lastCapture = null;
     _lastSampleNow = null;
     _recoveryStarted = null;

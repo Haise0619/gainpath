@@ -7,7 +7,10 @@ import 'firebase_app_check_readiness.dart';
 import '../local/membership_cache.dart';
 
 class FirebaseMembershipRepository
-    implements MembershipCommerceRepository, MembershipBillingRepository {
+    implements
+        MembershipCommerceRepository,
+        MembershipBillingRepository,
+        CancellableMembershipPayment {
   FirebaseMembershipRepository(
       {required SessionScope scope,
       required bool Function() isCurrent,
@@ -139,6 +142,11 @@ class FirebaseMembershipRepository
   @override
   Future<Map<String, dynamic>> payment(String transactionId) =>
       _call('getMembershipPaymentCommand', {'transactionId': transactionId});
+
+  @override
+  Future<Map<String, dynamic>> cancelPayment(String transactionId) => _call(
+      'getMembershipPaymentCommand',
+      {'transactionId': transactionId, 'action': 'cancel'});
   @override
   Future<Map<String, dynamic>> refund(
           String transactionId, String reason, String notes) =>

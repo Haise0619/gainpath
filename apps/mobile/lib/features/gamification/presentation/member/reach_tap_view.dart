@@ -203,7 +203,7 @@ class ReachTapView extends StatelessWidget {
                                                               ]),
                                                         )),
                                                       ),
-                                                    if (e.phase == ReachTapPhase.ready || e.phase == ReachTapPhase.countdown)
+                                                    if (!e.startupWaiting && (e.phase == ReachTapPhase.ready || e.phase == ReachTapPhase.countdown))
                                                       Center(
                                                           child: Container(
                                                               padding: const EdgeInsets.all(
@@ -261,7 +261,8 @@ class ReachTapView extends StatelessWidget {
                                               .titleMedium),
                                       if (e.phase ==
                                               ReachTapPhase.calibrating ||
-                                          e.phase == ReachTapPhase.trackingLost)
+                                          e.phase == ReachTapPhase.trackingLost ||
+                                          e.startupWaiting)
                                         Padding(
                                             padding:
                                                 const EdgeInsets.only(top: 6),
@@ -419,7 +420,9 @@ class ReachTapView extends StatelessWidget {
     );
   }
 
-  static String _status(ReachTapEngine e) => switch (e.phase) {
+  static String _status(ReachTapEngine e) => e.startupWaiting
+      ? 'Checking tracking · countdown paused'
+      : switch (e.phase) {
         ReachTapPhase.calibrating =>
           'Align with the silhouette · hold your body and both hands steady',
         ReachTapPhase.ready => 'Ready · keep both hands in view',

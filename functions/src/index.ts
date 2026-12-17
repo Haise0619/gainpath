@@ -81,4 +81,9 @@ export { adminMemberProvisioning } from './modules/identity/admin-member-provisi
 export { supportRequestCommand } from './modules/support/support-request';
 export { complianceCommand } from './modules/compliance/compliance-callable';
 export { groupClassesCommand } from './modules/group-classes/group-classes-callable';
-export { passwordRecovery } from './modules/identity/password-recovery-callable';
+
+// Existing deployed measurements API used by private workout report reflections.
+export {memberMeasurementsCommand} from './modules/analytics/member-measurements-callable';
+
+// Existing deployed private coach-member attachment endpoints.
+export {pairChatMediaCommand,cleanupPairChatMedia} from './modules/coaching/pair-chat-media-callable';

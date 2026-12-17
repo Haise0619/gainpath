@@ -62,7 +62,7 @@ class MiniGameRewardPolicy {
           games: games ?? this.games,
           updatedAtMillis: updatedAtMillis);
   Map<String, dynamic> toFields() {
-    if (dailyPointsCap < 0 || dailyPointsCap > 10000 || games.length != 1) {
+    if (dailyPointsCap < 0 || dailyPointsCap > 10000 || (games.isEmpty || games.length > 2 || games.map((g)=>g.gameId).toSet().length != games.length)) {
       throw const FormatException('Invalid shared mini-game reward cap.');
     }
     return {
@@ -122,7 +122,7 @@ class MiniGameRewardPolicy {
         games: rows.map((r) =>
             MiniGameRewardGame.fromJson(Map<String, dynamic>.from(r as Map))));
     p.toFields();
-    final reach = p.games.single.gameId == MiniGameContent.reachTapId;
+    final reach = p.games.length == 1 && p.games.single.gameId == MiniGameContent.reachTapId;
     if (reach != (p.version == 'reach-tap-participation-v1') ||
         (reach &&
             (rev != 0 ||

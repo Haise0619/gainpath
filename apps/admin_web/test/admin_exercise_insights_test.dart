@@ -61,75 +61,122 @@ void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
   Future<void> show(WidgetTester tester,
       {ExerciseInsightsRepository? repo,
-      void Function(String, List<List<Object?>>)? export}) async {
-    tester.view.physicalSize = const Size(1400, 1200);
+      void Function(String, List<List<Object?>>)? export,
+      VoidCallback? onOpenCatalog,
+      Size size = const Size(1400, 1100),
+      double scale = 1}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!),
         home: Scaffold(
             body: ExerciseInsightsPanel(
                 repository: repo,
                 clock: () => insightsNow,
-                onExport: export))));
+                onExport: export,
+                onOpenCatalog: onOpenCatalog))));
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-      'normal composition is unavailable and never fabricates analytics or a threshold slider',
+  testWidgets('unavailable coverage uses placeholders rather than zero counts',
       (tester) async {
     await show(tester);
-    expect(find.text('Exercise insights are unavailable in this release.'),
+    expect(find.text('Exercise Guidance Coverage'), findsOneWidget);
+    expect(
+        find.text(
+            'Catalog coverage is unavailable for this session. No counts are shown.'),
         findsOneWidget);
-    expect(find.text('65.0%'), findsNothing);
-    expect(find.byType(Slider), findsNothing);
-    expect(find.text('Descriptive-only mode'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(4));
+    expect(find.text('Production processing is not activated.'), findsNothing);
+    expect(find.text('Exercises Needing Attention'), findsNothing);
+    expect(find.text('Threshold configuration'), findsNothing);
   });
   testWidgets(
-      'renders injected typed metrics with explicit synthetic provenance and definitions',
+      'coverage KPIs describe current catalog while performance remains separate',
       (tester) async {
-    await show(tester, repo: FixtureInsightsRepository());
-    expect(find.text('Exercise evidence · educational review'), findsOneWidget);
-    expect(find.text('65.0%'), findsOneWidget);
-    expect(find.textContaining('3 distinct Members'), findsOneWidget);
-    expect(find.textContaining('80.0% tracking coverage'), findsOneWidget);
-    expect(find.text('Content Gap Report'), findsOneWidget);
-    expect(find.textContaining('Sample policy not configured'), findsOneWidget);
-    expect(find.textContaining('Not a clinical injury-risk measurement'),
+    final repo = FixtureInsightsRepository();
+    await show(tester, repo: repo);
+    expect(find.text('Total Catalog Exercises'), findsOneWidget);
+    expect(find.text('Exercises with Published Tutorials'), findsOneWidget);
+    expect(find.text('Exercises Missing Published Tutorials'), findsOneWidget);
+    expect(find.text('50.0%'), findsOneWidget);
+    expect(find.text('Squat'), findsOneWidget);
+    expect(find.text('Wall push-up'), findsOneWidget);
+    expect(find.text('65.0%'), findsNothing);
+    expect(find.text('Not Configured'), findsOneWidget);
+    expect(find.text('7 days'), findsNothing);
+    expect(find.text('Custom dates'), findsNothing);
+    expect(repo.saves, 0);
+    expect(
+        find.textContaining(
+            'Media playback and link reachability are not verified'),
         findsOneWidget);
   });
-  testWidgets('category filters affect the screen and exported rows together',
+  testWidgets(
+      'search and category filters apply to table and export without altering KPI totals',
       (tester) async {
     List<List<Object?>>? exported;
     await show(tester,
         repo: FixtureInsightsRepository(),
         export: (_, rows) => exported = rows);
-    await tester.tap(find.byKey(const ValueKey('insights-category')));
+    await tester.enterText(
+        find.byKey(const ValueKey('coverage-search')), 'wall');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Upper Body').last);
-    await tester.pumpAndSettle();
-    expect(find.text('65.0%'), findsNothing);
+    expect(find.text('Squat'), findsNothing);
+    expect(find.text('Wall push-up'), findsOneWidget);
+    expect(find.text('50.0%'), findsOneWidget);
     await tester
         .ensureVisible(find.byKey(const ValueKey('export-content-coverage')));
     await tester.tap(find.byKey(const ValueKey('export-content-coverage')));
     await tester.pump();
     expect(exported!.expand((r) => r), contains('Wall push-up'));
     expect(exported!.expand((r) => r), isNot(contains('Squat')));
-  });
-  testWidgets('date choices issue bounded Malaysia queries', (tester) async {
-    final repo = FixtureInsightsRepository();
-    await show(tester, repo: repo);
-    await tester.tap(find.text('7 days'));
+    await tester.tap(find.text('Clear filters'));
     await tester.pumpAndSettle();
-    expect(repo.lastQuery!.start, DateTime.utc(2026, 10, 25, 16));
-    expect(repo.lastQuery!.end, insightsNow);
-    expect(repo.loads, 2);
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upper Body').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Wall push-up'), findsOneWidget);
+    expect(find.text('Squat'), findsNothing);
   });
-  testWidgets('drops a pending response after scope revocation',
+  testWidgets('missing tutorial filter and catalog action work',
       (tester) async {
+    var opened = false;
+    await show(tester,
+        repo: FixtureInsightsRepository(), onOpenCatalog: () => opened = true);
+    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Missing').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Wall push-up'), findsOneWidget);
+    expect(find.text('Squat'), findsNothing);
+    final action = find.text('Open catalog');
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    expect(opened, true);
+  });
+  testWidgets(
+      'withheld performance is Not Configured and never rendered as zero',
+      (tester) async {
+    await show(tester, repo: _WithheldRepository());
+    expect(find.text('Not Configured'), findsOneWidget);
+    await tester.ensureVisible(find.text('Form-score analytics'));
+    await tester.tap(find.text('Form-score analytics'));
+    await tester.pumpAndSettle();
+    expect(
+        find.textContaining(
+            'Member form scores, tracking coverage and observed counts are withheld'),
+        findsOneWidget);
+    expect(find.text('0 disclosed groups'), findsNothing);
+    expect(find.text('65.0%'), findsNothing);
+  });
+  testWidgets('stale account response discards all coverage', (tester) async {
     final repo = FixtureInsightsRepository()..pending = Completer<Object?>();
-    tester.view.physicalSize = const Size(1400, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: ExerciseInsightsPanel(
@@ -138,36 +185,66 @@ void main() {
     repo.current = false;
     repo.pending!.complete(repo.response(repo.lastQuery!));
     await tester.pumpAndSettle();
-    expect(find.text('65.0%'), findsNothing);
-    expect(find.text('Your Admin session changed. Reopen Exercise Insights.'),
+    expect(
+        find.text(
+            'Your Admin session changed. Reopen Exercise Guidance Coverage.'),
         findsOneWidget);
+    expect(find.text('Squat'), findsNothing);
+    expect(find.text('—'), findsNWidgets(4));
+  });
+  testWidgets('failed load has retry and retains no fabricated counts',
+      (tester) async {
+    final repo = _FailingRepository();
+    await show(tester, repo: repo);
+    expect(find.text('Coverage could not be loaded. Refresh to retry.'),
+        findsOneWidget);
+    expect(find.text('—'), findsNWidgets(4));
+    repo.fail = false;
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('50.0%'), findsOneWidget);
   });
   testWidgets(
-      'configuration selects only reviewed policy IDs with an expected revision',
+      'empty catalog has zero exercises and undefined coverage percentage',
       (tester) async {
-    final repo = FixtureInsightsRepository();
-    await show(tester, repo: repo);
-    await tester.tap(find.text('Threshold configuration'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Synthetic squat policy'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save reviewed selection'));
-    await tester.pumpAndSettle();
-    expect(repo.saves, 1);
-    expect(repo.revision, 1);
-    expect(find.textContaining('Configuration revision 1'), findsOneWidget);
+    await show(tester, repo: _EmptyRepository());
+    expect(find.text('0'), findsNWidgets(3));
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('0.0%'), findsNothing);
+    expect(find.text('No active catalog exercises found.'), findsOneWidget);
   });
-  testWidgets('narrow layout wraps controls and evidence without overflow',
+  testWidgets('small screen and large text keep coverage usable',
       (tester) async {
-    tester.view.physicalSize = const Size(600, 1100);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: ExerciseInsightsPanel(
-                repository: FixtureInsightsRepository(),
-                clock: () => insightsNow))));
+    await show(tester,
+        repo: FixtureInsightsRepository(),
+        size: const Size(390, 1000),
+        scale: 1.5);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Form-score analytics'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+}
+
+class _WithheldRepository extends FixtureInsightsRepository {
+  @override
+  Map<String, Object?> response(ExerciseInsightsQuery query) =>
+      super.response(query)
+        ..['privacy'] = {'state': 'review_required', 'policyId': null}
+        ..['groups'] = [];
+}
+
+class _EmptyRepository extends _WithheldRepository {
+  @override
+  Map<String, Object?> response(ExerciseInsightsQuery query) =>
+      super.response(query)..['content'] = [];
+}
+
+class _FailingRepository extends FixtureInsightsRepository {
+  bool fail = true;
+  @override
+  Future<Object?> load(ExerciseInsightsQuery query) async {
+    if (fail) throw StateError('offline');
+    return super.load(query);
+  }
 }

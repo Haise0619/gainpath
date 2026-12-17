@@ -23,6 +23,10 @@ abstract class MembershipCommerceRepository {
       String transactionId, String reason, String notes);
 }
 
+abstract interface class CancellableMembershipPayment {
+  Future<Map<String, dynamic>> cancelPayment(String transactionId);
+}
+
 String membershipMoney(Object? minor) =>
     'RM ${((minor as num? ?? 0) / 100).toStringAsFixed(2)}';
 

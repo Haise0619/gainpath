@@ -183,10 +183,15 @@ class LiveBookingCubit extends Cubit<LiveBookingState> {
 
 class BookingListState {
   const BookingListState(
-      {this.page, this.records = const [], this.busy = false, this.message});
+      {this.page,
+      this.records = const [],
+      this.busy = false,
+      this.loadingMore = false,
+      this.paginationError = false,
+      this.message});
   final BookingPage? page;
   final List<PersistedBookingRecord> records;
-  final bool busy;
+  final bool busy, loadingMore, paginationError;
   final String? message;
 }
 
@@ -221,6 +226,11 @@ class BookingListCubit extends Cubit<BookingListState> {
       .toIso8601String()
       .substring(0, 10);
   Future<void> showRecentHistory(bool recent) async {
+    if (recent == recentHistory) return;
+    if (coachId != null && repository is CoachBookingHistoryRepository) {
+      await _load(false, history: recent);
+      return;
+    }
     if (state.busy || _todayLocalDate == null) return;
     if (loadMemberOverview) {
       recentHistory = recent;
@@ -302,22 +312,33 @@ class BookingListCubit extends Cubit<BookingListState> {
 
   Future<void> loadMore() => _load(true);
   Future<void> _load(bool more, {bool? history}) async {
-    if (state.busy ||
+    final reader = repository;
+    final newestFirst =
+        coachId != null && reader is CoachBookingHistoryRepository;
+    final changingCoachRange = newestFirst && history != null;
+    if ((state.busy && !changingCoachRange) ||
         !_current(_generation) ||
         (more && state.page?.nextCursor == null)) {
       return;
     }
     final generation = ++_generation;
-    final previous = state;
+    final previous = changingCoachRange ? const BookingListState() : state;
     final requestedHistory = history ?? recentHistory;
+    final coachHistory = newestFirst && requestedHistory;
+    if (changingCoachRange) recentHistory = requestedHistory;
     var requestedToday = _todayLocalDate;
-    var requestedFirst = history == null
-        ? _firstLocalDate
-        : requestedHistory
-            ? _historyStart(_todayLocalDate!)
-            : null;
+    var requestedFirst = newestFirst
+        ? null
+        : history == null
+            ? _firstLocalDate
+            : requestedHistory
+                ? _historyStart(_todayLocalDate!)
+                : null;
     emit(BookingListState(
-        page: previous.page, records: previous.records, busy: true));
+        page: previous.page,
+        records: previous.records,
+        busy: true,
+        loadingMore: more && coachHistory));
     try {
       if (requestedHistory && coachId == null && !more) {
         // Obtain today's organization-local date from the server. Manual
@@ -328,31 +349,58 @@ class BookingListCubit extends Cubit<BookingListState> {
         requestedToday = anchor.firstLocalDate;
         requestedFirst = _historyStart(requestedToday);
       }
-      final page = await repository.load(
-          coachId: coachId,
-          dayCount: coachId == null ? 30 : null,
-          firstLocalDate: more ? previous.page!.firstLocalDate : requestedFirst,
-          cursor: more ? previous.page!.nextCursor : null);
+      final cursor = more ? previous.page!.nextCursor : null;
+      final page = coachHistory
+          ? await (reader as CoachBookingHistoryRepository).loadCoachHistory(
+              coachId: coachId!,
+              firstLocalDate: more ? previous.page!.firstLocalDate : null,
+              cursor: cursor)
+          : await reader.load(
+              coachId: coachId,
+              dayCount: coachId == null ? 30 : null,
+              firstLocalDate:
+                  more ? previous.page!.firstLocalDate : requestedFirst,
+              cursor: cursor);
       if (_current(generation)) {
+        if (coachHistory && cursor != null) {
+          final first = page.records.firstOrNull;
+          if (page.throughLocalDate != previous.page!.throughLocalDate ||
+              page.timeZone != previous.page!.timeZone ||
+              (first != null &&
+                  (first.startAtMillis > cursor.startAtMillis ||
+                      (first.startAtMillis == cursor.startAtMillis &&
+                          first.bookingId.compareTo(cursor.bookingId) >= 0)))) {
+            throw const BookingException('failed-precondition');
+          }
+        }
         if (!more) {
           recentHistory = requestedHistory;
           _firstLocalDate = requestedFirst;
-          _todayLocalDate =
-              requestedHistory ? requestedToday : page.firstLocalDate;
+          _todayLocalDate = coachHistory
+              ? page.throughLocalDate
+              : requestedHistory
+                  ? requestedToday
+                  : page.firstLocalDate;
         }
+        final records = {
+          if (more)
+            for (final record in previous.records) record.bookingId: record,
+          for (final record in page.records) record.bookingId: record,
+        };
         emit(BookingListState(
-            page: page,
-            records: List.unmodifiable(
-                [if (more) ...previous.records, ...page.records])));
+            page: page, records: List.unmodifiable(records.values)));
       }
     } catch (error) {
       if (_current(generation)) {
         emit(BookingListState(
             page: previous.page,
             records: previous.records,
-            message: error is BookingException
-                ? error.message
-                : const BookingException('unknown').message));
+            paginationError: more && coachHistory,
+            message: more && coachHistory
+                ? null
+                : error is BookingException
+                    ? error.message
+                    : const BookingException('unknown').message));
       }
     }
   }

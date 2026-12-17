@@ -1,4 +1,4 @@
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { getFirestore, type Firestore, type Query } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { DomainError } from '../../platform/errors';
 import { InputValidationError } from '../../platform/validation';
@@ -30,8 +30,16 @@ export function firestoreGroupClassStore(db: Firestore): ClassStore {
       transact: work => db.runTransaction(tx => work({
         get: async path => (await tx.get(db.doc(path))).data(),
         getAll: async paths => paths.length ? (await tx.getAll(...paths.map(path => db.doc(path)))).map(row => row.data()) : [],
-        list: async path => {
-          const rows = (await tx.get(db.collection(path).limit(501))).docs;
+        list: async (path, filter) => {
+          const collection = db.collection(path);
+          let query: Query = collection;
+          if (filter?.field) query = query.where(filter.field, '==', filter.value);
+          if (filter?.coachId) query = query.where('coachId', '==', filter.coachId);
+          if (filter?.branchId) query = query.where('branchId', '==', filter.branchId);
+          if (filter?.startBeforeMillis != null) query = query.where('startAtMillis', '<', filter.startBeforeMillis);
+          if (filter?.endAfterMillis != null) query = query.where('endAtMillis', '>', filter.endAfterMillis);
+          if (filter?.startBeforeMillis != null && filter?.endAfterMillis != null) query = query.orderBy('startAtMillis').orderBy('endAtMillis');
+          const rows = (await tx.get(query.limit(501))).docs;
           if (rows.length > 500) throw new DomainError('resource-exhausted', 'This class directory exceeds the current review limit.');
           return rows.map(row => ({ id: row.id, data: row.data() }));
         },

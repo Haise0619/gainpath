@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:gainpath_domain/chatbot.dart';
@@ -18,6 +19,7 @@ class FirebaseChatRepository extends ChatRepository {
       String? Function()? currentUid,
       this.progressLoader,
       this.contextualReply,
+      this.contextualReplyWithHistory,
       FirebaseFunctions? functions})
       : _transport = transport ??
             ((data) async {
@@ -36,6 +38,11 @@ class FirebaseChatRepository extends ChatRepository {
   final String? Function() _currentUid;
   final Future<LocalMemberProgressSnapshot> Function()? progressLoader;
   final Future<ChatMessage?> Function(String text)? contextualReply;
+  final Future<ChatMessage?> Function(String, List<ChatMessage>)?
+      contextualReplyWithHistory;
+  final Map<String, ChatMessage> _replySnapshots = {};
+  final Map<String, String> _storedBookmarks = {};
+  final Map<String, ChatMessage> _savedSnapshots = {};
   bool _privateContext = false;
   final Map<String, num> lastMetrics = {};
   final List<String> _saved = [];
@@ -53,6 +60,7 @@ class FirebaseChatRepository extends ChatRepository {
     _contextVersion++;
     _suggestedCoachIds.clear();
     _bookingContext = null;
+    _replySnapshots.clear();
   }
 
   @override
@@ -73,6 +81,7 @@ class FirebaseChatRepository extends ChatRepository {
       _invalidated = true;
       clearSessionContext();
       _saved.clear();
+      _savedSnapshots.clear();
       throw const ChatFailure('permission-denied',
           'Your account changed. Reopen the assistant after signing in.');
     }
@@ -137,7 +146,7 @@ class FirebaseChatRepository extends ChatRepository {
       }
       _saved
         ..clear()
-        ..addAll(bookmarks);
+        ..addAll(_restoreBookmarks(bookmarks));
       return ChatSessionInfo(
           disclaimer: ChatDisclaimer(text: text, revision: revision),
           acknowledged: data['acknowledged'] == true);
@@ -158,9 +167,11 @@ class FirebaseChatRepository extends ChatRepository {
     final contextVersion = _contextVersion;
     _check();
     final watch = Stopwatch()..start();
-    if (contextualReply != null) {
-      final answer =
-          await contextualReply!(text).timeout(const Duration(seconds: 15));
+    if (contextualReply != null || contextualReplyWithHistory != null) {
+      final answer = await (contextualReplyWithHistory != null
+              ? contextualReplyWithHistory!(text, history)
+              : contextualReply!(text))
+          .timeout(const Duration(seconds: 15));
       _check();
       if (answer != null) {
         lastMetrics
@@ -172,15 +183,29 @@ class FirebaseChatRepository extends ChatRepository {
             'inputTokens': 0,
             'outputTokens': 0
           });
-        return ChatMessage(answer.text, false,
+        final result = ChatMessage(answer.text, false,
             id: 'local-${DateTime.now().microsecondsSinceEpoch}',
-            attachment: answer.attachment,
+            attachments: answer.attachments,
             sources: answer.sources);
+        _replySnapshots[result.text] = result;
+        final first = result.attachment;
+        if (first is FitnessFactsAttachment) {
+          final expanded = [
+            result.text,
+            first.title,
+            first.subtitle,
+            ...first.facts.map((f) => '${f.label}: ${f.value}')
+          ].join('\n');
+          _replySnapshots[expanded.length > 6000
+              ? expanded.substring(0, 6000)
+              : expanded] = result;
+        }
+        return result;
       }
     }
     final recent = history.where((m) => m.text.trim().isNotEmpty).toList();
     final lastAttachment = recent.reversed
-        .map((message) => message.attachment)
+        .expand((message) => message.attachments)
         .whereType<BranchChatAttachment>()
         .firstOrNull;
     final lastBranch = lastAttachment?.branch['displayName'];
@@ -264,26 +289,145 @@ class FirebaseChatRepository extends ChatRepository {
     }
     return ChatMessage(answer, false,
         id: id,
-        attachment: data['bookingSuggestion'] == null
-            ? availability ??
-                coachDirectory ??
-                branchCard ??
-                (data['nearbyGym'] == true
-                    ? NearbyGymsAttachment(scope.organizationId)
-                    : null)
-            : BookingSuggestionAttachment.fromJson(
+        attachments: [
+          if (data['bookingSuggestion'] != null)
+            BookingSuggestionAttachment.fromJson(
                 Map<String, dynamic>.from(data['bookingSuggestion'] as Map)),
+          if (availability != null) availability,
+          if (coachDirectory != null) coachDirectory,
+          if (branchCard != null) branchCard,
+          if (data['nearbyGym'] == true)
+            NearbyGymsAttachment(scope.organizationId),
+        ],
         sources: data['sources'] is List
             ? List<String>.from(data['sources'] as List)
             : const []);
+  }
+
+  @override
+  ChatMessage savedMessage(String text) {
+    _check();
+    final message = _savedSnapshots[text];
+    return message ?? ChatMessage(text, false);
+  }
+
+  static const _bookmarkPrefix = 'GAINPATH_SAVED_V1:';
+  String _encodeBookmark(String text) {
+    final message = _replySnapshots[text];
+    if (message == null) return text;
+    final snapshots = message.attachments
+        .whereType<FitnessFactsAttachment>()
+        .map((a) => {
+              'title': a.title,
+              'kind': a.kind.name,
+              'facts': a.facts
+                  .map(
+                      (f) => {'label': f.label, 'key': f.key, 'value': f.value})
+                  .toList(),
+            })
+        .toList();
+    snapshots.addAll(message.attachments
+        .whereType<ComparableMetricTrendAttachment>()
+        .map((a) => <String, Object>{
+              'chart': true,
+              'title': a.title,
+              'metric': a.metric,
+              'unit': a.unit,
+              'group': a.comparisonGroup,
+              'timeZone': a.timeZone,
+              'points': a.points
+                  .take(30)
+                  .map((p) => {
+                        'at': p.recordedAt.toUtc().toIso8601String(),
+                        'value': p.value
+                      })
+                  .toList(),
+            }));
+    if (snapshots.isEmpty) return text;
+    final encoded = _bookmarkPrefix +
+        jsonEncode({
+          'text': text,
+          'savedAt': DateTime.now().toUtc().toIso8601String(),
+          'cards': snapshots
+        });
+    return encoded.length <= 6000 ? encoded : text;
+  }
+
+  List<String> _restoreBookmarks(List<String> rows) {
+    _storedBookmarks.clear();
+    _savedSnapshots.clear();
+    final result = <String>[];
+    for (final wire in rows) {
+      String text = wire;
+      if (wire.startsWith(_bookmarkPrefix)) {
+        try {
+          final data =
+              jsonDecode(wire.substring(_bookmarkPrefix.length)) as Map;
+          if (data['text'] is! String || data['cards'] is! List) {
+            throw const FormatException();
+          }
+          text = data['text'] as String;
+          final cards = <ChatAttachment>[];
+          for (final raw in (data['cards'] as List).take(8)) {
+            final a = raw as Map;
+            if (a['chart'] == true) {
+              cards.add(ComparableMetricTrendAttachment(
+                  title: a['title'] as String,
+                  metric: a['metric'] as String,
+                  unit: a['unit'] as String,
+                  comparisonGroup: a['group'] as String,
+                  points: (a['points'] as List)
+                      .take(30)
+                      .map((p) => MetricTrendPoint(
+                          recordedAt: DateTime.parse(p['at'] as String),
+                          value: (p['value'] as num).toDouble()))
+                      .toList(),
+                  source:
+                      'Historical saved snapshot — not current verification',
+                  timeZone: a['timeZone'] as String));
+              continue;
+            }
+            final facts = (a['facts'] as List)
+                .take(60)
+                .map((f) => FitnessFact(
+                    f['label'] as String, f['value'] as String,
+                    key: f['key'] as String?))
+                .toList();
+            final kind = FitnessFactsKind.values
+                    .where((k) => k.name == a['kind'])
+                    .firstOrNull ??
+                FitnessFactsKind.general;
+            cards.add(FitnessFactsAttachment(
+                title: a['title'] as String,
+                kind: kind,
+                subtitle:
+                    'Historical cache · saved ${data['savedAt']} · not a current verification; refresh records in chat before acting',
+                facts: facts));
+          }
+          _savedSnapshots[text] = ChatMessage(text, false,
+              attachments: cards,
+              sources: [
+                'Historical cache · saved snapshot, not current records'
+              ]);
+        } catch (_) {
+          text =
+              'Saved advice could not be restored. Ask the assistant for current records.';
+        }
+      }
+      _storedBookmarks[text] = wire;
+      if (!result.contains(text)) result.add(text);
+    }
+    return result;
   }
 
   Future<void> _bookmarkWrite = Future.value();
   @override
   Future<void> setBookmarked(String text, bool saved) {
     final operation = _bookmarkWrite.then((_) async {
+      final wire =
+          saved ? _encodeBookmark(text) : (_storedBookmarks[text] ?? text);
       final response =
-          await _call(saved ? 'bookmark' : 'removeBookmark', {'text': text});
+          await _call(saved ? 'bookmark' : 'removeBookmark', {'text': wire});
       final raw = response['bookmarks'];
       if (raw is! List ||
           raw.length > 50 ||
@@ -293,7 +437,7 @@ class FirebaseChatRepository extends ChatRepository {
       }
       _saved
         ..clear()
-        ..addAll(List<String>.from(raw));
+        ..addAll(_restoreBookmarks(List<String>.from(raw)));
     });
     _bookmarkWrite = operation.catchError((Object _) {});
     return operation;

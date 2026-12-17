@@ -204,7 +204,8 @@ class _WorkoutRewardDraftPanelState extends State<WorkoutRewardDraftPanel> {
             const Text(
                 'Workout completion is separate from reward eligibility. Manual-only and mixed routines do not automatically qualify. The daily 50-point app check-in is independent.'),
             const SizedBox(height: 8),
-            const Text('Premium 1.5× rewards and Stage C coaching vouchers remain on hold.'),
+            const Text(
+                'Premium 1.5× rewards and Stage C coaching vouchers remain on hold.'),
             const SizedBox(height: 16),
             if (_loading) const LinearProgressIndicator(),
             if (_error != null)
@@ -215,6 +216,7 @@ class _WorkoutRewardDraftPanelState extends State<WorkoutRewardDraftPanel> {
             if (_draft != null)
               Form(
                   key: _form,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

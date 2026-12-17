@@ -240,3 +240,5 @@ Owner-approved pruning: **74 Markdown files deleted in total; 135 remain**. The 
 | `docs/architecture/2026-10-07-step3-audio-handoff.md` | [Retained reference](../architecture/2026-10-08-step3-squat-processing.md) |
 | `docs/architecture/2026-10-08-step4-persistence-handoff.md` | [Retained reference](../architecture/2026-10-12-step4-real-workout.md) |
 | `docs/architecture/2026-10-12-step5-backend-handoff.md` | [Retained reference](../architecture/2026-10-12-step5-mobile-sync.md) |
+
+**6 December 2026 main consolidation:** retain original main files and integration evidence under `build/studio-combined-20261206/`. Current implementation is in main; `membership-upgrade-work` is backup/reference only. See [integration](../integration/combined-main-studio.md).

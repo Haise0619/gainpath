@@ -63,9 +63,12 @@ class _AdminNotificationButtonState extends State<AdminNotificationButton>
   final _failed = <AdminNotificationKind>{};
   late final _seen = readSeenNotifications(widget.scope);
   CoachReviewAlertsCubit? _coach;
+  StreamSubscription<void>? _coachChanges;
+  Timer? _coachDebounce;
   Timer? _timer;
   DateTime? _updatedAt;
   bool _loading = false;
+  bool _queuedCoachRefresh = false;
 
   bool get _current => mounted && (widget.isCurrent?.call() ?? true);
 
@@ -86,8 +89,22 @@ class _AdminNotificationButtonState extends State<AdminNotificationButton>
     super.didChangeDependencies();
     final repository = context.read<CoachProfileAdminRepository>();
     if (identical(_coach?.repository, repository)) return;
+    _coachChanges?.cancel();
+    _coachDebounce?.cancel();
     _coach?.close();
     _coach = CoachReviewAlertsCubit(repository);
+    if (repository is CoachReviewNotificationSource) {
+      _coachChanges = (repository as CoachReviewNotificationSource)
+          .watchReviewChanges()
+          .listen((_) {
+        _coachDebounce?.cancel();
+        _coachDebounce =
+            Timer(const Duration(milliseconds: 250), _refreshCoach);
+      }, onError: (Object error) {
+        // Retain the timed and manual refresh paths when listening is unavailable.
+        _refreshCoach();
+      });
+    }
     _updatedAt = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_current) unawaited(_refresh());
@@ -102,7 +119,8 @@ class _AdminNotificationButtonState extends State<AdminNotificationButton>
   Future<List<AdminNotification>> _coachAlerts() async {
     final cubit = _coach!;
     await cubit.refresh();
-    if (cubit.state.loading) throw StateError('Coach reviews are still loading.');
+    if (cubit.state.loading)
+      throw StateError('Coach reviews are still loading.');
     if (cubit.state.accessLost) {
       throw const CoachRepositoryException('permission-denied');
     }
@@ -113,11 +131,21 @@ class _AdminNotificationButtonState extends State<AdminNotificationButton>
             item.coachId,
             item.name,
             'Profile changes awaiting Admin publication',
-            item.updatedAtMillis))
+            item.updatedAtMillis,
+            revision: item.revision.toString()))
         .toList(growable: false);
   }
 
-  Future<void> _refresh({bool force = false}) async {
+  void _refreshCoach() {
+    if (!_current) return;
+    if (_loading) {
+      _queuedCoachRefresh = true;
+    } else {
+      unawaited(_refresh(force: true, coachOnly: true));
+    }
+  }
+
+  Future<void> _refresh({bool force = false, bool coachOnly = false}) async {
     if (!_current || _loading || _coach == null) return;
     final last = _updatedAt;
     if (!force &&
@@ -129,10 +157,10 @@ class _AdminNotificationButtonState extends State<AdminNotificationButton>
     _feed.value++;
     final sources = <AdminNotificationKind, AdminNotificationLoader>{
       AdminNotificationKind.coach: _coachAlerts,
-      if (widget.loadRefunds case final loader?)
-        AdminNotificationKind.refund: loader,
-      if (widget.loadSupport case final loader?)
-        AdminNotificationKind.support: loader,
+      if (!coachOnly && widget.loadRefunds != null)
+        AdminNotificationKind.refund: widget.loadRefunds!,
+      if (!coachOnly && widget.loadSupport != null)
+        AdminNotificationKind.support: widget.loadSupport!,
     };
     await Future.wait(sources.entries.map((source) async {
       try {
@@ -156,8 +184,12 @@ class _AdminNotificationButtonState extends State<AdminNotificationButton>
     }));
     _loading = false;
     if (_current) {
-      _updatedAt = DateTime.now();
+      if (!coachOnly) _updatedAt = DateTime.now();
       _feed.value++;
+      if (_queuedCoachRefresh) {
+        _queuedCoachRefresh = false;
+        _refreshCoach();
+      }
     }
   }
 
@@ -183,7 +215,7 @@ class _AdminNotificationButtonState extends State<AdminNotificationButton>
 
   Future<void> _open() async {
     if (!_current) return;
-    unawaited(_refresh());
+    unawaited(_refresh(force: true));
     final picked = await showDialog<AdminNotification>(
       context: context,
       builder: (dialogContext) => Dialog(
@@ -290,6 +322,8 @@ class _AdminNotificationButtonState extends State<AdminNotificationButton>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _coachDebounce?.cancel();
+    _coachChanges?.cancel();
     _coach?.close();
     _feed.dispose();
     super.dispose();

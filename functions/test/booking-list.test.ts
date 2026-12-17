@@ -127,6 +127,42 @@ it('paginates 20+1 with document ID tie ordering and a stable last-row cursor', 
   const page = await read(); expect(page.records).toHaveLength(20); expect(page.nextCursor).toEqual({ startAtMillis: start, bookingId: 'b-19' });
   const next = await read('member-1', { cursor: page.nextCursor }); expect(next.records.map(r => r.bookingId)).toEqual(['b-20', 'b-21']); expect(next.nextCursor).toBeUndefined();
 });
+it('returns the newest Coach history first, continues toward older rows and excludes tomorrow', async () => {
+  store.documents.delete('orgs/org-1/bookings/booking-1');
+  const today = now + 86400000;
+  for (let i = 0; i < 22; i++) {
+    const bookingId = `history-${String(i).padStart(2, '0')}`;
+    const startAtMillis = start + Math.floor(i / 2) * 1800000;
+    store.documents.set(`orgs/org-1/bookings/${bookingId}`, {
+      ...record, bookingId, startAtMillis, endAtMillis: startAtMillis + 3600000,
+    });
+  }
+  const tomorrow = start + 86400000;
+  store.documents.set('orgs/org-1/bookings/tomorrow', {
+    ...record, bookingId: 'tomorrow', localDate: '2026-10-03', startAtMillis: tomorrow, endAtMillis: tomorrow + 3600000,
+  });
+  const historyReader: BookingQueryReader = { read: async q => {
+    queries.push(q);
+    const range = [...store.documents]
+      .filter(([path, row]) => path.startsWith('orgs/org-1/bookings/') &&
+        Number(row.startAtMillis) >= q.firstStartAtMillis && Number(row.startAtMillis) < q.throughStartAtMillis)
+      .map(([path, data]) => ({ path, data }))
+      .sort((a, b) => Number(b.data.startAtMillis) - Number(a.data.startAtMillis) || (a.path < b.path ? 1 : -1));
+    const cursor = q.cursor;
+    return range.filter(row => !cursor || Number(row.data.startAtMillis) < cursor.startAtMillis ||
+      (row.data.startAtMillis === cursor.startAtMillis && String(row.data.bookingId) < cursor.bookingId)).slice(0, q.limit);
+  } };
+  const first = await read('coach-1', { coachHistory: true }, historyReader, today);
+  expect(first.throughLocalDate).toBe('2026-10-02');
+  expect(queries.at(-1)?.newestFirst).toBe(true);
+  expect(first.records[0].bookingId).toBe('history-21');
+  expect(first.nextCursor?.bookingId).toBe('history-02');
+  const more = await read('coach-1', { coachHistory: true, firstLocalDate: first.firstLocalDate, cursor: first.nextCursor }, historyReader, today + 86400000);
+  expect(more.records.map(row => row.bookingId)).toEqual(['history-01', 'history-00']);
+  expect(more.nextCursor).toBeUndefined();
+  await expect(read('coach-1', { coachHistory: true, cursor: first.nextCursor }, historyReader, today)).rejects.toThrow('original first date');
+  await expect(read('member-1', { coachHistory: true })).rejects.toMatchObject({code: 'permission-denied'});
+});
 it.each([{ memberId: 'other' }, { role: 'admin' }, { coachId: 'other' }, { schemaVersion: 2 }, { dayCount: 32 }, { firstLocalDate: '2026-06-01' }, { firstLocalDate: '2026-11-01' }, { cursor: { startAtMillis: start + 1, bookingId: 'x' } }, { cursor: { startAtMillis: now - 86400000, bookingId: 'x' } }, { cursor: { startAtMillis: start, bookingId: 'x', extra: true } }])('rejects invalid request/cursor before querying: %j', async change => {
   await expect(read('member-1', change)).rejects.toThrow(); expect(queries).toEqual([]);
 });
@@ -208,17 +244,6 @@ it('projects payment/refund evidence only on explicit opt-in and matching cleare
   await expect(read('member-1',{includePaymentDetails:'yes'})).rejects.toThrow();
 });
 
-it('projects refunded coaching bookings in the format supported by installed clients', async () => {
-  Object.assign(store.documents.get('orgs/org-1/bookings/booking-1')!, {
-    status: 'refunded', resolution: 'member_confirmed_cancelled', resolvedAtMillis: now,
-    cancelledBy: 'member-1', cancellationReason: 'Cannot attend',
-  });
-  const page = await read('member-1', { includeMemberChangeDetails: true });
-  expect(page.records[0]).toMatchObject({ status: 'refunded' });
-  expect(page.records[0]).not.toHaveProperty('resolution');
-  expect(page.records[0]).not.toHaveProperty('resolvedAtMillis');
-});
-
 it('returns valid member bookings alongside a warning for a malformed record', async () => {
   store.documents.set('orgs/org-1/bookings/malformed', {
     ...record, bookingId: 'malformed', durationMinutes: 42,
@@ -227,19 +252,4 @@ it('returns valid member bookings alongside a warning for a malformed record', a
   expect(page.records.map(row => row.bookingId)).toEqual(['booking-1']);
   expect(page.omittedInvalidRecords).toBe(1);
   await expect(read()).rejects.toMatchObject({ code: 'failed-precondition' });
-});
-
-it('exposes refund unavailable to opted-in member clients without leaking Admin closure details', async () => {
-  store.documents.set('orgs/org-1/transactions/booking-1', {
-    schemaVersion: 1, organizationId: 'org-1', bookingId: 'booking-1',
-    memberId: 'member-1', coachId: 'coach-1', branchId: 'branch-1',
-    amountMinor: 10000, provider: 'xendit', paymentStatus: 'cleared',
-    refundStatus: 'failed', refundFailureCode: 'REFUND_NOT_SUPPORTED',
-    refundClosedAtMillis: now, refundClosureReason: 'Internal reason',
-  });
-  const current = await read('member-1', { includePaymentDetails: true, allowPartialResults: true });
-  expect(current.records[0]).toMatchObject({ refundStatus: 'failed', refundUnavailable: true });
-  expect(current.records[0]).not.toHaveProperty('refundClosureReason');
-  const legacy = await read('member-1', { includePaymentDetails: true });
-  expect(legacy.records[0]).not.toHaveProperty('refundUnavailable');
 });

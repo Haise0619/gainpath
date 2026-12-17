@@ -240,6 +240,7 @@ class BrowsePlansScreen extends StatelessWidget {
 
           const SizedBox(height: 12),
           const Text(
+            '*Coach discounts and extra check-in points require an active gym policy.\n'
             'Paid terms are exactly 30 × 24 hours. No automatic renewal. Gym membership is organization-wide; individual services retain their branch requirements.',
             style: TextStyle(
                 color: AppColors.inkSoft, fontSize: 12, height: 1.4),
@@ -260,7 +261,9 @@ class PlanFeatureComparisonTable extends StatelessWidget {
       ('Video Tutorials', '✓', '✓', '✓'),
       ('Training Programs', '✓', '✓', '✓'),
       ('Gym Entry', '—', 'All Branches', 'All Branches'),
-      ('Coach Booking', '—', '✓', '✓ Priority'),
+      ('Coach Booking', '—', '✓', '✓'),
+      ('Coach Discounts', '—', '—', 'Eligible*'),
+      ('Check-in Bonus', '—', '—', 'Eligible*'),
       ('Mini-Games', '✓', '✓', '✓'),
       ('Rewards', 'Points', 'Physical', 'Exclusive'),
     ];

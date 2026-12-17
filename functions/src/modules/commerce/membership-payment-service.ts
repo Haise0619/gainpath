@@ -161,7 +161,7 @@ export async function createMembershipPayment(store: DocumentStore, auth: Auth, 
       await member(tx, org, uid, auth);
       const account = await tx.get(accountPath(org, uid));
       const pendingId = account?.pendingTransactionId;
-      if (typeof pendingId !== 'string' || pendingId === id) return;
+      if (typeof pendingId !== 'string' || !pendingId || pendingId === id) return;
       const pending = await tx.get(paymentPath(org, pendingId));
       if (pending?.memberId === uid && pending.provider === 'xendit' &&
           pending.paymentStatus === 'pending' && pending.fulfilmentStatus === 'awaiting_payment' &&
@@ -343,6 +343,57 @@ export async function readMembershipPayment(store: DocumentStore, auth: Auth, ra
     await settleMembershipPayment(store, org, id, await provider.get(String(captured.p.billId)), clock, readIdentity);
   }
   return store.transact(async tx => { await member(tx, org, uid, auth); return membershipPaymentView(membershipPayment(await tx.get(paymentPath(org, id)), org, id)); });
+}
+export async function cancelMembershipPayment(
+  store: DocumentStore,
+  auth: Auth,
+  raw: unknown,
+  gateway: Pick<BillplzGateway, 'get'> & { expire?: (id: string) => Promise<SandboxBill | null> },
+  clock = Date.now,
+  readIdentity?: CoachIdentityReader,
+  xendit?: Pick<BillplzGateway, 'get'> & { expire?: (id: string) => Promise<SandboxBill | null> },
+) {
+  const { d, org, uid } = context(auth, raw, ['transactionId', 'action']);
+  if (d.action !== 'cancel') throw new DomainError('invalid-argument', 'Unsupported payment action.');
+  const id = requiredIdentifier(d.transactionId, 'transactionId');
+  const captured = await store.transact(async tx => {
+    await member(tx, org, uid, auth);
+    const p = membershipPayment(await tx.get(paymentPath(org, id)), org, id);
+    if (p.memberId !== uid) throw new DomainError('permission-denied', 'Own membership payment required.');
+    const terminal = p.paymentStatus === 'cleared' ||
+      ['confirmed', 'expired', 'failed', 'reconciliation_required'].includes(String(p.fulfilmentStatus));
+    return { p, check: !terminal && typeof p.billId === 'string', terminal };
+  });
+  if (captured.terminal) return membershipPaymentView(captured.p);
+  if (captured.check) {
+    const provider = captured.p.provider === 'xendit' ? xendit : gateway;
+    if (!provider) throw unavailable();
+    const bill = await provider.get(String(captured.p.billId));
+    if (bill.paid && bill.state === 'paid') {
+      return settleMembershipPayment(store, org, id, bill, clock, readIdentity);
+    }
+    if (provider.expire) {
+      await provider.expire(String(captured.p.billId));
+    }
+  }
+  return store.transact(async tx => {
+    await member(tx, org, uid, auth);
+    const p = membershipPayment(await tx.get(paymentPath(org, id)), org, id);
+    if (p.memberId !== uid) throw new DomainError('permission-denied', 'Own membership payment required.');
+    if (p.paymentStatus === 'cleared' ||
+        ['confirmed', 'expired', 'failed', 'reconciliation_required'].includes(String(p.fulfilmentStatus))) {
+      return membershipPaymentView(p);
+    }
+    const a = await tx.get(accountPath(org, uid));
+    const now = clock();
+    const next = { ...p, fulfilmentStatus: 'expired', resolutionReason: 'member_cancelled', updatedAtMillis: now };
+    tx.set(paymentPath(org, id), next);
+    if (a && a.pendingTransactionId === id) {
+      tx.set(accountPath(org, uid), { ...a, pendingTransactionId: '', updatedAtMillis: now });
+    }
+    event(tx, org, id, 'checkout_cancelled', now, { actorId: uid });
+    return membershipPaymentView(next);
+  });
 }
 export async function membershipRefund(store: DocumentStore, auth: Auth, raw: unknown, clock = Date.now) {
   const { d, org, uid } = context(auth, raw, ['transactionId', 'reason', 'notes']);

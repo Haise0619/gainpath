@@ -8,6 +8,7 @@ import '../../domain/routine_journey.dart';
 import '../../domain/workout_rewards.dart';
 import 'widgets/routine_workout_reward_panel.dart';
 import 'widgets/workout_result_content.dart';
+import 'workout_check_in_card.dart';
 
 class RoutineJourneyScreen extends StatefulWidget {
   const RoutineJourneyScreen(
@@ -774,6 +775,10 @@ class _RoutineJourneyScreenState extends State<RoutineJourneyScreen> {
             summaries: c.measuredSessions,
             saveStatus: widget.saveStatusBuilder?.call(c.checkpoint!),
             onOpenSession: widget.onOpenSavedSession),
+      if (c.checkpoint?.finished == true && c.scope.datasetScope == null) ...[
+        const SizedBox(height: 16),
+        WorkoutCheckInCard.connected(context, c.scope, c.checkpoint!.id),
+      ],
       if (widget.onViewHistory != null)
         OutlinedButton.icon(
             onPressed: widget.onViewHistory,

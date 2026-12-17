@@ -48,10 +48,27 @@ class _EditCoachProfileScreenState extends State<EditCoachProfileScreen> {
   AccountPhoto? photo;
   bool photoBusy = false;
   String? validation;
+  String? _assignedBranches;
+  bool _branchesLoading = false, _branchesFailed = false;
+  Future<void> _loadBranches() async {
+    final repository = widget.accountRepository;
+    if (repository is! CoachAccountMetricsSource) return;
+    setState(() { _branchesLoading = true; _branchesFailed = false; });
+    try {
+      final metrics = await (repository as CoachAccountMetricsSource).loadMetrics();
+      if (!mounted || !repository.isCurrent()) return;
+      setState(() { _assignedBranches = metrics.branch; _branchesLoading = false; });
+    } catch (_) {
+      if (!mounted || !repository.isCurrent()) return;
+      setState(() { _branchesLoading = false; _branchesFailed = true; });
+    }
+  }
   @override
   void initState() {
     super.initState();
     _reset();
+    _assignedBranches = widget.accountRepository.metrics.branch;
+    _loadBranches();
   }
 
   void _reset() {
@@ -540,12 +557,14 @@ class _EditCoachProfileScreenState extends State<EditCoachProfileScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            widget.accountRepository.metrics.branch ?? '-',
+                            _assignedBranches ?? (_branchesLoading ? 'Loading assigned branches...' : 'Branch information unavailable'),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w600, fontSize: 14),
                           ),
                         ),
-                        Container(
+                        if (_branchesFailed)
+                          TextButton(onPressed: _loadBranches, child: const Text('Retry')),
+                        Flexible(child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
@@ -557,7 +576,7 @@ class _EditCoachProfileScreenState extends State<EditCoachProfileScreen> {
                             style: TextStyle(
                                 fontSize: 11, color: AppColors.inkSoft),
                           ),
-                        ),
+                        )),
                       ],
                     ),
                   ),

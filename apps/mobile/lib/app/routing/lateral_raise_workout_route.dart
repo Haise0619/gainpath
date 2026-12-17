@@ -214,6 +214,7 @@ class _LateralRaiseWorkoutRouteState extends State<LateralRaiseWorkoutRoute>
             'Both arms together · front view. Counts are provisional; form score, verified cloud upload and workout rewards are unavailable.',
         resultBuilder: (summary) => ScopedSquatResult(
             summary: summary,
+            offerCheckIn: true,
             auth: context.read<AuthBloc>(),
             returnToRoutine: widget.launch.returnToRoutine));
   }

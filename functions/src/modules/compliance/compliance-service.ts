@@ -128,3 +128,4 @@ export async function manageCompliance(store: DocumentStore, auth: Auth,
     return { version: next.version };
   });
 }
+

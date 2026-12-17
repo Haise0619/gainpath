@@ -1,5 +1,6 @@
 import {saveTimedDraft} from './timed-catalog-draft';
 import {blueprintCatalog} from './blueprint-catalog';
+import {deleteCatalogContent} from './content-deletion';
 import {DomainError} from '../../platform/errors';
 import {requireActiveMembership,requireVerifiedEmail} from '../../platform/auth-context';
 import {keyOf} from '../../platform/idempotency';
@@ -40,6 +41,7 @@ export async function exerciseCatalog(store:DocumentStore,auth:CatalogAuth|undef
  requireVerifiedEmail(auth);requiredIdentifier(auth!.uid,'uid');
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new InputValidationError('Catalog command required.');
  const d=raw as DocumentData;
+ if(d.action==='deleteExercise'||d.action==='deleteRoutineTemplate')return deleteCatalogContent(store,auth!,d,authorizeCatalogAuthor,deps.freshAuth);
  if(d.action==='saveTimedDraft')return saveTimedDraft(store,auth!,d,{...deps,authorize:authorizeCatalogAuthor});
  if(d.action==='saveBlueprintV2'||d.action==='archiveBlueprintV2')return blueprintCatalog(store,auth!,d,{...deps,authorize:authorizeCatalogAuthor});
  if(Object.keys(d).some(k=>!['schemaVersion','action','organizationId','exerciseId','requestId','expectedRevision'].includes(k))||d.schemaVersion!==1||d.action!=='activateTimed'||!Number.isSafeInteger(d.expectedRevision)||Number(d.expectedRevision)<0)throw new InputValidationError('Invalid activation command.');

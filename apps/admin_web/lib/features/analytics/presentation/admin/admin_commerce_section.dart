@@ -1,3 +1,4 @@
+import 'report_table.dart';
 import 'admin_report_presentation.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
@@ -86,8 +87,6 @@ class _AdminCommerceSectionState extends State<AdminCommerceSection> {
       return _ascending ? c : -c;
     });
     int total(String key) => rows.fold(0, (n, v) => n + v[key]);
-    Widget stat(String label, String value) =>
-        SizedBox(width: 200, child: StatTile(value, label));
     final dates = <String, Map<String, Object>>{};
     for (final row in rows) {
       for (final day in row.daily) {
@@ -110,54 +109,134 @@ class _AdminCommerceSectionState extends State<AdminCommerceSection> {
         live: true,
         tagLabel: coach ? 'Recorded' : 'Financial activity',
         exportFilename:
-            coach ? 'coach_performance.csv' : 'membership_sandbox_receipts.csv',
+            coach ? 'coach_performance.csv' : 'membership_test_payments.csv',
         exportRows: () => r.csv(coach: coach, filter: filter),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: filter,
-              decoration: InputDecoration(
-                  labelText: coach ? 'Coach' : 'Membership plan',
-                  helperMaxLines: 4,
-                  helperText: coach
-                      ? 'All recorded Coaches, including historical records'
-                      : 'Plan filter applies historical transactions; current tier census stays organization-wide'),
-              items: [
-                DropdownMenuItem<String>(
-                    value: null,
-                    child: Text(coach ? 'All Coaches' : 'All streams')),
-                ...source.map(
-                    (v) => DropdownMenuItem(value: v.id, child: Text(v.name)))
-              ],
-              onChanged: (v) => setState(() => _filter = v)),
-          const SizedBox(height: 14),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: filter,
+                decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.filter_list_rounded,
+                        size: 20, color: AppColors.inkSoft),
+                    labelText: coach ? 'Coach' : 'Membership plan',
+                    helperMaxLines: 4,
+                    helperText: coach
+                        ? 'All recorded Coaches, including historical records'
+                        : 'Plan filter applies historical transactions; current tier census stays organization-wide'),
+                items: [
+                  DropdownMenuItem<String>(
+                      value: null,
+                      child: Text(coach ? 'All Coaches' : 'All streams')),
+                  ...source.map(
+                      (v) => DropdownMenuItem(value: v.id, child: Text(v.name)))
+                ],
+                onChanged: (v) => setState(() => _filter = v)),
+          ),
+          const SizedBox(height: 16),
           if (!coach) ...[
-            Wrap(spacing: 10, runSpacing: 10, children: [
-              for (final e in r.current.entries)
-                stat('Current ${e.key} Members', '${e.value}')
-            ]),
-            const SizedBox(height: 10),
-            const Text(
-                'Current verified active membership cohort, independent of the selected dates. Unknown means entitlement evidence could not be resolved.'),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final w = constraints.maxWidth;
+                final double cardWidth;
+                if (w >= 900) {
+                  cardWidth = ((w - 3 * 12) / 4).floorToDouble();
+                } else if (w >= 540) {
+                  cardWidth = ((w - 12) / 2).floorToDouble();
+                } else {
+                  cardWidth = w;
+                }
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final e in r.current.entries)
+                      SizedBox(
+                        width: cardWidth,
+                        child:
+                            StatTile('${e.value}', 'Current ${e.key} Members'),
+                      ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline_rounded,
+                    size: 14, color: AppColors.inkSoft),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Current verified active membership cohort, independent of the selected dates. Unknown means entitlement evidence could not be resolved.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.inkSoft,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
           ],
-          Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: coach
-                  ? [
-                      stat('Bookings created', '${total('bookings')}'),
-                      stat('Published consultations',
-                          '${total('consultations')}'),
-                      stat('Review samples', '${total('reviewCount')}')
-                    ]
-                  : [
-                      stat('Recorded collections',
-                          _money(total('confirmedMinor'))),
-                      stat('New purchases', '${total('purchases')}'),
-                      stat('Renewals', '${total('renewals')}')
-                    ]),
-          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final w = constraints.maxWidth;
+              final double cardWidth;
+              if (w >= 840) {
+                cardWidth = ((w - 2 * 12) / 3).floorToDouble();
+              } else if (w >= 540) {
+                cardWidth = ((w - 12) / 2).floorToDouble();
+              } else {
+                cardWidth = w;
+              }
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: coach
+                    ? [
+                        SizedBox(
+                          width: cardWidth,
+                          child: StatTile(
+                              '${total('bookings')}', 'Bookings created'),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: StatTile('${total('consultations')}',
+                              'Published consultations'),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: StatTile(
+                              '${total('reviewCount')}', 'Review samples'),
+                        ),
+                      ]
+                    : [
+                        SizedBox(
+                          width: cardWidth,
+                          child: StatTile(
+                            _money(total('confirmedMinor')),
+                            'Recorded collections',
+                            valueColor: AppColors.primary,
+                          ),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: StatTile(
+                              '${total('purchases')}', 'New purchases'),
+                        ),
+                        SizedBox(
+                          width: cardWidth,
+                          child: StatTile('${total('renewals')}', 'Renewals'),
+                        ),
+                      ],
+              );
+            },
+          ),
+          const SizedBox(height: 14),
           AdminReportDetails(
               child: Text(coach
                   ? 'Outcomes are current statuses of bookings created in the selected Malaysia period. Consultation completion rate = completed outcomes with published consultation / all created bookings; cancellation rate = cancelled / all created bookings. Pending, expired and refunded remain in the denominator. Consultations and reviews use their own event dates; bookings do not prove consultations.'
@@ -167,64 +246,141 @@ class _AdminCommerceSectionState extends State<AdminCommerceSection> {
                 padding: EdgeInsets.all(18),
                 child: Text('No matching records in this reporting window.')),
           if (rows.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: DataTable(
-                    sortColumnIndex: _sort,
-                    sortAscending: _ascending,
-                    columns: [
-                      for (var i = 0; i < columns.length; i++)
-                        DataColumn(
-                            label: Text(columns[i]),
-                            numeric: i > 0,
-                            onSort: (i, a) => setState(() {
-                                  _sort = i;
-                                  _ascending = a;
-                                }))
-                    ],
-                    rows: [
-                      for (final row in rows)
-                        DataRow(cells: [
+                child: ReportTable(
+                    table: DataTable(
+                        sortColumnIndex: _sort,
+                        sortAscending: _ascending,
+                        columns: [
                           for (var i = 0; i < columns.length; i++)
-                            DataCell(Text(coach
-                                ? switch (i) {
-                                    5 => _rate(
-                                        row['completed'] -
-                                            row['missingConsultations'],
-                                        row['bookings']),
-                                    6 =>
-                                      _rate(row['cancelled'], row['bookings']),
-                                    7 => row['reviewCount'] == 0
-                                        ? 'No reviews'
-                                        : (row['ratingSum'] /
-                                                row['reviewCount'])
-                                            .toStringAsFixed(2),
-                                    _ => value(row, i).toString()
-                                  }
-                                : i >= 3 && i != 4
-                                    ? _money(value(row, i) as int)
-                                    : value(row, i).toString()))
-                        ])
-                    ])),
-            const SizedBox(height: 14),
-            if (days.isNotEmpty)
-              SizedBox(
-                  height: 240,
-                  child: SfCartesianChart(
-                      primaryXAxis: const DateTimeAxis(),
-                      primaryYAxis: NumericAxis(
+                            DataColumn(
+                                label: Text(columns[i]),
+                                numeric: i > 0,
+                                onSort: (i, a) => setState(() {
+                                      _sort = i;
+                                      _ascending = a;
+                                    }))
+                        ],
+                        rows: [
+                          for (final row in rows)
+                            DataRow(cells: [
+                              for (var i = 0; i < columns.length; i++)
+                                DataCell(Text(coach
+                                    ? switch (i) {
+                                        5 => _rate(
+                                            row['completed'] -
+                                                row['missingConsultations'],
+                                            row['bookings']),
+                                        6 => _rate(row['cancelled'],
+                                            row['bookings']),
+                                        7 => row['reviewCount'] == 0
+                                            ? 'No reviews'
+                                            : (row['ratingSum'] /
+                                                    row['reviewCount'])
+                                                .toStringAsFixed(2),
+                                        _ => value(row, i).toString()
+                                      }
+                                    : i >= 3 && i != 4
+                                        ? _money(value(row, i) as int)
+                                        : value(row, i).toString()))
+                            ])
+                        ]))),
+            const SizedBox(height: 18),
+            if (days.isNotEmpty) ...[
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.hairline),
+                ),
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.bar_chart_rounded,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                coach
+                                    ? 'Daily Activity Timeline'
+                                    : 'Daily Confirmed Receipts Timeline',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                coach
+                                    ? 'Recorded bookings and consultations by day'
+                                    : 'Daily confirmed collection amounts over the selected period',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.inkSoft,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 240,
+                      child: SfCartesianChart(
+                        plotAreaBorderWidth: 0,
+                        margin: EdgeInsets.zero,
+                        primaryXAxis: const DateTimeAxis(
+                          majorGridLines: MajorGridLines(width: 0),
+                          axisLine: AxisLine(color: AppColors.hairline),
+                          labelStyle:
+                              TextStyle(fontSize: 11, color: AppColors.inkSoft),
+                        ),
+                        primaryYAxis: NumericAxis(
                           minimum: 0,
+                          majorGridLines: const MajorGridLines(
+                              color: AppColors.hairline, width: 1),
+                          axisLine: const AxisLine(width: 0),
+                          labelStyle: const TextStyle(
+                              fontSize: 11, color: AppColors.inkSoft),
                           title: AxisTitle(
-                              text: coach ? 'Recorded events' : 'MYR')),
-                      legend: Legend(
+                            text: coach ? 'Recorded events' : 'MYR',
+                            textStyle: const TextStyle(
+                                fontSize: 11, color: AppColors.inkSoft),
+                          ),
+                        ),
+                        legend: Legend(
                           isVisible: coach,
                           position: LegendPosition.bottom,
-                          overflowMode: LegendItemOverflowMode.wrap),
-                      tooltipBehavior: TooltipBehavior(enable: true),
-                      series: <CartesianSeries<Map<String, Object>, DateTime>>[
-                        for (final key in series)
-                          ColumnSeries<Map<String, Object>, DateTime>(
+                          overflowMode: LegendItemOverflowMode.wrap,
+                        ),
+                        tooltipBehavior: TooltipBehavior(enable: true),
+                        series: <CartesianSeries<Map<String, Object>,
+                            DateTime>>[
+                          for (final key in series)
+                            ColumnSeries<Map<String, Object>, DateTime>(
+                              borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(4)),
                               color: adminReportPalette[series.indexOf(key) %
                                   adminReportPalette.length],
                               name: key == 'confirmedMinor'
@@ -235,25 +391,67 @@ class _AdminCommerceSectionState extends State<AdminCommerceSection> {
                                   DateTime.parse('${d['date']}T00:00:00Z'),
                               yValueMapper: (d, _) =>
                                   (d[key] as int? ?? 0) /
-                                  (key == 'confirmedMinor' ? 100 : 1))
-                      ])),
-            ExpansionTile(
-                title: Text(coach
-                    ? 'Booking outcomes and coverage'
-                    : 'Payment statuses, comparison and coverage'),
-                children: [
-                  for (final row in rows)
-                    ListTile(
-                        title: Text(row.name),
-                        subtitle: Text(coach
-                            ? 'Scheduled starts ${row['scheduledStarts']} (confirmed/completed, including upcoming) · Confirmed ${row['confirmed']} · pending ${row['pendingHold']} · expired ${row['expired']} · refunded ${row['refunded']} · completed without consultation ${row['missingConsultations']}'
-                            : '${row.values.entries.where((e) => e.key.startsWith('status:') || e.key.startsWith('refund:')).map((e) => '${e.key.replaceFirst('status:', 'Payment ').replaceFirst('refund:', 'Refund ')}: ${e.value}').join(' · ')}\n${r.previousAvailable ? 'Previous equal-duration confirmed receipts: ${_money(row['previous:confirmedMinor'])}; change ${_money(row['confirmedMinor'] - row['previous:confirmedMinor'])}' : 'Previous-period comparison unavailable.'}')),
-                  for (final e in r.coverage.entries)
-                    ListTile(
+                                  (key == 'confirmedMinor' ? 100 : 1),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+            ],
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.hairline),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  title: Text(
+                    coach
+                        ? 'Booking outcomes and coverage'
+                        : 'Payment statuses, comparison and coverage',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  children: [
+                    const Divider(height: 1, color: AppColors.hairline),
+                    for (final row in rows)
+                      ListTile(
+                        title: Text(row.name,
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600)),
+                        subtitle: Text(
+                          coach
+                              ? 'Scheduled starts ${row['scheduledStarts']} (confirmed/completed, including upcoming) · Confirmed ${row['confirmed']} · pending ${row['pendingHold']} · expired ${row['expired']} · refunded ${row['refunded']} · completed without consultation ${row['missingConsultations']}'
+                              : '${row.values.entries.where((e) => e.key.startsWith('status:') || e.key.startsWith('refund:')).map((e) => '${e.key.replaceFirst('status:', 'Payment ').replaceFirst('refund:', 'Refund ')}: ${e.value}').join(' · ')}\n${r.previousAvailable ? 'Previous equal-duration confirmed receipts: ${_money(row['previous:confirmedMinor'])}; change ${_money(row['confirmedMinor'] - row['previous:confirmedMinor'])}' : 'Previous-period comparison unavailable.'}',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.inkSoft,
+                              height: 1.35),
+                        ),
+                      ),
+                    for (final e in r.coverage.entries)
+                      ListTile(
                         dense: true,
-                        title: Text(e.key),
-                        trailing: Text('${e.value}')),
-                ])
+                        title:
+                            Text(e.key, style: const TextStyle(fontSize: 12.5)),
+                        trailing: Text('${e.value}',
+                            style: const TextStyle(
+                                fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ],
           const SizedBox(height: 10),
           Text(

@@ -87,10 +87,10 @@ class _MiniGameRewardStatusPanelState extends State<MiniGameRewardStatusPanel> {
           ]),
           const SizedBox(height: 8),
           Text(s == null
-              ? 'Draft: ${p.games.single.points} points per eligible round · ${p.dailyPointsCap} shared points per Malaysia day.'
-              : '${p.games.single.points} points per eligible round · ${p.dailyPointsCap} shared points per Malaysia day.'),
+              ? 'Draft: ${p.games.first.points} points per eligible round · ${p.dailyPointsCap} shared points per Malaysia day.'
+              : '${p.games.first.points} points per eligible round · ${p.dailyPointsCap} shared points per Malaysia day.'),
           Text(
-              '${p.games.single.dailyClaimLimit} rewarded round per game type per day. Keep playing after earning limits.'),
+              '${p.games.first.dailyClaimLimit} rewarded round per game type per day. Keep playing after earning limits.'),
           const SizedBox(height: 8),
           const Text(
               'Verified gameplay and reward issuance are not active yet. Game score is separate from reward points.'),

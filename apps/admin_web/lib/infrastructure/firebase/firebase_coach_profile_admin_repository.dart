@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,7 +9,7 @@ import 'firebase_function_transport.dart';
 import 'admin_coach_ratings.dart';
 
 class FirebaseCoachProfileAdminRepository
-    implements CoachProfileAdminRepository {
+    implements CoachProfileAdminRepository, CoachReviewNotificationSource {
   FirebaseCoachProfileAdminRepository(
       {required this.scope,
       required this.isCurrent,
@@ -96,11 +98,46 @@ class FirebaseCoachProfileAdminRepository
   Future<CoachDirectoryPage<CoachProfessionalProfile>> loadDraftPage(
           {String? afterId}) =>
       _page('coachProfiles', afterId, CoachProfessionalProfile.fromDocument);
+
+  @override
+  Future<CoachDirectoryPage<PublishedCoachProfile>> loadReviewPublicationPage(
+          {String? afterId}) =>
+      _page('coaches', afterId, PublishedCoachProfile.fromDocument);
+
+  @override
+  Stream<void> watchReviewChanges() async* {
+    await _admin();
+    yield* Stream<void>.multi((controller) {
+      final subscriptions = [
+        for (final collection in ['coachProfiles', 'coaches'])
+          _db
+              .collection('${scope.dataRootPath}/$collection')
+              .snapshots(includeMetadataChanges: true)
+              .listen(
+            (snapshot) {
+              if (snapshot.metadata.isFromCache || snapshot.docChanges.isEmpty)
+                return;
+              try {
+                _check();
+                controller.add(null);
+              } on CoachRepositoryException catch (error, stack) {
+                controller.addError(error, stack);
+              }
+            },
+            onError: controller.addError,
+          ),
+      ];
+      controller.onCancel = () async {
+        await Future.wait(
+            subscriptions.map((subscription) => subscription.cancel()));
+      };
+    });
+  }
+
   @override
   Future<CoachDirectoryPage<PublishedCoachProfile>> loadPublicPage(
       {String? afterId}) async {
-    final page =
-        await _page('coaches', afterId, PublishedCoachProfile.fromDocument);
+    final page = await loadReviewPublicationPage(afterId: afterId);
     final profiles = await loadAdminCoachRatings(page.items, (ids) async {
       _check();
       try {

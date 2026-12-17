@@ -138,6 +138,7 @@ class ActivityTimelineScreen extends StatelessWidget {
                   child: SizedBox(
                     height: 160,
                     child: SfCartesianChart(
+                      tooltipBehavior: TooltipBehavior(enable: true),
                       plotAreaBorderWidth: 0,
                       primaryXAxis: const CategoryAxis(
                         majorGridLines: MajorGridLines(width: 0),

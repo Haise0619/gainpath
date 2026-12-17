@@ -289,6 +289,27 @@ void main() {
             .every((d) => d.routineId == 'foundation'),
         isTrue);
   });
+  testWidgets('unavailable outreach search reason is readable on hover', (t) async {
+    const reason = 'Current analysis permission or data is unavailable for this member. Refresh the member access and try again.';
+    final repo = AdminAiRepository(organizationId:'gainpath',isCurrent:()=>true,invoke:(op,input)async{
+      if(op=='admin.ai.members') return {'members':[]};
+      if(op=='admin.ai.member.search') return {'members':[{'memberId':'kirito','name':'kirito','canAnalyze':false,'reason':reason}]};
+      throw StateError('Unexpected operation: $op');
+    });
+    await open(t,AiMemberOutreachPage(repository:repo),width:1200);
+    await t.enterText(find.byType(TextField).first,'kirito');
+    await t.tap(find.byTooltip('Search members'));await t.pumpAndSettle();
+    final tooltip=find.byWidgetPredicate((w)=>w is Tooltip && w.message==reason);
+    expect(tooltip,findsOneWidget);
+    final text=find.descendant(of:tooltip,matching:find.byType(Text));
+    expect(t.widget<Text>(text).overflow,TextOverflow.ellipsis);
+    final mouse=await t.createGesture(kind:ui.PointerDeviceKind.mouse);await mouse.addPointer(location:Offset.zero);
+    await mouse.moveTo(t.getCenter(tooltip));await t.pump(const Duration(milliseconds:600));await t.pumpAndSettle();
+    expect(find.text(reason),findsNWidgets(2));
+    expect(find.byTooltip('Analyze search result'),findsOneWidget);
+    await mouse.removePointer();
+  });
+
   testWidgets(
       'planner calls only on Generate and applies to the existing Exercise editor',
       (t) async {

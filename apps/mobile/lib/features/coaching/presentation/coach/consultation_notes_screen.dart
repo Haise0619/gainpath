@@ -8,10 +8,15 @@ import 'package:gainpath_domain/coaching.dart';
 /// Shared editor for injected prototype data and trusted connected notes.
 class ConsultationNotesScreen extends StatefulWidget {
   final Booking booking;
+  final bool isCoach;
   final ConsultationNotesRepository? repository;
   final bool Function()? isCurrent;
   const ConsultationNotesScreen(
-      {super.key, required this.booking, this.repository, this.isCurrent});
+      {super.key,
+      required this.booking,
+      this.repository,
+      this.isCurrent,
+      this.isCoach = false});
 
   @override
   State<ConsultationNotesScreen> createState() =>
@@ -84,6 +89,7 @@ class _ConsultationNotesScreenState extends State<ConsultationNotesScreen> {
   }
 
   void _generateDraft() {
+    if (!widget.isCoach) return;
     setState(() {
       _controller.text = 'Session focus:\n\n'
           'Coach observations:\n\n'
@@ -94,7 +100,7 @@ class _ConsultationNotesScreenState extends State<ConsultationNotesScreen> {
   }
 
   Future<void> _publish() async {
-    if (_busy || !_current) return;
+    if (!widget.isCoach || _busy || !_current) return;
     if (_controller.text.trim().isEmpty ||
         _controller.text.trim().length > 5000) {
       setState(() => _error = 'Add some notes before publishing.');
@@ -147,6 +153,7 @@ class _ConsultationNotesScreenState extends State<ConsultationNotesScreen> {
       return const Scaffold(
           body: Center(child: Text('Notes unavailable for this session.')));
     }
+    if (!widget.isCoach || _published) return _reader(context);
     final connected = widget.repository != null;
     final canEdit = !_busy &&
         !_published &&
@@ -173,7 +180,7 @@ class _ConsultationNotesScreenState extends State<ConsultationNotesScreen> {
                   const Text('Session completed. These notes are read-only.'),
                 if (!_published && _result != null && !_result!.canPublish)
                   const Text(
-                      'Only the assigned Coach can publish after a confirmed session ends.'),
+                      'You can publish notes after this confirmed session ends.'),
                 if (_error != null)
                   Text(_error!,
                       style: const TextStyle(color: AppColors.danger)),
@@ -253,6 +260,91 @@ class _ConsultationNotesScreenState extends State<ConsultationNotesScreen> {
             ],
           ),
         ));
+  }
+
+  Widget _reader(BuildContext context) {
+    final text =
+        widget.repository == null ? widget.booking.notes : _result?.text;
+    final published = text != null && text.trim().isNotEmpty;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Consultation notes')),
+      body: PageBody(children: [
+        if (_busy) const LinearProgressIndicator(),
+        Panel(
+            child: Column(children: [
+          DetailRow(
+              widget.isCoach ? 'Client' : 'Coach',
+              widget.isCoach
+                  ? widget.booking.memberName
+                  : widget.booking.coachName),
+          const Divider(height: 24),
+          DetailRow('Session', _formatDate(widget.booking.start)),
+          if (published && _result?.publishedAtMillis != null) ...[
+            const Divider(height: 24),
+            DetailRow(
+                'Published',
+                _formatDate(DateTime.fromMillisecondsSinceEpoch(
+                        _result!.publishedAtMillis!)
+                    .toUtc()
+                    .add(const Duration(hours: 8)))),
+          ],
+        ])),
+        const SizedBox(height: 20),
+        if (_error != null)
+          Panel(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                const Text('Could not load consultation notes',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Text(_error!),
+              ]))
+        else if (published) ...[
+          const Text('Published notes',
+              style: TextStyle(
+                  fontWeight: FontWeight.w700, color: AppColors.inkSoft)),
+          const SizedBox(height: 12),
+          Panel(
+              child: SizedBox(
+                  width: double.infinity,
+                  child: SelectableText(text,
+                      style: Theme.of(context).textTheme.bodyLarge))),
+          const SizedBox(height: 12),
+          Text(
+              widget.isCoach
+                  ? 'These published notes are shared with the member and are read-only.'
+                  : 'Shared by your coach after the session.',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: AppColors.inkSoft)),
+        ] else if (!_busy) ...[
+          Panel(
+              background: AppColors.surfaceAlt,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.sticky_note_2_outlined,
+                        color: AppColors.primary, size: 28),
+                    const SizedBox(height: 14),
+                    const Text('Consultation notes pending',
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 10),
+                    const Text(
+                        'Your coach has not shared notes for this session yet. They will appear here after your coach completes the session and publishes them.'),
+                  ])),
+        ],
+        if (widget.repository != null) ...[
+          const SizedBox(height: 16),
+          TextButton.icon(
+              onPressed: _busy ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(_error == null ? 'Reload notes' : 'Retry')),
+        ],
+      ]),
+    );
   }
 
   String _formatDate(DateTime d) {

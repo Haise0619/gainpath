@@ -78,6 +78,71 @@ class _CoachProvisionPageState extends State<CoachProvisionPage> {
 
   String _value(int index) => _fields[index].text.trim();
 
+  final _validatedSteps = <int>{};
+
+  List<String> get _tags => _value(7)
+      .split(',')
+      .map((tag) => tag.trim())
+      .where((tag) => tag.isNotEmpty)
+      .toSet()
+      .toList();
+
+  String? _fieldError(int index) {
+    final value = _value(index);
+    switch (index) {
+      case 0:
+        return value.isEmpty || value.length > 80
+            ? 'Enter a full name (up to 80 characters).'
+            : null;
+      case 1:
+        return value.length > 254 ||
+                !RegExp(r'^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$').hasMatch(value)
+            ? 'Enter a valid email address.'
+            : null;
+      case 2:
+        final phone = value.replaceAll(RegExp(r'[ ()-]'), '');
+        return phone.isNotEmpty && !RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(phone)
+            ? 'Use an international number, e.g. +60123456789.'
+            : null;
+      case 3:
+        return value.isEmpty || value.length > 40
+            ? 'Enter a primary specialty (up to 40 characters).'
+            : null;
+      case 4:
+        final years = int.tryParse(value);
+        return !RegExp(r'^\d+$').hasMatch(value) || years == null || years > 60
+            ? 'Enter whole years from 0 to 60.'
+            : null;
+      case 5:
+        final price = double.tryParse(value);
+        return !RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(value) ||
+                price == null ||
+                !price.isFinite ||
+                price <= 0 ||
+                price > 10000
+            ? 'Enter RM 0.01–10,000.00 with up to 2 decimal places.'
+            : null;
+      case 6:
+        return value.length > 1000 ? 'Use up to 1,000 characters.' : null;
+      case 7:
+        return _tags.length > 8 || _tags.any((tag) => tag.length > 40)
+            ? 'Use up to 8 tags, each up to 40 characters.'
+            : null;
+    }
+    return null;
+  }
+
+  bool _validateStep(int step) {
+    _validatedSteps.add(step);
+    final indices = step == 0 ? [0, 1, 2] : [3, 4, 5, 6, 7];
+    if (indices.every((index) => _fieldError(index) == null)) return true;
+    setState(() {
+      _step = step;
+      _error = 'Correct the highlighted fields to continue.';
+    });
+    return false;
+  }
+
   Widget _field(int index, String label, {int? maxLength, int lines = 1}) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 16),
@@ -85,10 +150,28 @@ class _CoachProvisionPageState extends State<CoachProvisionPage> {
           controller: _fields[index],
           maxLength: maxLength,
           maxLines: lines,
-          enabled: !_submitted,
+          key: ValueKey('coach-input-$index'),
+          enabled: !_submitted && !_busy,
+          keyboardType: switch (index) {
+            1 => TextInputType.emailAddress,
+            2 => TextInputType.phone,
+            4 => TextInputType.number,
+            5 => const TextInputType.numberWithOptions(decimal: true),
+            _ => TextInputType.text,
+          },
           style: const TextStyle(fontSize: 14, color: AppColors.ink),
           decoration: InputDecoration(
             labelText: label,
+            errorText: _validatedSteps.contains(index < 3 ? 0 : 1)
+                ? _fieldError(index)
+                : null,
+            helperText: switch (index) {
+              2 => 'Optional · include country code, e.g. +60123456789',
+              4 => 'Whole years · 0–60',
+              5 => 'Per 60-minute session · RM 0.01–10,000.00',
+              7 => 'Up to 8 comma-separated tags · 40 characters each',
+              _ => null,
+            },
             filled: true,
             fillColor: Colors.white,
             border: OutlineInputBorder(
@@ -101,7 +184,8 @@ class _CoachProvisionPageState extends State<CoachProvisionPage> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+              borderSide:
+                  const BorderSide(color: AppColors.primary, width: 1.5),
             ),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -111,46 +195,20 @@ class _CoachProvisionPageState extends State<CoachProvisionPage> {
 
   Future<void> _next() async {
     setState(() => _error = null);
-    if (_step == 0) {
-      final email = _value(1);
-      final phone = _value(2).replaceAll(RegExp(r'[ ()-]'), '');
-      if (_value(0).isEmpty ||
-          !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email) ||
-          (phone.isNotEmpty && !RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(phone))) {
-        setState(() => _error =
-            'Enter a name, valid email and optional international phone number.');
-        return;
-      }
+    if (_busy) return;
+    for (var step = 0; step <= (_step == 0 ? 0 : 1); step++) {
+      if (!_validateStep(step)) return;
     }
-    final years = int.tryParse(_value(4));
+    final years = int.parse(_value(4).isEmpty ? '0' : _value(4));
     final price = double.tryParse(_value(5));
-    final tags = _value(7)
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList();
-    if (_step == 1 &&
-        (_value(3).isEmpty ||
-            years == null ||
-            years < 0 ||
-            years > 60 ||
-            price == null ||
-            !price.isFinite ||
-            price <= 0 ||
-            price > 10000 ||
-            !RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(_value(5)) ||
-            tags.length > 8 ||
-            tags.any((s) => s.length > 40))) {
-      setState(() => _error =
-          'Enter a specialty, 0–60 years and a valid MYR session price. Use up to 8 specialty tags.');
-      return;
-    }
+    final tags = _tags;
     if (_step < 2) {
       setState(() => _step++);
       return;
     }
-    if (_branches.isEmpty || _branches.length > 8) {
+    if (_branches.isEmpty ||
+        _branches.length > 8 ||
+        _branches.any((id) => !widget.branches.containsKey(id))) {
       setState(() => _error = 'Choose 1–8 enabled branches.');
       return;
     }
@@ -164,7 +222,7 @@ class _CoachProvisionPageState extends State<CoachProvisionPage> {
         'requestId': _requestId,
         'displayName': _value(0),
         'email': _value(1),
-        'phone': _value(2),
+        'phone': _value(2).replaceAll(RegExp(r'[ ()-]'), ''),
         'specialty': _value(3),
         'yearsExperience': years,
         'consultationFeeMinor': (price! * 100).round(),
@@ -405,8 +463,9 @@ class _CoachProvisionPageState extends State<CoachProvisionPage> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,
-                  fontWeight:
-                      isActive || isCompleted ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: isActive || isCompleted
+                      ? FontWeight.w600
+                      : FontWeight.w500,
                   color: titleColor,
                 ),
               ),
@@ -949,7 +1008,8 @@ class _CoachProvisionPageState extends State<CoachProvisionPage> {
                   children: [
                     CircleAvatar(
                       radius: 24,
-                      backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                      backgroundColor:
+                          AppColors.primary.withValues(alpha: 0.12),
                       child: Text(
                         initials,
                         style: const TextStyle(
@@ -1004,10 +1064,11 @@ class _CoachProvisionPageState extends State<CoachProvisionPage> {
                     children: [
                       Expanded(
                           child: _buildPreviewMetric('Rating', '— (0 revs)')),
-                      Container(height: 20, width: 1, color: AppColors.hairline),
-                      Expanded(
-                          child: _buildPreviewMetric('Experience', years)),
-                      Container(height: 20, width: 1, color: AppColors.hairline),
+                      Container(
+                          height: 20, width: 1, color: AppColors.hairline),
+                      Expanded(child: _buildPreviewMetric('Experience', years)),
+                      Container(
+                          height: 20, width: 1, color: AppColors.hairline),
                       Expanded(
                           child: _buildPreviewMetric('60-min Rate', price)),
                     ],

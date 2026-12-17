@@ -22,7 +22,7 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
   List<PrivateCoachCertification> certifications = [];
   CoachCertificationFile? selected;
   String? message, uploadId, uploadedPath, submitRequest;
-  bool busy = false;
+  bool busy = false, loaded = false;
   bool get current => mounted && widget.repository.isCurrent();
   @override
   void initState() {
@@ -39,10 +39,22 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
     super.dispose();
   }
 
-  Future<void> load() => run(() async {
-        final result = await widget.repository.loadCertifications();
-        if (current) setState(() => certifications = result);
-      });
+  Future<void> load() async {
+    if (busy || !current) return;
+    setState(() {
+      loaded = false;
+      certifications = [];
+    });
+    await run(() async {
+      final result = await widget.repository.loadCertifications();
+      if (current) {
+        setState(() {
+          certifications = result;
+          loaded = true;
+        });
+      }
+    });
+  }
 
   Future<void> run(Future<void> Function() action) async {
     if (busy || !current) return;
@@ -178,8 +190,7 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
                                 const SizedBox(height: 8),
                                 for (final event in detail.history)
                                   Padding(
-                                    padding:
-                                        const EdgeInsets.only(bottom: 6),
+                                    padding: const EdgeInsets.only(bottom: 6),
                                     child: Container(
                                       padding: const EdgeInsets.all(10),
                                       decoration: BoxDecoration(
@@ -245,21 +256,47 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
     return '$status · ${_date(at)}${event['actorId'] is String ? '\nReviewed or submitted by ${event['actorId']}' : ''}${event['reason'] is String ? '\n${event['reason']}' : ''}';
   }
 
-  Future<void> archive(PrivateCoachCertification cert) async {
-    final confirmed = await confirmSheet(context,
-        title: 'Archive certification?',
-        message:
-            'Remove this reference from active credentials. Evidence and review history remain retained for audit.',
-        confirmLabel: 'Archive',
-        destructive: true);
-    if (!confirmed || !current) return;
-    await run(() async {
-      await widget.repository.archive(cert, newCoachRequestId());
-      final result = await widget.repository.loadCertifications();
-      if (current) setState(() => certifications = result);
-    });
-  }
-
+  Future<void> archive(PrivateCoachCertification cert) => run(() async {
+        var lastApproved = false;
+        if (cert.status == 'approved') {
+          final summary = await widget.repository.loadCertificationSummary();
+          if (!current) return;
+          lastApproved = summary.approved <= 1;
+        }
+        final confirmed = lastApproved
+            ? await showDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                          scrollable: true,
+                          title: const Text(
+                              'Archive your last approved certification?'),
+                          content: const Text(
+                              'This is your last approved certification. Archiving it will remove your verified status and make your published coach profile inactive. Members will no longer see your profile in the coach directory. To stay published, upload a replacement and have it approved first. Your evidence and review history will be retained.'),
+                          actions: [
+                            TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, false),
+                                child: const Text('Not now')),
+                            FilledButton(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, true),
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.danger),
+                                child: const Text('Archive and deactivate')),
+                          ],
+                        )) ??
+                false
+            : await confirmSheet(context,
+                title: 'Archive certification?',
+                message:
+                    'Remove this reference from active credentials. Evidence and review history remain retained for audit.',
+                confirmLabel: 'Archive',
+                destructive: true);
+        if (!confirmed || !current) return;
+        await widget.repository.archive(cert, newCoachRequestId());
+        final result = await widget.repository.loadCertifications();
+        if (current) setState(() => certifications = result);
+      });
   @override
   Widget build(BuildContext context) => CoachUnsavedChangesGuard(
       dirty:
@@ -313,7 +350,10 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
                           const SizedBox(height: 3),
                           Text(
                             'Verified credentials build member trust. New uploads stay hidden from members until gym staff have checked them. Evidence is private to you and authorized Admins.',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
                                   fontSize: 12.5,
                                   color: AppColors.inkSoft,
                                   height: 1.35,
@@ -371,10 +411,17 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
                     ),
                   ),
                 ),
-              if (!busy && certifications.isEmpty)
+              if (!busy && !loaded)
+                OutlinedButton.icon(
+                  onPressed: load,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Retry loading certifications'),
+                ),
+              if (!busy && loaded && certifications.isEmpty)
                 Container(
                   margin: const EdgeInsets.only(bottom: 16),
-                  padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                   decoration: BoxDecoration(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(14),
@@ -389,8 +436,8 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
                         Text(
                           'No certifications yet. Upload evidence for Admin review.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: 13, color: AppColors.inkSoft),
+                          style:
+                              TextStyle(fontSize: 13, color: AppColors.inkSoft),
                         ),
                       ],
                     ),
@@ -407,7 +454,7 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
                         : () => archive(cert),
                   ),
                 ),
-              if (widget.repository.certificationCursor != null)
+              if (loaded && widget.repository.certificationCursor != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: OutlinedButton(
@@ -416,8 +463,8 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
                         : () => run(() async {
                               final result = await widget.repository
                                   .loadCertifications(
-                                      afterId:
-                                          widget.repository.certificationCursor);
+                                      afterId: widget
+                                          .repository.certificationCursor);
                               if (current) {
                                 setState(() => certifications = [
                                       ...certifications,
@@ -430,182 +477,185 @@ class _CertificationsScreenState extends State<CertificationsScreen> {
                 ),
               const SizedBox(height: 6),
               // Upload Form Card
-              Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryTint,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(Icons.cloud_upload_outlined,
-                              size: 18, color: AppColors.primary),
-                        ),
-                        const SizedBox(width: 10),
-                        const Expanded(child: Eyebrow('Upload certification')),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: title,
-                      onChanged: (_) => setState(() {}),
-                      enabled: !busy && uploadedPath == null,
-                      maxLength: 120,
-                      decoration: InputDecoration(
-                        labelText: 'Certification title',
-                        prefixIcon: const Icon(Icons.card_membership_rounded,
-                            size: 18, color: AppColors.inkSoft),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 12),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: issuer,
-                      onChanged: (_) => setState(() {}),
-                      enabled: !busy && uploadedPath == null,
-                      maxLength: 120,
-                      decoration: InputDecoration(
-                        labelText: 'Issuing organization',
-                        prefixIcon: const Icon(Icons.business_rounded,
-                            size: 18, color: AppColors.inkSoft),
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 12),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: selected == null
-                            ? AppColors.surfaceAlt
-                            : AppColors.successTint.withValues(alpha: 0.5),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: selected == null
-                              ? AppColors.hairline
-                              : AppColors.success.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Column(
+              if (loaded)
+                Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 48),
-                                backgroundColor: AppColors.surface,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10)),
-                              ),
-                              onPressed: busy
-                                  ? null
-                                  : () => run(() async {
-                                        final file =
-                                            await (widget.pickEvidence ??
-                                                pickCoachCertification)();
-                                        widget.repository.check();
-                                        if (file != null && current) {
-                                          setState(() {
-                                            selected = file;
-                                            uploadId = uploadedPath =
-                                                submitRequest = null;
-                                          });
-                                        }
-                                      }),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      selected == null
-                                          ? Icons.upload_file_rounded
-                                          : Icons.check_circle_outline_rounded,
-                                      size: 20,
-                                      color: selected == null
-                                          ? AppColors.primary
-                                          : AppColors.success,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      selected == null
-                                          ? 'Upload a certificate'
-                                          : 'Evidence selected · ${(selected!.bytes.length / 1024).ceil()} KB',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryTint,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(Icons.cloud_upload_outlined,
+                                size: 18, color: AppColors.primary),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                              child: Eyebrow('Upload certification')),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: title,
+                        onChanged: (_) => setState(() {}),
+                        enabled: !busy && uploadedPath == null,
+                        maxLength: 120,
+                        decoration: InputDecoration(
+                          labelText: 'Certification title',
+                          prefixIcon: const Icon(Icons.card_membership_rounded,
+                              size: 18, color: AppColors.inkSoft),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 12),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: issuer,
+                        onChanged: (_) => setState(() {}),
+                        enabled: !busy && uploadedPath == null,
+                        maxLength: 120,
+                        decoration: InputDecoration(
+                          labelText: 'Issuing organization',
+                          prefixIcon: const Icon(Icons.business_rounded,
+                              size: 18, color: AppColors.inkSoft),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 12),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: selected == null
+                              ? AppColors.surfaceAlt
+                              : AppColors.successTint.withValues(alpha: 0.5),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: selected == null
+                                ? AppColors.hairline
+                                : AppColors.success.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  backgroundColor: AppColors.surface,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: busy
+                                    ? null
+                                    : () => run(() async {
+                                          final file =
+                                              await (widget.pickEvidence ??
+                                                  pickCoachCertification)();
+                                          widget.repository.check();
+                                          if (file != null && current) {
+                                            setState(() {
+                                              selected = file;
+                                              uploadId = uploadedPath =
+                                                  submitRequest = null;
+                                            });
+                                          }
+                                        }),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        selected == null
+                                            ? Icons.upload_file_rounded
+                                            : Icons
+                                                .check_circle_outline_rounded,
+                                        size: 20,
                                         color: selected == null
                                             ? AppColors.primary
                                             : AppColors.success,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        selected == null
+                                            ? 'Upload a certificate'
+                                            : 'Evidence selected · ${(selected!.bytes.length / 1024).ceil()} KB',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          color: selected == null
+                                              ? AppColors.primary
+                                              : AppColors.success,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'PDF, JPEG or PNG · up to 5 MB',
-                              style: TextStyle(
-                                  fontSize: 12, color: AppColors.inkSoft),
+                            const SizedBox(height: 6),
+                            const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'PDF, JPEG or PNG · up to 5 MB',
+                                style: TextStyle(
+                                    fontSize: 12, color: AppColors.inkSoft),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
+                          ],
                         ),
-                        onPressed:
-                            busy || selected == null ? null : submit,
-                        child: busy
-                            ? const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white),
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text('Submitting…'),
-                                  ],
-                                ),
-                              )
-                            : const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text('Submit for review',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14)),
-                              ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: busy || selected == null ? null : submit,
+                          child: busy
+                              ? const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white),
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text('Submitting…'),
+                                    ],
+                                  ),
+                                )
+                              : const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('Submit for review',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14)),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ]),
           )));
 }
@@ -651,7 +701,8 @@ class _CertCard extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: rejected ? AppColors.dangerTint : AppColors.primaryTint,
+                  color:
+                      rejected ? AppColors.dangerTint : AppColors.primaryTint,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
@@ -698,8 +749,8 @@ class _CertCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.dangerTint,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                    color: AppColors.danger.withValues(alpha: 0.3)),
+                border:
+                    Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -732,8 +783,7 @@ class _CertCard extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   ConstrainedBox(
-                    constraints:
-                        BoxConstraints(maxWidth: constraints.maxWidth),
+                    constraints: BoxConstraints(maxWidth: constraints.maxWidth),
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(

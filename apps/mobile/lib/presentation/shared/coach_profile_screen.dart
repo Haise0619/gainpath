@@ -428,18 +428,32 @@ class CoachProfileStat extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                value,
-                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w800,
-                      color: valueColor ?? AppColors.ink,
+              SizedBox(
+                height: 28,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                            fontSize: value.length > 5 ? 16 : 23,
+                            fontWeight: FontWeight.w800,
+                            color: valueColor ?? AppColors.ink,
+                          ),
                     ),
+                  ),
+                ),
               ),
               const SizedBox(height: 6),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                       fontSize: 12.5,
                       height: 1.3,

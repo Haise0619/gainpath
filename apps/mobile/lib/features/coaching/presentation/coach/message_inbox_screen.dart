@@ -303,7 +303,11 @@ class _CoachMessageThreadScreenState extends State<CoachMessageThreadScreen> {
     if (widget.repository != null) {
       _load();
       _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (mounted && _current && !_busy && _pendingText == null && (ModalRoute.of(context)?.isCurrent ?? true)) _load();
+        if (mounted &&
+            _current &&
+            !_busy &&
+            _pendingText == null &&
+            (ModalRoute.of(context)?.isCurrent ?? true)) _load();
       });
     }
   }

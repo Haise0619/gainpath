@@ -303,6 +303,7 @@ class _RealSquatRouteState extends State<RealSquatRoute>
         routineContext: widget.routineContext,
         resultBuilder: (summary) => ScopedSquatResult(
             summary: summary,
+            offerCheckIn: true,
             returnToRoutine: widget.returnToRoutine,
             auth: auth,
             syncEnabled: true,
@@ -322,11 +323,13 @@ class ScopedSquatResult extends StatelessWidget {
       required this.summary,
       required this.auth,
       this.syncEnabled = false,
+      this.offerCheckIn = false,
       this.returnToRoutine = false,
       this.acknowledgement});
   final WorkoutSessionSummary summary;
   final AuthBloc auth;
   final bool syncEnabled;
+  final bool offerCheckIn;
   final bool returnToRoutine;
   final WorkoutConsentAcknowledgement? acknowledgement;
   @override
@@ -337,11 +340,13 @@ class ScopedSquatResult extends StatelessWidget {
           ? syncEnabled
               ? SquatResultSync(
                   summary: summary,
+                  offerCheckIn: offerCheckIn,
                   auth: auth,
                   returnToRoutine: returnToRoutine,
                   acknowledgement: acknowledgement)
               : WorkoutResultScreen.measured(
                   summary: summary,
+                  offerCheckIn: offerCheckIn && !returnToRoutine,
                   saveStatus: WorkoutCloudSaveStatus.session(summary),
                   onContinue:
                       returnToRoutine ? () => Navigator.pop(context) : null,

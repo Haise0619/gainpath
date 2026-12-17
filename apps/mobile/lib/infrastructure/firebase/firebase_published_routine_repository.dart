@@ -1,3 +1,5 @@
+import 'firebase_function_transport.dart';
+import 'package:gainpath_domain/workout.dart' show exerciseImageUri;
 import 'firebase_data_scope.dart';
 import 'dart:async';
 
@@ -15,6 +17,7 @@ class FirebasePublishedRoutineRepository
     FirebaseFirestore? firestore,
     FirebaseAuth? auth,
     this.activeScope,
+    this.loadRoutineCovers,
     this.pageSize = 20,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
         _auth = auth ?? FirebaseAuth.instance {
@@ -31,6 +34,7 @@ class FirebasePublishedRoutineRepository
   @override
   final SessionScope scope;
   final SessionScope? Function()? activeScope;
+  final Future<Map<String, String>> Function(List<String>)? loadRoutineCovers;
   final int pageSize;
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
@@ -47,6 +51,49 @@ class FirebasePublishedRoutineRepository
       .collection('content')
       .where('status', isEqualTo: 'published')
       .where('kind', whereIn: const ['routine', 'routine_v2']);
+
+  Future<List<PublishedRoutine>> _withCovers(
+      List<PublishedRoutine> items) async {
+    final missing = items
+        .where((item) => item.coverImageUrl?.isNotEmpty != true)
+        .map((item) => item.id)
+        .toList();
+    if (missing.isEmpty) return items;
+    Map<String, String> covers = {};
+    try {
+      if (loadRoutineCovers != null) {
+        covers = await loadRoutineCovers!(missing);
+      } else if (scope.datasetScope == null) {
+        for (var offset = 0; offset < missing.length; offset += 25) {
+          final batch =
+              missing.sublist(offset, (offset + 25).clamp(0, missing.length));
+          final response =
+              await firebaseScopedCallable(scope, 'branchManagementCommand')
+                  .call({
+            'action': 'publishedRoutineCovers',
+            'organizationId': scope.organizationId,
+            'routineIds': batch,
+          });
+          final data = Map<String, dynamic>.from(response.data as Map);
+          covers.addAll({
+            for (final id in batch)
+              if (data[id] is String) id: data[id] as String
+          });
+        }
+      }
+    } catch (_) {
+      // Covers are optional; published workout discovery remains available.
+    }
+    _checkSession();
+    return [
+      for (final item in items)
+        if (item.coverImageUrl?.isNotEmpty != true &&
+            exerciseImageUri(covers[item.id]) != null)
+          item.withCoverImageUrl(covers[item.id]!)
+        else
+          item
+    ];
+  }
 
   @override
   Future<PublishedRoutinePage> loadPage({String? afterId}) async {
@@ -84,7 +131,8 @@ class FirebasePublishedRoutineRepository
       items[item.id] = item;
     }
     _checkSession();
-    return PublishedRoutinePage(List.unmodifiable(items.values),
+    return PublishedRoutinePage(
+        List.unmodifiable(await _withCovers(items.values.toList())),
         nextCursor: results.docs.length > pageSize ? scanned.last.id : null);
   }
 
@@ -103,8 +151,11 @@ class FirebasePublishedRoutineRepository
         .timeout(const Duration(seconds: 20));
     _checkSession();
     if (result.docs.isEmpty || result.docs.single.id != id) return null;
-    return PublishedRoutine.fromDocument(
-        result.docs.single.id, result.docs.single.data());
+    return (await _withCovers([
+      PublishedRoutine.fromDocument(
+          result.docs.single.id, result.docs.single.data())
+    ]))
+        .single;
   }
 
   void _checkId(String id) {

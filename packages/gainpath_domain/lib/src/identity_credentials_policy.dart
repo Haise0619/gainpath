@@ -13,12 +13,20 @@ class CredentialsPolicy {
   }) {
     final emailText = email.trim();
     return CredentialErrors(
-      name: registering && name.trim().isEmpty ? 'Enter your full name.' : null,
+      name: registering && name.trim().isEmpty
+          ? 'Enter your full name.'
+          : registering && name.trim().runes.length > 120
+              ? 'Use up to 120 characters for your name.'
+              : registering && RegExp(r'[\x00-\x1f\x7f]').hasMatch(name)
+                  ? 'Remove line breaks or control characters from your name.'
+                  : null,
       email: emailText.isEmpty
           ? 'Enter your email address.'
-          : !_emailRegex.hasMatch(emailText)
-              ? 'Enter a valid email address.'
-              : null,
+          : emailText.length > 254
+              ? 'Use an email address up to 254 characters.'
+              : !_emailRegex.hasMatch(emailText)
+                  ? 'Enter a valid email address.'
+                  : null,
       password: password.isEmpty
           ? 'Enter your password.'
           : registering && password.length < minPasswordLength

@@ -14,3 +14,4 @@ export const complianceCommand = onCall({
     throw new HttpsError('internal', 'Could not complete the compliance request.');
   }
 });
+

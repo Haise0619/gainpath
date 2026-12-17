@@ -20,6 +20,7 @@ class CoachSessionDetailsScreen extends StatelessWidget {
       this.live = false,
       this.statusLabel,
       this.onMessage,
+      this.messageIcon,
       this.onNotes,
       this.onCancel,
       this.onPosture,
@@ -29,6 +30,7 @@ class CoachSessionDetailsScreen extends StatelessWidget {
   final bool live;
   final String? statusLabel;
   final VoidCallback? onMessage, onNotes, onCancel, onPosture;
+  final Widget? messageIcon;
   final int? serverNowMillis;
   @override
   Widget build(BuildContext context) => BookingStatusClock(
@@ -40,6 +42,7 @@ class CoachSessionDetailsScreen extends StatelessWidget {
           live: live,
           statusLabel: statusLabel,
           onMessage: onMessage,
+          messageIcon: messageIcon,
           onNotes: onNotes,
           onCancel: onCancel,
           onPosture: onPosture,
@@ -54,6 +57,7 @@ class _CoachSessionDetailsContent extends StatelessWidget {
   final bool live;
   final String? statusLabel;
   final VoidCallback? onMessage;
+  final Widget? messageIcon;
   final VoidCallback? onNotes;
   final VoidCallback? onCancel;
   final VoidCallback? onPosture;
@@ -65,6 +69,7 @@ class _CoachSessionDetailsContent extends StatelessWidget {
     this.live = false,
     this.statusLabel,
     this.onMessage,
+    this.messageIcon,
     this.onNotes,
     this.onCancel,
     this.onPosture,
@@ -131,7 +136,8 @@ class _CoachSessionDetailsContent extends StatelessWidget {
         actions: [
           if (_phase.canOpenConversation && onMessage != null)
             IconButton(
-              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              icon:
+                  messageIcon ?? const Icon(Icons.chat_bubble_outline_rounded),
               tooltip: 'Message member',
               onPressed: onMessage,
             ),
@@ -388,7 +394,8 @@ class _CoachSessionDetailsContent extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+              icon: messageIcon ??
+                  const Icon(Icons.chat_bubble_outline_rounded, size: 16),
               label: const Text('Message Member',
                   style: TextStyle(fontWeight: FontWeight.w600)),
             ),
@@ -532,7 +539,7 @@ class _CoachSessionDetailsContent extends StatelessWidget {
                                   context,
                                   MaterialPageRoute(
                                     builder: (_) => ConsultationNotesScreen(
-                                        booking: booking),
+                                        isCoach: true, booking: booking),
                                   ),
                                 );
                               }))
@@ -566,10 +573,10 @@ class _CoachSessionDetailsContent extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Eyebrow('FORM HISTORY & MEASUREMENTS'),
+          const Eyebrow('FORM HISTORY'),
           const SizedBox(height: 8),
           const Text(
-            'Review AI-assisted posture and movement analysis captured during workouts.',
+            'Review estimated form scores the member has shared with you.',
             style: TextStyle(
               fontSize: 12.5,
               color: AppColors.inkSoft,
@@ -595,7 +602,7 @@ class _CoachSessionDetailsContent extends StatelessWidget {
                             }))
                   : null,
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 42),
+                minimumSize: const Size(0, 44),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),

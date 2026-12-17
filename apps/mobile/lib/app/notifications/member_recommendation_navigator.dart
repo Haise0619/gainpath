@@ -391,11 +391,54 @@ class _RecommendationCoachPhotoState extends State<_RecommendationCoachPhoto> {
             alignment: Alignment.center,
             child: Icon(Icons.person_rounded,
                 color: AppColors.primary, size: size * .5));
+        if (!avatar) {
+          return Container(
+            width: double.infinity,
+            height: 156,
+            decoration: BoxDecoration(
+              color: AppColors.primaryTint,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.12),
+                width: 1,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Container(
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+                border: Border.all(color: Colors.white, width: 3),
+              ),
+              child: ClipOval(
+                child: FutureBuilder<Uint8List?>(
+                  future: _bytes,
+                  builder: (context, snapshot) => widget.isCurrent() &&
+                          snapshot.connectionState == ConnectionState.done &&
+                          snapshot.data != null
+                      ? Image.memory(snapshot.data!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => fallback())
+                      : fallback(),
+                ),
+              ),
+            ),
+          );
+        }
         return SizedBox(
-            width: avatar ? size : double.infinity,
-            height: avatar ? size : 144,
+            width: size,
+            height: size,
             child: ClipRRect(
-                borderRadius: BorderRadius.circular(avatar ? size / 2 : 16),
+                borderRadius: BorderRadius.circular(size / 2),
                 child: FutureBuilder<Uint8List?>(
                     future: _bytes,
                     builder: (context, snapshot) => widget.isCurrent() &&

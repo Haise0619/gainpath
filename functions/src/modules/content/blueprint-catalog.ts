@@ -28,5 +28,20 @@ export async function blueprintCatalog(store:DocumentStore,auth:{uid:string;toke
  if(d.expectedLegacyUpdatedAtMillis!==undefined){const ts=legacy?.updatedAt as {toMillis?:()=>number}|undefined;if(previous||!Number.isSafeInteger(d.expectedLegacyUpdatedAtMillis)||!ts?.toMillis||ts.toMillis()!==d.expectedLegacyUpdatedAtMillis)throw new DomainError('aborted','Legacy blueprint changed. Reload.');}
  if(!blueprint&&!previous)throw new DomainError('not-found','Blueprint not found.');
  if(blueprint){const rows=(blueprint.days as DocumentData[]).flatMap(day=>day.exercises as DocumentData[]);const sources=await Promise.all(rows.map(e=>tx.get(`${base}/exerciseVideos/${e.exerciseId}`)));rows.forEach((e,i)=>{const source=sources[i];if(!source||source.isActive!==true||source.archived===true||resolveExerciseExecution(org,String(e.exerciseId),source)!==e.executionMode)throw new DomainError('failed-precondition','Exercise is inactive or execution mode changed.');if(e.executionMode==='videoGuidedTimed'){const stamp=source.mediaValidation as DocumentData|undefined;if(!stamp||stamp.schemaVersion!==1||stamp.videoUrl!==source.videoUrl||stamp.sourceRevision!==Number(source.editRevision)-1)throw new DomainError('failed-precondition','Timed exercise validation changed.');}});}
- const revision=Number(d.expectedRevision)+1,now=Timestamp.fromMillis((deps.clock??Date.now)()),result={schemaVersion:1,blueprintId:id,editRevision:revision};tx.set(path,blueprint?{...blueprint,editRevision:revision,archived:false,createdAt:previous?.createdAt??now,updatedAt:now,updatedBy:auth.uid}:{...previous,archived:true,editRevision:revision,updatedAt:now,updatedBy:auth.uid});tx.create(receiptPath,{fingerprint,result});return result;});
+ const publications = !blueprint ? await Promise.all([tx.get(`${base}/content/routine_${id}`), tx.get(`${base}/content/routine_v2_${id}`)]) : [];
+ for (const publication of publications) {
+   if (publication && publication.sourceBlueprintId !== id) throw new DomainError('failed-precondition','Publication identity mismatch.');
+ }
+ const revision=Number(d.expectedRevision)+1,now=Timestamp.fromMillis((deps.clock??Date.now)()),result={schemaVersion:1,blueprintId:id,editRevision:revision};
+ tx.set(path,blueprint?{...blueprint,editRevision:revision,archived:false,createdAt:previous?.createdAt??now,updatedAt:now,updatedBy:auth.uid}:{...previous,archived:true,editRevision:revision,updatedAt:now,updatedBy:auth.uid});
+ if (!blueprint && legacy && legacy.archived !== true) {
+   tx.set(`${base}/routineBlueprints/${id}`, {...legacy, archived: true, updatedAt: now, updatedBy: auth.uid});
+ }
+ if (!blueprint) {
+   for (let i=0;i<publications.length;i++) {
+     const publication=publications[i];
+     if (publication?.status==='published') tx.set(`${base}/content/${i===0?'routine_':'routine_v2_'}${id}`,{...publication,status:'withdrawn',updatedAtMillis:now.toMillis()});
+   }
+ }
+ tx.create(receiptPath,{fingerprint,result});return result;});
 }

@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -6,6 +7,7 @@ import 'package:gainpath_ui/gainpath_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'member_provision_page.dart';
 import 'member_details_dialog.dart';
+import 'admin_account_access_dialog.dart';
 import 'user_action_dialogs.dart';
 
 const _pageSize = 24;
@@ -73,6 +75,7 @@ class MembersScreen extends StatefulWidget {
       this.live = false,
       this.branchId,
       this.branchRequest,
+      this.accountAccessRequest,
       this.memberSetup,
       this.addingMember = false,
       this.provisionBranchId,
@@ -83,6 +86,7 @@ class MembersScreen extends StatefulWidget {
   final bool live;
   final String? branchId;
   final BranchRequest? branchRequest;
+  final AdminAccountAccessRequest? accountAccessRequest;
   final MemberSetupRequest? memberSetup;
   final bool addingMember;
   final String? provisionBranchId;
@@ -278,8 +282,14 @@ class _MembersScreenState extends State<MembersScreen> {
     final repository = context.read<AdminMemberDirectoryRepository>();
     return showDialog<void>(
       context: context,
-      builder: (_) =>
-          MemberDetailsDialog(memberId: memberId, repository: repository),
+      builder: (_) => MemberDetailsDialog(
+          memberId: memberId,
+          repository: repository,
+          accountAccessRequest:
+              widget.live ? widget.accountAccessRequest : null,
+          onAccountChanged: () {
+            if (mounted) _reloadFirstPage();
+          }),
     );
   }
 
@@ -435,8 +445,8 @@ class _MembersScreenState extends State<MembersScreen> {
           final width = constraints.maxWidth;
           final isNarrow = width < 768;
           final double hPadding =
-              isNarrow ? 18.0 : (width >= 1200 ? 36.0 : 24.0);
-          final double vPadding = isNarrow ? 20.0 : 28.0;
+              isNarrow ? 16.0 : 28.0;
+          final double vPadding = 24.0;
 
           return SingleChildScrollView(
             padding: EdgeInsets.symmetric(
@@ -484,61 +494,67 @@ class _MembersScreenState extends State<MembersScreen> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Column(
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Main Title & Read-Only Badge
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            Text(
-              'Members',
-              style: GoogleFonts.poppins(
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF242038),
-                letterSpacing: -0.4,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Members',
+                style: AdminPageHeadingStyle.title(context),
               ),
-            ),
-            if (_canProvision)
-              FilledButton.icon(
-                  key: const ValueKey('add-member'),
-                  onPressed: _addMember,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add Member'))
-            else if (widget.live)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEEE8FC),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: const Color(0xFFDDD2F9)),
-                ),
-                child: Text(
-                  'Organization membership records · Read-only directory',
-                  style: GoogleFonts.inter(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF5633B9),
-                  ),
+              const SizedBox(height: 4),
+              Text(
+                widget.live
+                    ? 'Browse and review member accounts in your organization.'
+                    : "View and manage your fitness center's member directory.",
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  color: const Color(0xFF807895),
+                  height: 1.4,
                 ),
               ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          widget.live
-              ? 'Browse and review member accounts in your organization.'
-              : "View and manage your fitness center's member directory.",
-          style: GoogleFonts.inter(
-            fontSize: 13.5,
-            color: const Color(0xFF807895),
-            height: 1.4,
+            ],
           ),
         ),
+        if (_canProvision) ...[
+          const SizedBox(width: 16),
+          FilledButton.icon(
+            key: const ValueKey('add-member'),
+            onPressed: _addMember,
+            icon: const Icon(Icons.add_rounded, size: 18),
+            label: Text('Add Member'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              minimumSize: const Size(0, 42),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+            ),
+          ),
+        ] else if (widget.live) ...[
+          const SizedBox(width: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEEE8FC),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: const Color(0xFFDDD2F9)),
+            ),
+            child: Text(
+              'Organization membership records · Read-only directory',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF5633B9),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -1024,7 +1040,7 @@ class _MembersScreenState extends State<MembersScreen> {
               OutlinedButton.icon(
                 onPressed: _clearFilters,
                 icon: const Icon(Icons.clear_rounded, size: 16),
-                label: const Text('Clear filters'),
+                label: Text('Clear filters'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF6737CA),
                   side: const BorderSide(color: Color(0xFFDDD2F9)),
@@ -1074,7 +1090,7 @@ class _MembersScreenState extends State<MembersScreen> {
             FilledButton.icon(
               onPressed: _loadLive,
               icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: const Text('Retry'),
+              label: Text('Retry'),
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF6737CA),
                 shape: RoundedRectangleBorder(
@@ -1122,7 +1138,7 @@ class _MembersScreenState extends State<MembersScreen> {
                         _loadLive();
                       },
                 icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                label: const Text('Previous'),
+                label: Text('Previous'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF6737CA),
                   side: const BorderSide(color: Color(0xFFE9E6F2)),
@@ -1378,7 +1394,7 @@ class _MemberTableRow extends StatelessWidget {
                           if (onResend != null)
                             TextButton(
                               onPressed: onResend,
-                              child: const Text('Resend Setup Email'),
+                              child: Text('Resend Setup Email'),
                             ),
                         ],
                       ),

@@ -4,11 +4,11 @@ import 'package:gainpath_data/coach_direct_reads.dart';
 import 'package:gainpath_domain/gainpath_domain.dart' show SessionScope;
 import 'package:gainpath_domain/identity.dart';
 
-/// Server-only read transaction: never returns offline cache or falls back to a
-/// callable after a security rejection. Rules/App Check remain authoritative.
+/// Server-only read transaction. Rules and App Check protect every data read.
 CoachDirectReads firebaseCoachDirectReads({
   required SessionScope scope,
   required void Function() checkSession,
+  Future<void> Function()? refreshScope,
   FirebaseFirestore? firestore,
   FirebaseAuth? auth,
 }) {
@@ -24,6 +24,7 @@ CoachDirectReads firebaseCoachDirectReads({
   return CoachDirectReads(
       scope: scope,
       checkSession: check,
+      refreshScope: refreshScope,
       gateway:
           _FirestoreCoachReads(firestore ?? FirebaseFirestore.instance, check));
 }

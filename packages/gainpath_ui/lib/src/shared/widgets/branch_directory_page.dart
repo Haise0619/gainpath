@@ -8,6 +8,7 @@ import 'admin_dialogs.dart';
 import 'branch_activity_page.dart';
 import 'branch_map.dart';
 import 'gym_details_screen.dart';
+import 'branch_form_options.dart';
 
 part 'branch_admin_directory.dart';
 part 'branch_admin_editor.dart';
@@ -25,6 +26,7 @@ class BranchDirectoryPage extends StatefulWidget {
     this.onSelected,
     this.locate,
     this.scanVisit,
+    this.scanOnOpen = false,
     this.pickCover,
     this.initialDetails,
     this.onOpenReports,
@@ -39,6 +41,7 @@ class BranchDirectoryPage extends StatefulWidget {
   final BranchRequest request;
   final Future<bool> Function(Uri) openDirections;
   final bool admin, adminVisible;
+  final bool scanOnOpen;
   final ValueChanged<String>? onSelected;
   final Future<({double latitude, double longitude})> Function()? locate;
   final Future<String?> Function(BuildContext context)? scanVisit;
@@ -106,6 +109,11 @@ class _BranchDirectoryPageState extends State<BranchDirectoryPage> {
   void initState() {
     super.initState();
     _loadDirectory();
+    if (widget.scanOnOpen && !widget.admin && widget.scanVisit != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _checkIn();
+      });
+    }
     final details = widget.initialDetails;
     if (details != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -343,6 +351,10 @@ class _BranchDirectoryPageState extends State<BranchDirectoryPage> {
         (route.section == BranchAdminSection.edit && branch != null)) {
       return _AdminBranchEditor(
         branch: branch,
+        onOpenEquipment: id == null
+            ? null
+            : () =>
+                _navigate(BranchAdminRoute(BranchAdminSection.equipment, id)),
         request: widget.request,
         pickCover: widget.pickCover,
         onSaved: () {

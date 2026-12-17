@@ -84,3 +84,4 @@ it('cannot publish stale drafts or overwrite an existing release', async () => {
   await expect(publish(2, true)).rejects.toMatchObject({ code: 'failed-precondition' });
   expect(store.documents.get('orgs/gym/legalDocuments/privacy/versions/1')?.text).toBe('Second fixture');
 });
+

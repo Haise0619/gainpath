@@ -29,8 +29,14 @@ class Catalog implements TutorialRepository, TutorialArchivingRepository {
 }
 
 class Routines
-    implements RoutineTemplateRepository, RoutineArchivingRepository {
+    implements
+        RoutineTemplateRepository,
+        RoutineArchivingRepository,
+        RoutineDeletionRepository {
   bool fail = true;
+  bool allowDelete = false;
+  ContentDeletionBlocked? deleteBlocker;
+  int deleteCalls = 0;
   final entries = [
     RoutineBlueprint(
         id: 'r',
@@ -50,11 +56,21 @@ class Routines
   }
 
   @override
+  bool canDeleteRoutine(RoutineBlueprint blueprint) => allowDelete;
+
+  @override
+  Future<void> deleteRoutine(RoutineBlueprint blueprint) async {
+    deleteCalls++;
+    if (deleteBlocker != null) throw deleteBlocker!;
+    entries.remove(blueprint);
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
-  testWidgets('exercise removal confirms, cancels and refreshes',
+  testWidgets('exercise Archive confirms, cancels and refreshes',
       (tester) async {
     final catalog = Catalog();
     await tester.pumpWidget(RepositoryProvider<TutorialRepository>.value(
@@ -63,16 +79,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More actions'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete exercise'));
+    await tester.tap(find.text('Archive exercise'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(catalog.entries, hasLength(1));
     await tester.tap(find.byTooltip('More actions'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete exercise'));
+    await tester.tap(find.text('Archive exercise'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
     await tester.pumpAndSettle();
     expect(catalog.entries, isEmpty);
     expect(find.text('Squat'), findsNothing);
@@ -86,20 +102,50 @@ void main() {
       RepositoryProvider<RoutineTemplateRepository>.value(value: routines)
     ], child: const MaterialApp(home: RoutineTemplatesScreen())));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Remove template'));
+    await tester.tap(find.byTooltip('Archive template'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
     await tester.pumpAndSettle();
     expect(routines.entries, hasLength(1));
-    expect(find.text('Removal was not verified. Reload before retrying.'),
+    expect(
+        find.text('The change could not be confirmed. Reload before retrying.'),
         findsOneWidget);
     expect(find.text('private'), findsNothing);
     routines.fail = false;
-    await tester.tap(find.byTooltip('Remove template'));
+    await tester.tap(find.byTooltip('Archive template'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
     await tester.pumpAndSettle();
     expect(routines.entries, isEmpty);
-    expect(find.byTooltip('Remove template'), findsNothing);
+    expect(find.byTooltip('Archive template'), findsNothing);
+  });
+  testWidgets('template Delete explains usage and offers a separate Archive',
+      (tester) async {
+    const reason = 'This template has a published member routine.';
+    final routines = Routines()
+      ..allowDelete = true
+      ..deleteBlocker = const ContentDeletionBlocked(reason)
+      ..fail = false;
+    await tester.pumpWidget(MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<TutorialRepository>.value(value: Catalog()),
+          RepositoryProvider<RoutineTemplateRepository>.value(value: routines)
+        ],
+        child: const MaterialApp(
+            home: RoutineTemplatesScreen(allowRemoval: false))));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('More actions'));
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete template'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text(reason), findsOneWidget);
+    expect(routines.deleteCalls, 1);
+    expect(routines.entries, hasLength(1));
+    await tester.tap(find.widgetWithText(FilledButton, 'Archive'));
+    await tester.pumpAndSettle();
+    expect(routines.entries, isEmpty);
   });
 }

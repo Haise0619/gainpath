@@ -202,6 +202,7 @@ class _FloorPushUpWorkoutRouteState extends State<FloorPushUpWorkoutRoute>
             'Standard floor push-up · provisional tracking. Results save on this device. Optional backup supports descriptive reports; verified upload, rewards and automatic recommendations are unavailable.',
         resultBuilder: (summary) => ScopedSquatResult(
             summary: summary,
+            offerCheckIn: true,
             auth: context.read<AuthBloc>(),
             returnToRoutine: widget.launch.returnToRoutine));
   }

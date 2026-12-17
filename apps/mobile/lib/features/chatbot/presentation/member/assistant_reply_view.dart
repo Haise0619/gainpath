@@ -1,7 +1,113 @@
 import 'package:flutter/material.dart';
+import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:gainpath_domain/chatbot.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import 'assistant_reply_view_model.dart';
+
+/// Renders each authorized section rather than dropping all but the first attachment.
+class AssistantMessageReplyView extends StatelessWidget {
+  const AssistantMessageReplyView(
+      {super.key,
+      required this.message,
+      this.onOpenFact,
+      this.onReviewBooking,
+      this.onRetry});
+  final ChatMessage message;
+  final ValueChanged<FitnessFactAction>? onOpenFact;
+  final ValueChanged<BookingSuggestionAttachment>? onReviewBooking;
+  final VoidCallback? onRetry;
+  @override
+  Widget build(BuildContext context) {
+    final cards = message.attachments
+        .where((a) =>
+            a is FitnessFactsAttachment ||
+            a is CoachDirectoryAttachment ||
+            a is CoachAvailabilityAttachment ||
+            a is BookingSuggestionAttachment)
+        .toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (cards.isEmpty)
+        AssistantReplyView(
+            reply: AssistantReplyViewModel.fromMessage(
+                ChatMessage(message.text, false, sources: message.sources))),
+      for (final card in cards)
+        Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: AssistantReplyView(
+                reply: AssistantReplyViewModel.fromMessage(ChatMessage(
+                    message.text, false,
+                    attachment: card, sources: message.sources)),
+                onOpenFact: onOpenFact,
+                onReviewBooking: onReviewBooking,
+                onRetry: onRetry)),
+      for (final trend
+          in message.attachments.whereType<ComparableMetricTrendAttachment>())
+        Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: ComparableMetricTrendCard(trend: trend)),
+    ]);
+  }
+}
+
+class ComparableMetricTrendCard extends StatelessWidget {
+  const ComparableMetricTrendCard({super.key, required this.trend});
+  final ComparableMetricTrendAttachment trend;
+  String _date(DateTime value) =>
+      value.toUtc().toIso8601String().substring(0, 16).replaceFirst('T', ' ');
+  @override
+  Widget build(BuildContext context) => Container(
+      key: ValueKey('metric-trend-${trend.comparisonGroup}'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+          color: AppColors.surface,
+          border: Border.all(color: AppColors.hairline),
+          borderRadius: BorderRadius.circular(16)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(trend.title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 6),
+        Text('${trend.metric} · ${trend.unit} · ${trend.comparisonGroup}',
+            style: const TextStyle(color: AppColors.inkSoft)),
+        Text('Source: ${trend.source.isEmpty ? 'Not recorded' : trend.source}'),
+        Text('Record timezone: ${trend.timeZone} · chart times shown in UTC'),
+        if (trend.points.isEmpty)
+          const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text('No comparable measurements available.'))
+        else ...[
+          Text(
+              '${_date(trend.points.first.recordedAt)} – ${_date(trend.points.last.recordedAt)} UTC'),
+          if (trend.points.length < 2)
+            const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                    'One measurement available. A trend needs at least two comparable records.')),
+          SizedBox(
+              height: 180,
+              child: SfCartesianChart(
+                  primaryXAxis: const DateTimeAxis(),
+                  primaryYAxis: NumericAxis(title: AxisTitle(text: trend.unit)),
+                  tooltipBehavior:
+                      TooltipBehavior(enable: true, header: trend.metric),
+                  series: <CartesianSeries<MetricTrendPoint, DateTime>>[
+                    LineSeries<MetricTrendPoint, DateTime>(
+                        dataSource: trend.points,
+                        xValueMapper: (point, _) => point.recordedAt.toUtc(),
+                        yValueMapper: (point, _) => point.value,
+                        color: AppColors.primary,
+                        markerSettings: const MarkerSettings(isVisible: true))
+                  ])),
+          for (final point in trend.points)
+            Text(
+                '${_date(point.recordedAt)} UTC · ${point.value.toStringAsFixed(1)} ${trend.unit}',
+                style: const TextStyle(fontSize: 12)),
+          const SizedBox(height: 6),
+          const Text(
+              'Observed measurements only; a change does not establish improvement.',
+              style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+        ],
+      ]));
+}
 
 /// Presentation only: all facts and targets have already been authorized.
 class AssistantReplyView extends StatelessWidget {
@@ -200,6 +306,12 @@ class _ReplyFrame extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 15.5, height: 1.5, color: AppColors.ink))
           ],
+          if (reply.sources.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text('Source: ${reply.sources.join(' · ')}',
+                    style: const TextStyle(
+                        fontSize: 12, height: 1.4, color: AppColors.inkSoft))),
           ...children,
           if (primary != null) ...[
             const SizedBox(height: 14),

@@ -2,6 +2,7 @@ import 'firebase_data_scope.dart';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:gainpath_domain/gamification.dart';
 import 'package:gainpath_domain/workout.dart' show EquipmentImage;
 import 'package:gainpath_domain/gainpath_domain.dart' show SessionScope;
@@ -12,6 +13,7 @@ class FirebaseRewardCatalogRepository
     implements
         RewardCatalogRepository,
         RewardManagementRepository,
+        RewardDeletionRepository,
         RewardMediaRepository,
         WorkoutRewardConfigurationRepository {
   FirebaseRewardCatalogRepository(
@@ -265,6 +267,47 @@ class FirebaseRewardCatalogRepository
       'itemId': itemId,
       'baseItemRevision': baseItemRevision
     });
+  }
+
+  @override
+  Future<void> deleteReward({
+    required String itemId,
+    required String requestId,
+    required int baseItemRevision,
+  }) async {
+    try {
+      final response = await _command('deletePoints', {
+        'requestId': requestId,
+        'itemId': itemId,
+        'baseItemRevision': baseItemRevision,
+      });
+      if (response['confirmed'] != true) {
+        throw const RewardDeleteFailure(
+            'Reward deletion could not be confirmed. Retry to check the result.');
+      }
+    } on FirebaseFunctionsException catch (error) {
+      _check();
+      final details = error.details;
+      if (error.code == 'failed-precondition' &&
+          details is Map &&
+          details['reason'] == 'reward-has-redemptions') {
+        throw RewardDeleteFailure(
+            error.message ?? 'This reward has redemption records.',
+            hasRedemptions: true);
+      }
+      if (const {'aborted', 'not-found', 'failed-precondition', 'unavailable'}
+              .contains(error.code) &&
+          error.message?.isNotEmpty == true) {
+        throw RewardDeleteFailure(error.message!);
+      }
+      if (error.code == 'permission-denied' ||
+          error.code == 'unauthenticated') {
+        throw const RewardDeleteFailure(
+            'Only an authorized Admin can delete rewards. Refresh your session and try again.');
+      }
+      throw const RewardDeleteFailure(
+          'Reward deletion could not be confirmed. Retry to check the result.');
+    }
   }
 
   final Object _lifetime = Object();

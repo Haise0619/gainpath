@@ -1,3 +1,4 @@
+import 'legacy_fyp_admin_integration.dart';
 import 'package:flutter/widgets.dart';
 import '../../infrastructure/firebase/firebase_google_integration.dart';
 import '../../infrastructure/firebase/firebase_unified_admin.dart';
@@ -114,7 +115,7 @@ class _AppRepositoriesState extends State<AppRepositories> {
     _programGuard = _buildSessionGuard();
     return widget.workoutProgramFactory
             ?.call(scope, _programGuard!.isCurrent) ??
-        (scope.datasetScope!=null ? FirebaseAdminWorkoutProgramRepository(scope:scope,isCurrent:_programGuard!.isCurrent) :
+        ((!legacyFypAdminIntegration || scope.datasetScope != null) ? FirebaseAdminWorkoutProgramRepository(scope:scope,isCurrent:_programGuard!.isCurrent) :
           UnifiedAdminPrograms(UnifiedAdminTransport(scope:scope,isCurrent:_programGuard!.isCurrent),FirebaseAdminWorkoutProgramRepository(scope:scope,isCurrent:_programGuard!.isCurrent)));
   }
 
@@ -167,7 +168,7 @@ class _AppRepositoriesState extends State<AppRepositories> {
     _memberDirectoryGuard = _buildSessionGuard();
     return widget.memberDirectoryFactory
             ?.call(scope, _memberDirectoryGuard!.isCurrent) ??
-        (scope.datasetScope!=null ? FirebaseAdminMemberDirectoryRepository(scope:scope,isCurrent:_memberDirectoryGuard!.isCurrent) :
+        ((!legacyFypAdminIntegration || scope.datasetScope != null) ? FirebaseAdminMemberDirectoryRepository(scope:scope,isCurrent:_memberDirectoryGuard!.isCurrent) :
           UnifiedAdminMemberDirectory(UnifiedAdminTransport(scope:scope,isCurrent:_memberDirectoryGuard!.isCurrent),FirebaseAdminMemberDirectoryRepository(scope:scope,isCurrent:_memberDirectoryGuard!.isCurrent)));
   }
 
@@ -210,7 +211,7 @@ class _AppRepositoriesState extends State<AppRepositories> {
     _bookingGuard = _buildSessionGuard();
     return widget.bookingListFactory?.call(scope, _bookingGuard!.isCurrent) ??
         FirebaseBookingListRepository(
-            scope: scope, isCurrent: _bookingGuard!.isCurrent,unifiedReads:scope.datasetScope==null);
+            scope: scope, isCurrent: _bookingGuard!.isCurrent,unifiedReads: legacyFypAdminIntegration && scope.datasetScope == null);
   }
 
   CoachAvailabilityRepository _createAvailability(SessionScope scope) {
@@ -218,13 +219,13 @@ class _AppRepositoriesState extends State<AppRepositories> {
     return widget.coachAvailabilityFactory
             ?.call(scope, _availabilityGuard!.isCurrent) ??
         FirebaseCoachAvailabilityRepository(
-            scope: scope, isCurrent: _availabilityGuard!.isCurrent,unifiedReads:scope.datasetScope==null);
+            scope: scope, isCurrent: _availabilityGuard!.isCurrent,unifiedReads: legacyFypAdminIntegration && scope.datasetScope == null);
   }
 
   CoachProfileAdminRepository _createCoachDirectory(SessionScope scope) {
     _coachGuard = _buildSessionGuard();
     return widget.coachRepositoryFactory?.call(scope, _coachGuard!.isCurrent) ??
-        (scope.datasetScope!=null ? FirebaseCoachProfileAdminRepository(scope:scope,isCurrent:_coachGuard!.isCurrent) :
+        ((!legacyFypAdminIntegration || scope.datasetScope != null) ? FirebaseCoachProfileAdminRepository(scope:scope,isCurrent:_coachGuard!.isCurrent) :
           UnifiedAdminCoachDirectory(UnifiedAdminTransport(scope:scope,isCurrent:_coachGuard!.isCurrent),FirebaseCoachProfileAdminRepository(scope:scope,isCurrent:_coachGuard!.isCurrent)));
   }
 
@@ -245,7 +246,7 @@ class _AppRepositoriesState extends State<AppRepositories> {
         scope: scope,
         exerciseCatalog: catalog,
         isSessionCurrent: _routineGuard!.isCurrent);
-    return scope.datasetScope!=null?canonical:UnifiedAdminRoutines(UnifiedAdminTransport(scope:scope,isCurrent:_routineGuard!.isCurrent),canonical,catalog);
+    return !legacyFypAdminIntegration || scope.datasetScope != null ? canonical : UnifiedAdminRoutines(UnifiedAdminTransport(scope:scope,isCurrent:_routineGuard!.isCurrent),canonical,catalog);
   }
 
   @override

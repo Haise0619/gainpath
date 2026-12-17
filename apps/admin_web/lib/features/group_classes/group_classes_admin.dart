@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -175,7 +176,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.symmetric(
-                horizontal: isDesktop ? 32 : 16,
+                horizontal: isDesktop ? 28 : 16,
                 vertical: 24,
               ),
               children: [
@@ -189,17 +190,10 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                         children: [
                           Text(
                             'Group Classes',
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.ink,
-                                  letterSpacing: -0.5,
-                                ),
+                            style: AdminPageHeadingStyle.title(context),
                           ),
                           const SizedBox(height: 4),
-                          const Text(
+                          Text(
                             'Schedule classes and manage participants across branches.',
                             style: TextStyle(
                               fontSize: 14,
@@ -230,7 +224,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                           ),
                           onPressed: _create,
                           icon: const Icon(Icons.add_rounded, size: 20),
-                          label: const Text(
+                          label: Text(
                             'Create class',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
@@ -293,10 +287,9 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                     border: Border.all(color: AppColors.hairline),
                     boxShadow: const [
                       BoxShadow(
-                        color: Color(0x06000000),
-                        blurRadius: 8,
-                        offset: Offset(0, 2),
-                      ),
+                          color: Color(0x06000000),
+                          blurRadius: 8,
+                          offset: Offset(0, 2))
                     ],
                   ),
                   child: Column(
@@ -316,6 +309,12 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                               Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: ChoiceChip(
+                                  side: const BorderSide(
+                                      color: AppColors.hairline, width: 1),
+                                  backgroundColor: AppColors.surface,
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8)),
+                                  showCheckmark: false,
                                   label:
                                       Text(tab == 'All' ? 'All Classes' : tab),
                                   selected: _activeTab == tab,
@@ -336,7 +335,8 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                           ],
                         ),
                       ),
-                      const Divider(height: 24),
+                      const Divider(
+                          height: 24, thickness: 1, color: AppColors.hairline),
 
                       // Filters row
                       Wrap(
@@ -426,7 +426,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                                 _searchController.clear();
                               }),
                               icon: const Icon(Icons.refresh_rounded, size: 16),
-                              label: const Text('Reset filters'),
+                              label: Text('Reset filters'),
                             ),
                         ],
                       ),
@@ -455,7 +455,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                           horizontal: 32, vertical: 48),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: AppColors.hairline),
                       ),
                       child: Column(
@@ -474,16 +474,16 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                             ),
                           ),
                           const SizedBox(height: 18),
-                          const Text(
+                          Text(
                             'No group classes yet',
                             style: TextStyle(
                               fontSize: 18,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                               color: AppColors.ink,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
+                          Text(
                             'Create your first group class to start scheduling studio sessions and taking member bookings.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -505,7 +505,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                             ),
                             onPressed: _create,
                             icon: const Icon(Icons.add_rounded, size: 18),
-                            label: const Text('Create class'),
+                            label: Text('Create class'),
                           ),
                         ],
                       ),
@@ -517,7 +517,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                           horizontal: 32, vertical: 40),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: AppColors.hairline),
                       ),
                       child: Column(
@@ -536,16 +536,16 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          const Text(
+                          Text(
                             'No classes match the current filters.',
                             style: TextStyle(
                               fontSize: 16,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                               color: AppColors.ink,
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
+                          Text(
                             'Try adjusting your search keywords, branch selection, or status filters.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -564,7 +564,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                               _activeTab = 'All';
                             }),
                             icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Clear all filters'),
+                            label: Text('Clear all filters'),
                           ),
                         ],
                       ),
@@ -587,6 +587,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                         children: [
                           for (final row in filtered)
                             SizedBox(
+                              key: ValueKey(row['id']),
                               width: cardWidth,
                               child: GroupClassCard(
                                 row: row,
@@ -618,7 +619,7 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
 
         return Wrap(
           spacing: 12,
-          runSpacing: 12,
+          runSpacing: 10,
           children: [
             for (final metric in metrics)
               Container(
@@ -630,10 +631,9 @@ class _GroupClassesAdminPageState extends State<GroupClassesAdminPage> {
                   border: Border.all(color: AppColors.hairline),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x06000000),
-                      blurRadius: 6,
-                      offset: Offset(0, 2),
-                    ),
+                        color: Color(0x05000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 2))
                   ],
                 ),
                 child: Row(
@@ -768,7 +768,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Go back'),
+              child: Text('Go back'),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -776,7 +776,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                 foregroundColor: Colors.white,
               ),
               onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Confirm'),
+              child: Text('Confirm'),
             ),
           ],
         ),
@@ -810,7 +810,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F7FC),
       appBar: AppBar(
-        title: const Text('Class details'),
+        title: Text('Class details'),
         centerTitle: false,
         backgroundColor: AppColors.surface,
         foregroundColor: AppColors.ink,
@@ -960,7 +960,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Class Lifecycle Actions',
                 style: TextStyle(
                   fontSize: 14,
@@ -982,7 +982,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                     ),
                     onPressed: _busy ? null : _edit,
                     icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: const Text('Edit class'),
+                    label: Text('Edit class'),
                   ),
                   if (row['state'] == 'Draft')
                     FilledButton.icon(
@@ -994,7 +994,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                       ),
                       onPressed: _busy ? null : () => _load('publish'),
                       icon: const Icon(Icons.publish_rounded, size: 16),
-                      label: const Text('Publish Class'),
+                      label: Text('Publish Class'),
                     ),
                   if (row['state'] == 'Published' && row['status'] == 'Open')
                     OutlinedButton.icon(
@@ -1006,7 +1006,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                       ),
                       onPressed: _busy ? null : () => _load('close'),
                       icon: const Icon(Icons.lock_clock_outlined, size: 16),
-                      label: const Text('Close Registration'),
+                      label: Text('Close Registration'),
                     ),
                   if (!['Cancelled', 'Completed', 'In progress']
                       .contains(row['status']))
@@ -1027,7 +1027,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                               }
                             },
                       icon: const Icon(Icons.cancel_outlined, size: 16),
-                      label: const Text('Cancel class'),
+                      label: Text('Cancel class'),
                     ),
                 ],
               ),
@@ -1047,7 +1047,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Class Details & Venue',
                 style: TextStyle(
                   fontSize: 14,
@@ -1211,7 +1211,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                       if ((p['cancellations'] as List?)?.isNotEmpty == true)
                         ExpansionTile(
                           tilePadding: EdgeInsets.zero,
-                          title: const Text('Cancellation history',
+                          title: Text('Cancellation history',
                               style: TextStyle(fontSize: 12)),
                           children: [
                             for (final entry in p['cancellations'] as List)
@@ -1240,7 +1240,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                             }
                           },
                     icon: const Icon(Icons.person_remove_rounded, size: 16),
-                    label: const Text('Cancel registration'),
+                    label: Text('Cancel registration'),
                   ),
               ],
             ),
@@ -1314,7 +1314,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Attendance Summary',
                         style: TextStyle(
                           fontSize: 14,
@@ -1355,7 +1355,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Mark Attendance',
             style: TextStyle(
               fontSize: 14,
@@ -1373,7 +1373,7 @@ class _AdminClassDetailState extends State<_AdminClassDetail> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.hairline),
               ),
-              child: const Text('No participants enrolled to mark attendance.'),
+              child: Text('No participants enrolled to mark attendance.'),
             ),
           for (final p in registeredParticipants)
             Container(
@@ -1579,6 +1579,31 @@ class _ClassEditorState extends State<_ClassEditor> {
     }
   }
 
+  String? _classTimeError(int? start, int? end) {
+    if (start == null || end == null)
+      return 'Choose a class start and end time.';
+    if (end <= start)
+      return 'Class end time must be later than the start time.';
+    if (start <= DateTime.now().millisecondsSinceEpoch) {
+      return 'Choose a class start time in the future.';
+    }
+    final duration = end - start;
+    if (duration < const Duration(minutes: 30).inMilliseconds ||
+        duration > const Duration(hours: 4).inMilliseconds ||
+        classDate(start) != classDate(end - 1)) {
+      return 'Choose a class lasting 30 minutes to 4 hours on the same Malaysia date.';
+    }
+    return null;
+  }
+
+  bool _validateClassTime() {
+    final error =
+        _classTimeError(_times['startAtMillis'], _times['endAtMillis']);
+    if (error == null) return true;
+    _showValidation(1, error);
+    return false;
+  }
+
   Future<void> _pickDate(String key) async {
     final existing = _times[key];
     final now = DateTime.now().toUtc().add(const Duration(hours: 8));
@@ -1615,6 +1640,13 @@ class _ClassEditorState extends State<_ClassEditor> {
     if (changingEnd && roundedMinutes == 0) selected = tomorrow;
     if (key == 'startAtMillis' && selected == tomorrow) {
       selected = tomorrow - slot.inMilliseconds;
+    }
+    if (changingEnd) {
+      final error = _classTimeError(start, selected);
+      if (error != null) {
+        _showValidation(1, error);
+        return;
+      }
     }
     setState(() {
       _error = null;
@@ -1753,21 +1785,10 @@ class _ClassEditorState extends State<_ClassEditor> {
     }
 
     final start = _times['startAtMillis'];
-    final end = _times['endAtMillis'];
     final now = DateTime.now().millisecondsSinceEpoch;
-    final duration = start == null || end == null ? 0 : end - start;
-    if (start == null ||
-        end == null ||
-        start <= now ||
-        duration < const Duration(minutes: 30).inMilliseconds ||
-        duration > const Duration(hours: 4).inMilliseconds ||
-        classDate(start) != classDate(end - 1)) {
-      _showValidation(1,
-          'Choose a future class time lasting 30 minutes to 4 hours on the same Malaysia date.');
-      return;
-    }
+    if (!_validateClassTime()) return;
     final open = _times['openAtMillis'] ?? now;
-    final standardClose = start - const Duration(hours: 2).inMilliseconds;
+    final standardClose = start! - const Duration(hours: 2).inMilliseconds;
     final close = _times['closeAtMillis'] ??
         (standardClose > max(now, open) ? standardClose : start);
     if (open >= close || close > start || (publish && close <= now)) {
@@ -1988,7 +2009,7 @@ class _ClassEditorState extends State<_ClassEditor> {
           const SizedBox(width: 12),
           TextButton(
             onPressed: _busy ? null : () => _exit(false),
-            child: const Text('Cancel'),
+            child: Text('Cancel'),
           ),
           const SizedBox(width: 8),
           FilledButton(
@@ -2046,10 +2067,11 @@ class _ClassEditorState extends State<_ClassEditor> {
               Expanded(
                 child: Form(
                   key: _form,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: SingleChildScrollView(
                     controller: _scroll,
                     padding: EdgeInsets.symmetric(
-                      horizontal: isDesktop ? 32 : 16,
+                      horizontal: isDesktop ? 28 : 16,
                       vertical: 24,
                     ),
                     child: isDesktop
@@ -2095,7 +2117,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                         onPressed:
                             _busy ? null : () => setState(() => _currentStep--),
                         icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                        label: const Text('Previous Step'),
+                        label: Text('Previous Step'),
                       )
                     else
                       const SizedBox.shrink(),
@@ -2114,16 +2136,18 @@ class _ClassEditorState extends State<_ClassEditor> {
                                         !_form.currentState!.validate()) {
                                       return;
                                     }
+                                    if (_currentStep == 1 &&
+                                        !_validateClassTime()) return;
                                     setState(() => _currentStep++);
                                   },
                             icon: const Icon(Icons.arrow_forward_rounded,
                                 size: 16),
-                            label: const Text('Next Step'),
+                            label: Text('Next Step'),
                           )
                         else if (_isDraft) ...[
                           OutlinedButton(
                             onPressed: _busy || _loading ? null : () => _save(),
-                            child: const Text('Save Draft'),
+                            child: Text('Save Draft'),
                           ),
                           const SizedBox(width: 10),
                           FilledButton.icon(
@@ -2135,12 +2159,12 @@ class _ClassEditorState extends State<_ClassEditor> {
                                 ? null
                                 : () => _save(publish: true),
                             icon: const Icon(Icons.publish_rounded, size: 16),
-                            label: const Text('Publish Class'),
+                            label: Text('Publish Class'),
                           ),
                         ] else
                           FilledButton(
                             onPressed: _busy || _loading ? null : () => _save(),
-                            child: const Text('Save changes'),
+                            child: Text('Save changes'),
                           ),
                       ],
                     ),
@@ -2159,7 +2183,10 @@ class _ClassEditorState extends State<_ClassEditor> {
     final isDone = _currentStep > stepIndex;
 
     return InkWell(
-      onTap: () => setState(() => _currentStep = stepIndex),
+      onTap: () {
+        if (stepIndex == 2 && !_validateClassTime()) return;
+        setState(() => _currentStep = stepIndex);
+      },
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -2231,7 +2258,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                     setState(() => _currentStep = 1);
                     if (_scroll.hasClients) _scroll.jumpTo(0);
                   },
-                  child: const Text('Edit schedule'),
+                  child: Text('Edit schedule'),
                 ),
               ),
             const SizedBox(height: 12),
@@ -2248,7 +2275,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Step 1 — Class Details',
           style: TextStyle(
             fontSize: 17,
@@ -2257,7 +2284,7 @@ class _ClassEditorState extends State<_ClassEditor> {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Define the core identity, discipline, and description of this group session.',
           style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
         ),
@@ -2323,7 +2350,7 @@ class _ClassEditorState extends State<_ClassEditor> {
         const SizedBox(height: 20),
 
         // Cover Image Upload
-        const Text(
+        Text(
           'Cover Image',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
@@ -2351,7 +2378,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                         : 'Replace Cover Photo'),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'PNG, JPG, or WEBP under 5MB. Aspect ratio ~16:9 recommended.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.inkSoft),
                   ),
@@ -2385,13 +2412,13 @@ class _ClassEditorState extends State<_ClassEditor> {
             children: [
               TextButton(
                   onPressed: () => _upload(retry: true),
-                  child: const Text('Retry upload')),
+                  child: Text('Retry upload')),
               TextButton(
                 onPressed: () => setState(() {
                   _pendingCover = null;
                   _coverError = null;
                 }),
-                child: const Text('Discard selected cover'),
+                child: Text('Discard selected cover'),
               ),
             ],
           ),
@@ -2399,11 +2426,21 @@ class _ClassEditorState extends State<_ClassEditor> {
     );
   }
 
+  List<String> get _venueOptions => {
+        'Studio A',
+        'Studio B',
+        'Yoga Hall',
+        'Gym Floor',
+        'Outdoor Area',
+        if ((_fields['venue']?.text.trim() ?? '').isNotEmpty)
+          _fields['venue']!.text.trim(),
+      }.toList();
+
   Widget _buildStep2Schedule() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Step 2 — Schedule & Instructor',
           style: TextStyle(
             fontSize: 17,
@@ -2412,7 +2449,7 @@ class _ClassEditorState extends State<_ClassEditor> {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Set location, timetable, and assign an internal coach or guest instructor.',
           style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
         ),
@@ -2437,15 +2474,28 @@ class _ClassEditorState extends State<_ClassEditor> {
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: TextFormField(
-                controller: _fields['venue'],
+              child: DropdownButtonFormField<String>(
+                key: const ValueKey('class-venue-selector'),
+                initialValue: _fields['venue']!.text.trim().isEmpty
+                    ? null
+                    : _fields['venue']!.text.trim(),
+                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Venue / Studio *',
-                  hintText: 'e.g. Studio A, Yoga Hall',
+                  hintText: 'Select venue / studio',
                 ),
-                onChanged: (_) => setState(() {}),
-                validator: (v) =>
-                    v?.trim().isEmpty == true ? 'Venue required' : null,
+                items: _venueOptions
+                    .map((venue) => DropdownMenuItem(
+                          value: venue,
+                          child: Text(venue, overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (venue) => setState(() {
+                  _fields['venue']!.text = venue ?? '';
+                }),
+                validator: (venue) => venue == null || venue.isEmpty
+                    ? 'Select venue / studio'
+                    : null,
               ),
             ),
           ],
@@ -2453,7 +2503,7 @@ class _ClassEditorState extends State<_ClassEditor> {
         const SizedBox(height: 18),
 
         // Date and Time selectors
-        const Text(
+        Text(
           'Date & Session Time (MYT)',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
@@ -2471,7 +2521,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.calendar_today_rounded,
                     color: AppColors.primary),
-                title: const Text('Class Start Time (MYT)'),
+                title: Text('Class Start Time (MYT)'),
                 subtitle: Text(_times['startAtMillis'] == null
                     ? 'Select start date & time'
                     : '${classDate(_times['startAtMillis'])} · ${classTime(_times['startAtMillis'])} MYT'),
@@ -2483,7 +2533,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.schedule_rounded,
                     color: AppColors.primary),
-                title: const Text('Class End Time (MYT)'),
+                title: Text('Class End Time (MYT)'),
                 subtitle: Text(_times['endAtMillis'] == null
                     ? 'Select end time'
                     : '${classDate(_times['endAtMillis'])} · ${classTime(_times['endAtMillis'])} MYT'),
@@ -2496,7 +2546,7 @@ class _ClassEditorState extends State<_ClassEditor> {
         const SizedBox(height: 18),
 
         // Instructor assignment
-        const Text(
+        Text(
           'Instructor Assignment',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
@@ -2564,7 +2614,7 @@ class _ClassEditorState extends State<_ClassEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Step 3 — Registration & Capacity',
           style: TextStyle(
             fontSize: 17,
@@ -2573,7 +2623,7 @@ class _ClassEditorState extends State<_ClassEditor> {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Configure capacity caps, membership eligibility, and registration timing.',
           style: TextStyle(fontSize: 13, color: AppColors.inkSoft),
         ),
@@ -2614,7 +2664,7 @@ class _ClassEditorState extends State<_ClassEditor> {
         const SizedBox(height: 18),
 
         // Registration Window
-        const Text(
+        Text(
           'Registration Window (Optional Customization)',
           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
@@ -2632,7 +2682,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.lock_open_rounded,
                     color: AppColors.inkSoft),
-                title: const Text('Registration Opens'),
+                title: Text('Registration Opens'),
                 subtitle: Text(_times['openAtMillis'] == null
                     ? 'Immediately upon publish'
                     : '${classDate(_times['openAtMillis'])} · ${classTime(_times['openAtMillis'])} MYT'),
@@ -2644,7 +2694,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.lock_clock_outlined,
                     color: AppColors.inkSoft),
-                title: const Text('Registration Closes'),
+                title: Text('Registration Closes'),
                 subtitle: Text(_times['closeAtMillis'] == null
                     ? '2 hours before class start'
                     : '${classDate(_times['closeAtMillis'])} · ${classTime(_times['closeAtMillis'])} MYT'),
@@ -2667,7 +2717,7 @@ class _ClassEditorState extends State<_ClassEditor> {
             child: CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               value: _confirmed,
-              title: const Text(
+              title: Text(
                 'Confirm schedule or venue changes and notify registered members',
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
               ),
@@ -2714,7 +2764,9 @@ class GroupClassAnalytics extends StatefulWidget {
 class _GroupClassAnalyticsState extends State<GroupClassAnalytics> {
   List<Map<String, dynamic>>? _rows;
   String? _error, _branch;
-  int _days = 30;
+  int? _days;
+  bool _upcoming = false;
+  int _generation = 0;
   bool _loading = false;
 
   @override
@@ -2724,25 +2776,43 @@ class _GroupClassAnalyticsState extends State<GroupClassAnalytics> {
   }
 
   Future<void> _load() async {
-    if (_loading) return;
+    final generation = ++_generation;
     setState(() {
       _loading = true;
       _error = null;
+      _rows = null;
     });
     try {
       final now = DateTime.now().toUtc().add(const Duration(hours: 8));
       final tomorrow = DateTime.utc(now.year, now.month, now.day + 1)
           .subtract(const Duration(hours: 8));
       final result = await widget.call('analytics', {
-        'startAtMillis':
-            tomorrow.subtract(Duration(days: _days)).millisecondsSinceEpoch,
-        'endAtMillis': tomorrow.millisecondsSinceEpoch,
+        if (_days != null) ...{
+          'startAtMillis': (_upcoming
+                  ? tomorrow.subtract(const Duration(days: 1))
+                  : tomorrow.subtract(Duration(days: _days!)))
+              .millisecondsSinceEpoch,
+          'endAtMillis':
+              (_upcoming ? tomorrow.add(Duration(days: _days! - 1)) : tomorrow)
+                  .millisecondsSinceEpoch,
+        },
       });
-      if (mounted) setState(() => _rows = classRows(result['classes']));
+      if (mounted && generation == _generation) {
+        setState(() {
+          _rows = classRows(result['classes']);
+          if (!_rows!.any((row) => row['branchName'] == _branch)) {
+            _branch = null;
+          }
+        });
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = classError(error));
+      if (mounted && generation == _generation) {
+        setState(() => _error = classError(error));
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -2767,7 +2837,7 @@ class _GroupClassAnalyticsState extends State<GroupClassAnalytics> {
       final reg = (row['totalRegistrations'] as num?)?.toInt() ?? 0;
       popular.update(title, (count) => count + reg, ifAbsent: () => reg);
     }
-    final top = popular.entries.toList()
+    final top = popular.entries.where((entry) => entry.value > 0).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
     return Scaffold(
@@ -2778,23 +2848,21 @@ class _GroupClassAnalyticsState extends State<GroupClassAnalytics> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
+              Expanded(
+                  child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Group Classes Analytics',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.ink,
-                        ),
+                    style: AdminPageHeadingStyle.title(context),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Monitor registration rates, attendance, and popular class formats.',
                     style: TextStyle(fontSize: 14, color: AppColors.inkSoft),
                   ),
                 ],
-              ),
+              )),
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: _loading ? null : _load,
@@ -2803,33 +2871,147 @@ class _GroupClassAnalyticsState extends State<GroupClassAnalytics> {
             ],
           ),
           const SizedBox(height: 18),
-          Wrap(
-            spacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final days in [7, 30, 90])
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.hairline),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: const [
+                    Icon(Icons.tune_rounded, size: 16, color: AppColors.inkSoft),
+                    SizedBox(width: 6),
+                    Text(
+                      'Filter Range',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 4),
                 ChoiceChip(
-                  label: Text('Last $days days'),
-                  selected: days == _days,
-                  selectedColor: AppColors.primaryTint,
+                  label: const Text('All scheduled dates'),
+                  selected: _days == null,
+                  backgroundColor: AppColors.surfaceAlt,
+                  selectedColor: AppColors.primary,
+                  showCheckmark: false,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  visualDensity: VisualDensity.compact,
                   labelStyle: TextStyle(
-                    fontWeight:
-                        days == _days ? FontWeight.w700 : FontWeight.w500,
-                    color: days == _days ? AppColors.primary : AppColors.ink,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _days == null ? Colors.white : AppColors.ink,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    side: BorderSide(
+                      color: _days == null
+                          ? AppColors.primary
+                          : AppColors.hairline,
+                    ),
                   ),
                   onSelected: (_) {
-                    setState(() => _days = days);
+                    setState(() {
+                      _days = null;
+                      _upcoming = false;
+                    });
                     _load();
                   },
                 ),
-              classFilter(
-                'Branch',
-                _branch,
-                all.map((row) => row['branchName'] as String? ?? ''),
-                (value) => setState(() => _branch = value),
-              ),
-            ],
+                ChoiceChip(
+                  label: const Text('Upcoming 30 days'),
+                  selected: _upcoming,
+                  backgroundColor: AppColors.surfaceAlt,
+                  selectedColor: AppColors.primary,
+                  showCheckmark: false,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  visualDensity: VisualDensity.compact,
+                  labelStyle: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _upcoming ? Colors.white : AppColors.ink,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    side: BorderSide(
+                      color: _upcoming
+                          ? AppColors.primary
+                          : AppColors.hairline,
+                    ),
+                  ),
+                  onSelected: (_) {
+                    setState(() {
+                      _days = 30;
+                      _upcoming = true;
+                    });
+                    _load();
+                  },
+                ),
+                for (final days in [7, 30, 90])
+                  ChoiceChip(
+                    label: Text('Last $days days'),
+                    selected: !_upcoming && days == _days,
+                    backgroundColor: AppColors.surfaceAlt,
+                    selectedColor: AppColors.primary,
+                    showCheckmark: false,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    visualDensity: VisualDensity.compact,
+                    labelStyle: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: !_upcoming && days == _days
+                          ? Colors.white
+                          : AppColors.ink,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      side: BorderSide(
+                        color: !_upcoming && days == _days
+                            ? AppColors.primary
+                            : AppColors.hairline,
+                      ),
+                    ),
+                    onSelected: (_) {
+                      setState(() {
+                        _days = days;
+                        _upcoming = false;
+                      });
+                      _load();
+                    },
+                  ),
+                Container(
+                  width: 1,
+                  height: 20,
+                  color: AppColors.hairline,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                classFilter(
+                  'Branch',
+                  _branch,
+                  all.map((row) => row['branchName'] as String? ?? ''),
+                  (value) => setState(() => _branch = value),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(height: 8),
+          Text(
+              _days == null
+                  ? 'All scheduled dates · Non-draft classes only.'
+                  : _upcoming
+                      ? 'Upcoming class dates · Malaysia time; attendance may not be marked yet.'
+                      : 'Past class dates through today · Malaysia time; future classes excluded.',
+              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
           const SizedBox(height: 20),
           if (_loading) const LinearProgressIndicator(),
           if (_error != null) _ClassError(_error!),
@@ -2882,7 +3064,7 @@ class _GroupClassAnalyticsState extends State<GroupClassAnalytics> {
                       ),
                       const SizedBox(height: 12),
                       if (branches.isEmpty)
-                        const Text('No classes in this date range.'),
+                        Text('No classes in this date range.'),
                       for (final entry in branches.entries)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
@@ -2930,7 +3112,7 @@ class _GroupClassAnalyticsState extends State<GroupClassAnalytics> {
                       ),
                       const SizedBox(height: 12),
                       if (top.isEmpty)
-                        const Text('No registrations in this date range.'),
+                        Text('No registrations in this date range.'),
                       for (final entry in top.take(5))
                         ListTile(
                           contentPadding: EdgeInsets.zero,

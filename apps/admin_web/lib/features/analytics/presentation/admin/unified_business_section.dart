@@ -76,7 +76,7 @@ class UnifiedBusinessSection extends StatelessWidget {
           ],
           const SizedBox(height: 10),
           const Text(
-              'Plan distribution includes expired FYP scenario subscriptions and unknown canonical plans. Active subscriptions count recognized canonical plans and active FYP scenario subscriptions. Appointment outcomes use current recorded status for bookings created in this period.'),
+              'Plan distribution includes current, expired and unclassified subscriptions. Active totals use recognized active subscriptions. Booking outcomes show the current status of bookings created during the selected period.'),
         ]));
   }
 }

@@ -81,12 +81,13 @@ class MiniGameScoreRank {
       {required this.rank,
       required this.displayName,
       required this.score,
-      required this.isYou});
+      required this.isYou, this.userId});
   final int? rank, score;
   final String displayName;
   final bool isYou;
+  final String? userId;
   factory MiniGameScoreRank.fromJson(Map<String, dynamic> d) {
-    if (d.length != 4 ||
+    if ((d.length != 4 && !(d.length == 5 && d['userId'] is String && (d['userId'] as String).isNotEmpty)) ||
         (d['rank'] != null && !_integer(d['rank'], 1)) ||
         (d['score'] != null && !_integer(d['score'], 0, 4000)) ||
         (d['rank'] == null) != (d['score'] == null) ||
@@ -100,7 +101,7 @@ class MiniGameScoreRank {
         rank: d['rank'],
         displayName: d['displayName'],
         score: d['score'],
-        isYou: d['isYou']);
+        isYou: d['isYou'], userId: d['userId'] as String?);
   }
 }
 

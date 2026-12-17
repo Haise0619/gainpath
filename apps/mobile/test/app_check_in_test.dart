@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:gainpath_mobile/infrastructure/firebase/firebase_app_check_in_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -115,6 +116,100 @@ void main() {
     await cubit.claim();
     expect(cubit.state.snapshot!.balance, 75);
     expect(cubit.state.message, '+75 points · app check-in saved');
+    await cubit.close();
+  });
+  test(
+      'return refresh retains the confirmed daily claim snapshot while pending',
+      () async {
+    final repo = FakeCheckIn(scope)..claimed = true;
+    final c = AppCheckInCubit(repository: repo, activeScope: () => scope);
+    await c.refresh();
+    final confirmed = c.state.snapshot;
+    repo.overviewDelay = Completer<void>();
+    final refresh = c.refresh();
+    expect(c.state.status, AppCheckInStatus.ready);
+    expect(c.state.snapshot, same(confirmed));
+    expect(c.state.snapshot!.claimedToday, true);
+    expect(c.state.claiming, false);
+    await c.claim();
+    expect(repo.claims, 0);
+    repo.overviewDelay!.complete();
+    await refresh;
+    expect(c.state.status, AppCheckInStatus.ready);
+    expect(c.state.snapshot!.claimedToday, true);
+    await c.close();
+  });
+  test('shows the Premium offer and confirms the amount on the receipt',
+      () async {
+    final repo = FakeCheckIn(scope)..premium = true;
+    final cubit = AppCheckInCubit(repository: repo, activeScope: () => scope);
+    await cubit.refresh();
+    expect(cubit.state.snapshot!.pointsPerClaim, 75);
+    await cubit.claim();
+    expect(cubit.state.snapshot!.balance, 75);
+    expect(cubit.state.message, '+75 points · app check-in saved');
+    await cubit.close();
+  });
+
+  test(
+      'first claim response with a remaining offer is rejected instead of inventing success',
+      () async {
+    var committed = false, awards = 0;
+    final repo = FirebaseAppCheckInRepository(
+        scope: scope,
+        activeScope: () => scope,
+        invoke: (request) async {
+          if (request['action'] == 'claim') committed = true;
+          final data = snapshotJson(scope, claimed: committed);
+          // Reproduce the server's pre-claim offer calculation after commit.
+          data['availablePoints'] = 50;
+          return {'awarded': request['action'] == 'claim', 'snapshot': data};
+        });
+    final cubit = AppCheckInCubit(
+        repository: repo, activeScope: () => scope, onAwarded: () => awards++);
+    await cubit.refresh();
+    await cubit.claim();
+    expect(committed, true);
+    expect(cubit.state.status, AppCheckInStatus.error);
+    expect(cubit.state.snapshot!.balance, 0);
+    expect(cubit.state.snapshot!.currentStreak, 0);
+    expect(awards, 0);
+    await cubit.close();
+  });
+  test('correct first claim response confirms points streak and receipt once',
+      () async {
+    var committed = false, awards = 0, claimCalls = 0;
+    final repo = FirebaseAppCheckInRepository(
+        scope: scope,
+        activeScope: () => scope,
+        invoke: (request) async {
+          final claiming = request['action'] == 'claim';
+          final awarded = claiming && !committed;
+          if (claiming) {
+            claimCalls++;
+            committed = true;
+          }
+          final data = snapshotJson(scope, claimed: committed);
+          data['availablePoints'] = committed ? 0 : 50;
+          return {'awarded': awarded, 'snapshot': data};
+        });
+    final cubit = AppCheckInCubit(
+        repository: repo, activeScope: () => scope, onAwarded: () => awards++);
+    await cubit.refresh();
+    await cubit.claim();
+    expect(cubit.state.status, AppCheckInStatus.ready);
+    expect(cubit.state.snapshot!.balance, 50);
+    expect(cubit.state.snapshot!.currentStreak, 1);
+    expect(cubit.state.snapshot!.claimedToday, true);
+    expect(cubit.state.snapshot!.recentClaims.single.points, 50);
+    expect(cubit.state.message, '+50 points · app check-in saved');
+    await cubit.claim();
+    expect(claimCalls, 1);
+    expect(awards, 1);
+    await cubit.refresh();
+    expect(cubit.state.snapshot!.claimedToday, true);
+    expect(cubit.state.snapshot!.balance, 50);
+    expect(awards, 1);
     await cubit.close();
   });
   test(

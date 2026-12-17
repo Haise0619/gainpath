@@ -348,7 +348,10 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                       const SizedBox(height: 20),
                       Text(title,
                           textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineSmall),
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                          )),
                       const SizedBox(height: 8),
                       Text(subtitle, textAlign: TextAlign.center),
                       const SizedBox(height: 24),

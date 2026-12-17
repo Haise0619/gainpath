@@ -1,0 +1,1024 @@
+<USER_REQUEST>
+# GainPath Admin Portal — Workout Programs UI/UX Redesign & Implementation
+
+## 1. Role and objective
+
+Act as a senior UI/UX designer, Flutter Web engineer, and fitness SaaS product designer.
+
+Redesign and implement the existing **Workout Programs module** in the GainPath Admin Portal into a polished, professional, production-ready training program management workspace.
+
+The current interface looks like a basic CRUD administration page rather than a mature fitness management platform. It suffers from weak visual hierarchy, oversized full-width form fields, inefficient use of horizontal space, insufficient content organization, and an underdeveloped program creation experience.
+
+The redesigned experience should combine:
+
+- A professional Program Management Library.
+- A structured multi-step Program Builder.
+- A visual training schedule calendar.
+- A clear validation and publication workflow.
+
+Take design inspiration from:
+
+- **ABC Trainerize:** Master Programs, training phases, and workout scheduling.
+- **TrueCoach:** Visual workout programming and training calendars.
+- **Linear:** Clean, compact administration interfaces and information hierarchy.
+- **IBM Carbon Design System:** Multi-step progress indicators and structured form layouts.
+
+Use these products as design references, not as interfaces to copy directly.
+
+The resulting interface must retain GainPath's existing branding, functionality, architecture, and business rules.
+
+## 2. Inspect the existing implementation first
+
+Before modifying any code, inspect the existing:
+
+- Workout Programs page and its child widgets.
+- Program creation and editing workflows.
+- Details, Schedule, and Review steps.
+- Program domain models and data repositories.
+- Routine Template and published Routine relationships.
+- Training level and weekly frequency rules.
+- Routine day assignment and rest target configuration.
+- Draft persistence and revision handling.
+- Program publication workflow and version history.
+- Muscle-group recovery validation.
+- Firebase integrations and authorization boundaries.
+- Existing shared Admin Portal components and design tokens.
+- Existing unit, widget, integration, and regression tests.
+
+Understand the actual Schedule and Review implementations before redesigning them.
+
+Do not make assumptions about unsupported fields, backend capabilities, or data relationships.
+
+Do not rewrite the entire module if the existing architecture can be reused.
+
+## 3. Core design direction
+
+The interface should feel like a premium fitness SaaS administration platform.
+
+Design characteristics:
+
+- Modern, clean, professional, and restrained.
+- Sporty without becoming visually aggressive.
+- Purple as the primary brand color.
+- White content surfaces against a subtle neutral-lavender background.
+- Clear information hierarchy.
+- Compact but comfortable desktop proportions.
+- Consistent typography, spacing, borders, and interaction states.
+- Minimal shadows and minimal decorative elements.
+- Practical for administrators who manage training programs regularly.
+
+Avoid:
+
+- Oversized headings, buttons, or input fields.
+- Full-width forms with unnecessary horizontal stretching.
+- Excessive purple backgrounds.
+- Excessive rounded containers.
+- Large decorative banners.
+- Unnecessary analytics charts or KPI cards.
+- Generic fitness stock photography.
+- Excessive gradients.
+- Unnecessary animations.
+- Decorative components that do not improve usability.
+- Fake functionality or unsupported actions.
+
+Workout Programs must remain visually consistent with the other GainPath Admin Portal modules, particularly the Routine Templates and Exercise Catalog pages.
+
+## 4. Preserve the existing Admin Portal shell
+
+Retain the existing:
+
+- GainPath logo and branding.
+- Sidebar navigation.
+- Selected navigation state.
+- Top navigation bar.
+- Breadcrumbs.
+- Notification entry point.
+- Administrator profile and account controls.
+- Existing responsive navigation behavior.
+
+Do not redesign unrelated modules or globally change the Admin Portal layout.
+
+Improve only the Workout Programs content area and its relevant reusable components.
+
+## 5. Redesign the Workout Programs Library
+
+Replace the current basic page containing three creation buttons, Saved Drafts, and Published Programs with a structured Program Management Library.
+
+### 5.1 Page header
+
+Create a clear page-level header.
+
+Left side:
+
+**Workout Programs**
+
+Supporting description:
+
+“Build and manage structured four-week training programs.”
+
+Right side:
+
+- Secondary outlined button: `Routine Builder`
+- Primary purple button: `+ New program`
+
+Move the Reload action into a compact refresh icon button near the library toolbar.
+
+The Routine Builder action must preserve its existing navigation behavior.
+
+The New Program action should open the existing creation workflow through an appropriate training-level selection interaction.
+
+Avoid creating duplicate or inconsistent creation workflows.
+
+### 5.2 Training level presets
+
+Replace the existing three horizontal creation buttons with three compact preset cards arranged in a responsive three-column grid.
+
+Section heading:
+
+**Start with a training level**
+
+Supporting text:
+
+“Choose a preset to build your training program.”
+
+Create the following cards:
+
+| Level | Weekly frequency | Duration | Description |
+|---|---|---|---|
+| Beginner | 3 days/week | 4 weeks | Build a strong training foundation. |
+| Intermediate | 4 days/week | 4 weeks | Develop strength and consistency. |
+| Advanced | 5 days/week | 4 weeks | Support a higher training frequency. |
+
+Each card should include:
+
+- A compact training-level icon.
+- Training level name.
+- Weekly training frequency.
+- Short supporting description.
+- Four-week duration.
+- A clear `Get started` action with a right-arrow icon.
+
+Use small ascending-bar icons to represent training levels.
+
+Suggested accent colors:
+
+- Beginner: muted green.
+- Intermediate: muted amber or orange.
+- Advanced: brand purple.
+
+Keep the card backgrounds white. Use accent colors only for icons, subtle backgrounds, or small labels.
+
+Do not use red to represent Advanced difficulty.
+
+Cards should have consistent heights, restrained borders, and subtle hover feedback.
+
+Clicking a preset must initialize the existing program creation workflow with the correct training level and weekly frequency.
+
+### 5.3 Program Library
+
+Replace the separate Saved Drafts and Published Programs sections with one structured white management container.
+
+Section heading:
+
+**Program library**
+
+Include status tabs:
+
+- All programs
+- Drafts
+- Published
+
+Display actual record counts in the tabs.
+
+Add a compact toolbar containing:
+
+- Search programs input.
+- Training level filter.
+- Sort control, where supported by existing data.
+- Refresh icon button.
+
+Search and filters should work together and update the displayed records correctly.
+
+Do not display fabricated program counts or unsupported filter attributes.
+
+### 5.4 Program management table
+
+Use a professional data table instead of large full-width accordion-style cards.
+
+Suggested columns:
+
+- Program name
+- Training level
+- Training frequency
+- Duration
+- Status
+- Revision / Version
+- Last updated, if available
+- Actions
+
+Each program name cell should include:
+
+- A small calendar or training-program icon.
+- Program title.
+- Optional supporting information based on actual data.
+
+Use subtle status indicators:
+
+- Draft: muted amber.
+- Published: muted green.
+
+Draft rows should provide a clear `Edit draft` action.
+
+Published rows should provide an appropriate read-only `View details` action based on existing capabilities.
+
+If a published program preview does not currently exist, implement a read-only presentation using the existing authorized program data without introducing unnecessary backend changes.
+
+Do not allow published versions to be modified directly if they are intended to be immutable.
+
+Preserve the distinction between:
+
+- Draft revision numbers.
+- Published version numbers.
+
+If a draft and published version belong to the same underlying program, preserve their actual relationship.
+
+Do not merge records merely because they share the same title.
+
+Use compact rows, subtle horizontal dividers, aligned columns, and minimal background treatments.
+
+Provide appropriate loading, empty, filtered-empty, and error states.
+
+## 6. Redesign the Program Builder
+
+Replace the existing full-width form with a structured multi-step wizard.
+
+Retain the existing three-step workflow:
+
+1. Program Details
+2. Training Schedule
+3. Review & Publish
+
+The builder should have a dedicated page-level heading rather than continuing to look like the Program Library.
+
+For a new program:
+
+**Create workout program**
+
+For an existing draft:
+
+**Edit workout program**
+
+Include:
+
+- Back to programs navigation.
+- Current draft status.
+- Relevant revision information when available.
+- A clear indication of unsaved changes when applicable.
+
+### 6.1 Progress stepper
+
+Replace the current orange Details button and outlined Schedule/Review buttons with a professional horizontal progress stepper.
+
+Each step should include:
+
+- Numbered circular indicator.
+- Step title.
+- Short supporting description.
+- Connecting progress line.
+
+Step states:
+
+- Current: purple indicator and emphasized label.
+- Completed: checkmark indicator.
+- Upcoming: neutral gray indicator.
+
+Do not mark a step as completed unless the actual workflow state supports it.
+
+Preserve the existing step-navigation and validation requirements.
+
+Do not allow users to bypass required validation simply by clicking a future step.
+
+## 7. Step 1 — Program Details
+
+Implement a two-column layout on desktop.
+
+Left column: approximately 65% width.
+
+Right column: approximately 35% width.
+
+Use a responsive single-column layout on narrower screens.
+
+### 7.1 Program information card
+
+Create a white form card with the heading:
+
+**Program information**
+
+Supporting text:
+
+“Define the basic structure of your training program.”
+
+Include the existing Program Title field.
+
+Input styling:
+
+- White background.
+- Subtle neutral border.
+- Label positioned clearly above the input.
+- Purple focus border.
+- Approximately 42–46 logical pixels in height.
+- Appropriate validation and error text.
+- Comfortable horizontal padding.
+
+Avoid stretching a single text field across the entire desktop content area.
+
+### 7.2 Training level selection
+
+Replace the current Training Level dropdown with three selectable radio cards if compatible with existing business rules.
+
+Each option should show:
+
+- Training level name.
+- Weekly training frequency.
+- Radio selection indicator.
+- Optional compact level icon.
+
+Options:
+
+- Beginner — 3 days/week.
+- Intermediate — 4 days/week.
+- Advanced — 5 days/week.
+
+The selected card should use a subtle lavender background and purple border.
+
+Unselected cards should remain white with neutral borders.
+
+When switching training levels, preserve existing rules concerning schedule initialization, frequency changes, and invalidated assignments.
+
+If changing the level would discard existing schedule data, provide an appropriate confirmation or preserve the data according to the existing domain behavior.
+
+### 7.3 Live Program Summary
+
+Create a compact summary card in the right column.
+
+Heading:
+
+**Program summary**
+
+Display:
+
+- Program title.
+- Training level.
+- Program duration.
+- Training days per week.
+- Rest days per week.
+- Planned training sessions.
+
+For the existing fixed four-week structure:
+
+- Beginner: 12 planned training sessions.
+- Intermediate: 16 planned training sessions.
+- Advanced: 20 planned training sessions.
+
+Derive these values from existing program rules rather than duplicating or hardcoding domain logic in multiple UI components.
+
+Clearly distinguish planned sessions from actual assigned sessions.
+
+Include an optional compact weekly frequency visualization.
+
+Do not imply that specific weekdays have been assigned before the administrator configures the schedule.
+
+The summary must update immediately when relevant form values change.
+
+### 7.4 Footer action bar
+
+Create a consistent builder footer containing:
+
+Left side:
+
+- Back or Cancel action.
+
+Right side:
+
+- Secondary outlined `Save draft` button.
+- Primary purple `Continue` button.
+
+Prefer a sticky footer where appropriate, ensuring it does not obscure scrollable content or validation messages.
+
+The Publish Version action should not appear during the Details step.
+
+Preserve existing save-draft behavior, including whether incomplete drafts can be saved.
+
+Do not introduce automatic saving unless it is already supported or can be implemented safely without changing persistence semantics.
+
+## 8. Step 2 — Visual Training Schedule
+
+This is the most important UI/UX improvement.
+
+Redesign the existing Schedule step into a professional **Four-Week Training Planner**.
+
+The administrator should be able to understand the entire program schedule without inspecting individual dropdowns one by one.
+
+### 8.1 Schedule header
+
+Display:
+
+**Training schedule**
+
+Supporting information:
+
+- Selected training level.
+- Four-week duration.
+- Target training days per week.
+- Actual assigned training sessions.
+- Remaining assignments, where applicable.
+
+Provide a compact overview of schedule completion.
+
+Use real derived values.
+
+### 8.2 Visual schedule layout
+
+Inspect the existing schedule data model before selecting the final calendar structure.
+
+If the schedule supports independent daily assignments across all four weeks, display a calendar matrix with:
+
+- Four rows representing Week 1 through Week 4.
+- Seven columns representing the seven days of each week.
+- A total of 28 schedule cells.
+
+If the existing program uses a repeated weekly schedule or relative day indices, present the actual model faithfully. Do not create independent week or weekday semantics that do not exist.
+
+A relative Day 1–Day 7 layout is preferable if programs are not tied to calendar weekdays.
+
+Each schedule cell should clearly represent its actual state:
+
+**Assigned training day**
+
+- Routine name.
+- Selected routine day.
+- Rest target, with its correct existing meaning and unit.
+- Compact training icon.
+- Edit affordance.
+
+**Unassigned training day**
+
+- Neutral or dashed border.
+- Add routine action.
+- Clear indication that an assignment is required.
+
+**Rest day**
+
+- Neutral background.
+- Recovery or moon icon.
+- Rest day label.
+
+**Validation conflict**
+
+- Subtle warning border or warning icon.
+- Accessible explanation of the issue.
+
+Use restrained color accents to distinguish states and, where actual classification data exists, training categories.
+
+Do not infer muscle groups or routine categories from the routine title.
+
+Do not rely on color alone to communicate a cell's state.
+
+### 8.3 Schedule cell interactions
+
+When an administrator selects a schedule cell, open an appropriate configuration panel.
+
+Prefer a right-side detail drawer on desktop.
+
+Use a responsive dialog or full-width panel when necessary on smaller screens.
+
+Suggested heading:
+
+**Configure training day**
+
+Display the relevant week and day context.
+
+Provide all existing configuration controls, including:
+
+- Training or rest designation, if supported.
+- Published Routine selection.
+- Routine day selection.
+- Rest target configuration.
+
+Routine selection should include:
+
+- Search.
+- Clear selected state.
+- Actual routine name.
+- Difficulty, where available.
+- Split information.
+- Routine cover thumbnail, where useful.
+
+Use the actual Routine's own cover image.
+
+If an image is unavailable, show the standard GainPath fallback.
+
+Never substitute the first Exercise's image as the Routine cover.
+
+Only display selectable routines allowed by the existing publication, organization, and authorization rules.
+
+When a routine is selected, display its available routine days using actual data.
+
+Provide:
+
+- Cancel action.
+- Apply to schedule action.
+- Clear assignment action only if supported.
+
+Changes must update the existing program draft correctly.
+
+### 8.4 Schedule efficiency features
+
+Inspect whether the existing domain model and business rules support:
+
+- Copy previous week.
+- Repeat Week 1.
+- Duplicate schedule across weeks.
+- Reset or clear a week.
+- Moving assignments between days.
+
+Implement these enhancements only when they can be safely supported by the existing architecture and validated against the same business rules.
+
+Do not introduce unnecessary backend expansion.
+
+Do not render non-functional buttons as placeholders.
+
+If these features are unsupported or out of scope, omit them and document the limitation.
+
+### 8.5 Recovery validation
+
+Expose the existing muscle-group recovery validation directly in the scheduling interface.
+
+Where possible, identify the affected:
+
+- Week.
+- Training day.
+- Routine assignment.
+- Muscle-group conflict.
+- Reason returned by the existing validator.
+
+Provide actionable navigation to the affected schedule cells.
+
+Do not implement a separate UI-only interpretation of recovery rules.
+
+Use the existing authoritative validation logic.
+
+Clearly distinguish between advisory warnings and blocking validation errors according to the real business rules.
+
+### 8.6 Schedule responsiveness
+
+The planner must remain usable on different desktop viewport sizes.
+
+Requirements:
+
+- Prevent content from overflowing the browser viewport.
+- Keep schedule labels readable.
+- Allow controlled horizontal scrolling inside the calendar if necessary.
+- Provide an appropriate week-by-week layout on narrower screens.
+- Preserve access to every training-day configuration.
+- Ensure keyboard navigation and focus visibility.
+
+Do not shrink the entire calendar until the text becomes unreadable.
+
+## 9. Step 3 — Review & Publish
+
+Redesign the Review step into a clear program verification and publication workspace.
+
+Heading:
+
+**Review your program**
+
+Supporting text:
+
+“Verify your training plan before publishing.”
+
+### 9.1 Program overview
+
+Display:
+
+- Program name.
+- Training level.
+- Program duration.
+- Weekly training frequency.
+- Actual assigned training sessions.
+- Rest days, where supported.
+- Current draft revision.
+- Relevant publication version information.
+
+Include a compact read-only schedule preview.
+
+Allow administrators to return to the appropriate previous step to correct information.
+
+### 9.2 Publication checks
+
+Create a structured validation checklist based on the existing publication rules.
+
+Include relevant checks such as:
+
+- Program details completeness.
+- Required routine assignments.
+- Weekly training frequency.
+- Published routine validity.
+- Muscle-group recovery requirements.
+- Latest draft persistence.
+- Other checks already enforced by the existing backend or domain layer.
+
+Each validation item should display its real state:
+
+- Passed.
+- Failed.
+- Pending.
+- Not yet checked.
+
+Never display a successful checkmark unless the corresponding validation has actually passed.
+
+For failed checks:
+
+- Display a concise explanation.
+- Identify the affected schedule location where available.
+- Provide an actionable way to return to the relevant configuration.
+
+Do not hide backend validation errors behind generic success indicators.
+
+### 9.3 Version publication
+
+Clearly explain the existing versioning behavior:
+
+“Publishing creates a new program version while preserving previous published versions.”
+
+Display this message only if it accurately reflects the current implementation.
+
+The primary action should be:
+
+`Publish version`
+
+Secondary actions:
+
+- Back to schedule.
+- Save draft.
+
+The Publish Version button must be enabled only when all existing publication requirements are satisfied.
+
+If the latest changes must be saved before publication, preserve and clearly communicate that requirement.
+
+Use an appropriate confirmation interaction before the final publication action.
+
+Prevent duplicate submissions while publishing.
+
+Handle success, failure, loading, authorization errors, and revision conflicts correctly.
+
+Do not weaken existing server-side validation.
+
+## 10. Published program details
+
+Provide a read-only presentation of published programs using the existing data and authorized access.
+
+Suggested content:
+
+- Program title.
+- Training level.
+- Duration.
+- Published version.
+- Publication date, if available.
+- Training schedule preview.
+- Assigned routines and routine days.
+- Rest target information.
+- Version history, if already supported.
+
+A right-side detail drawer can be used for quick inspection.
+
+Use a dedicated details page if the program content is too extensive for a drawer.
+
+Published records must remain read-only wherever required by the existing versioning model.
+
+Do not introduce unsupported archive, deletion, duplication, or rollback actions.
+
+## 11. Design system and visual specifications
+
+Reuse existing shared Admin Portal design tokens wherever possible.
+
+Use the following values as design guidance rather than introducing conflicting hardcoded styles.
+
+| Design token | Recommended value |
+|---|---|
+| Primary brand color | #7027DC |
+| Primary hover | #6220C7 |
+| Page background | #F8F7FC |
+| Content surface | #FFFFFF |
+| Primary text | #211A31 |
+| Secondary text | #766D87 |
+| Border color | #E7E3EF |
+| Subtle purple surface | #F2ECFC |
+| Success | Muted green |
+| Warning | Muted amber |
+| Error | Accessible muted red |
+
+Typography:
+
+- Reuse the existing GainPath font family.
+- Page title: 24–26 logical pixels, semibold.
+- Section title: 17–18 logical pixels, semibold.
+- Card title: 15–16 logical pixels, semibold.
+- Standard body text: 13–14 logical pixels.
+- Supporting text: 12–13 logical pixels.
+- Table headings: 12–13 logical pixels, medium weight.
+
+Spacing:
+
+- Page horizontal padding: 28–32 pixels on standard desktop.
+- Section spacing: 24–32 pixels.
+- Card padding: 16–24 pixels.
+- Preset card gap: 16–20 pixels.
+- Form field gap: 16–20 pixels.
+- Related element gap: 8–12 pixels.
+
+Component dimensions:
+
+- Card border radius: 10–12 pixels.
+- Input border radius: 8–10 pixels.
+- Input height: 42–46 pixels.
+- Standard button height: 38–42 pixels.
+- Icon button size: 36–40 pixels.
+- Table row height: 60–72 pixels.
+- Detail drawer width: approximately 440–520 pixels.
+- Builder footer height: approximately 64–80 pixels.
+
+Use minimal shadows.
+
+Prefer subtle borders and surface contrast to create separation.
+
+Ensure sufficient accessibility contrast for text, status indicators, and interactive controls.
+
+## 12. Desktop sizing and responsive behavior
+
+The current Admin Portal has previously suffered from components appearing oversized and content sitting too close to page boundaries.
+
+Avoid repeating these problems.
+
+The redesign must look balanced at standard desktop browser zoom of 100%.
+
+Verify target viewport sizes including:
+
+- 1920 × 1080.
+- 1536 × 864.
+- 1440 × 900.
+- 1366 × 768.
+- 1280 × 720.
+- 1024 × 768.
+- Narrower browser widths supported by the existing application.
+
+Use available content width after accounting for the sidebar.
+
+Do not calculate responsive column counts based solely on the entire browser viewport.
+
+Use appropriate Flutter layout primitives, such as:
+
+- LayoutBuilder.
+- ConstrainedBox.
+- Flexible and Expanded.
+- Wrap.
+- Responsive grid layouts.
+- Controlled scrollable containers.
+
+Avoid unnecessary fixed-width layouts.
+
+Do not force users to zoom out their browser to comfortably use the page.
+
+On wide screens, constrain simple forms to a sensible maximum width while allowing data tables and calendars to use more available space.
+
+Maintain adequate whitespace between the sidebar, header, content boundaries, and individual sections.
+
+## 13. Interaction and accessibility requirements
+
+All visible interactive controls must be functional.
+
+Implement appropriate:
+
+- Hover states.
+- Pressed states.
+- Focus states.
+- Disabled states.
+- Loading states.
+- Empty states.
+- Error states.
+- Tooltips for icon-only actions.
+- Keyboard navigation.
+- Screen reader semantics.
+- Form validation feedback.
+- Unsaved changes protection where appropriate.
+
+Ensure that opening and closing a detail drawer does not lose program draft state.
+
+Preserve existing search and filter state when returning from a preview where practical.
+
+Do not unexpectedly discard form values when navigating between wizard steps.
+
+Use a consistent primary-action hierarchy.
+
+Do not place multiple equally prominent purple buttons next to one another without a clear reason.
+
+## 14. Strict functional preservation requirements
+
+This task is primarily a UI/UX and presentation-layer refactoring.
+
+Preserve all existing supported functionality, including:
+
+- Beginner: 3 training days per week.
+- Intermediate: 4 training days per week.
+- Advanced: 5 training days per week.
+- Existing four-week program structure.
+- Existing Routine Builder navigation.
+- Published Routine selection.
+- Routine day assignment.
+- Rest target configuration.
+- Draft creation and editing.
+- Draft persistence and revision handling.
+- Published version creation.
+- Previous published version preservation.
+- Muscle-group recovery validation.
+- Existing publication prerequisites.
+- Existing Firebase integration.
+- Organization and branch scoping.
+- Existing role-based authorization.
+- Existing data ownership and security boundaries.
+
+Do not change the meaning of domain fields simply to fit the new design.
+
+Do not introduce mock production records.
+
+Do not hardcode displayed program data.
+
+Do not modify Firebase security rules merely to make the redesigned UI work.
+
+Do not bypass existing validation or authorization.
+
+Do not perform destructive data migrations.
+
+Avoid backend changes unless strictly necessary, and document any such changes explicitly.
+
+## 15. Implementation quality
+
+Follow the existing Flutter project architecture and coding conventions.
+
+Extract reusable widgets where appropriate, such as:
+
+- ProgramPageHeader
+- TrainingLevelPresetCard
+- ProgramStatusIndicator
+- ProgramLibraryTable
+- ProgramBuilderStepper
+- TrainingLevelSelector
+- ProgramSummaryCard
+- TrainingScheduleGrid
+- TrainingScheduleCell
+- RoutineAssignmentDrawer
+- PublicationValidationItem
+- ProgramBuilderActionBar
+
+These names are suggestions. Follow the repository's existing naming conventions.
+
+Avoid creating a single excessively large widget.
+
+Separate presentation logic from domain and persistence logic.
+
+Reuse existing theme extensions, shared Admin components, providers, repositories, and validation services.
+
+Avoid introducing new dependencies unless there is a clear technical need.
+
+Preserve unrelated local changes and avoid modifying files outside the task scope.
+
+## 16. Verification and regression testing
+
+Do not stop after the code compiles.
+
+Verify the redesigned module through actual browser rendering and functional interaction.
+
+At minimum, test:
+
+### Program Library
+
+- Loading existing drafts and published programs.
+- Search behavior.
+- Status tab filtering.
+- Training level filtering.
+- Refresh behavior.
+- Correct revision and version labels.
+- Draft editing.
+- Published program inspection.
+- Existing Routine Builder navigation.
+- Empty and error states.
+
+### Program Builder
+
+- Creating programs using all three training-level presets.
+- Correct initialization of training frequency.
+- Editing the program title.
+- Switching training levels.
+- Updating the live summary.
+- Navigating forward and backward between steps.
+- Preserving entered values.
+- Saving incomplete drafts where supported.
+- Reloading saved drafts.
+
+### Schedule
+
+- Selecting valid published routines.
+- Selecting routine days.
+- Configuring rest targets.
+- Editing existing assignments.
+- Preserving the correct four-week or repeated-week structure.
+- Handling missing routine data.
+- Handling unavailable or invalid routine references.
+- Correctly displaying recovery conflicts.
+- Preventing invalid publication where existing business rules require it.
+
+### Review and publication
+
+- Displaying real validation results.
+- Enforcing draft-save requirements.
+- Preventing invalid publication.
+- Successful valid publication in an authorized test environment.
+- Preventing duplicate submissions.
+- Preserving previous published versions.
+- Handling revision conflicts and backend errors.
+
+### Visual acceptance
+
+- No clipped content.
+- No RenderFlex overflow.
+- No unintended horizontal page scrolling.
+- No overlapping components.
+- No oversized UI controls.
+- No unreadable text.
+- No inconsistent card heights.
+- No inaccessible actions.
+- No broken responsive layouts.
+- No regression in the shared Admin navigation shell.
+
+Run the relevant existing unit, widget, integration, and regression tests.
+
+Add focused tests for newly introduced UI interactions.
+
+Run scoped static analysis and the relevant Flutter Web build.
+
+Use test fixtures, emulators, or an appropriate non-production environment for mutation and publication testing.
+
+Do not publish test programs into production or deploy unrelated backend changes without explicit authorization.
+
+## 17. Final deliverables
+
+Execute the redesign and implementation directly in the existing repository.
+
+Do not merely provide recommendations, conceptual mockups, or a proposed implementation plan.
+
+After implementation, provide:
+
+1. A concise summary of the completed improvements.
+2. The final component and page structure.
+3. Files created and modified.
+4. Any business logic or data-model changes, with justification.
+5. Existing functionality preservation results.
+6. Test results and static analysis results.
+7. Flutter Web build results.
+8. Before-and-after browser screenshots.
+9. Screenshots of:
+   - Program Library.
+   - Program Details step.
+   - Training Schedule step.
+   - Routine Assignment Drawer.
+   - Review & Publish step.
+   - Published Program Details.
+   - At least one narrower responsive viewport.
+10. Remaining limitations, blockers, or unsupported enhancements.
+
+Clearly distinguish between functionality that has been implemented, functionality verified through automated tests, and functionality verified through actual browser interactions.
+
+Do not claim successful verification without evidence.
+
+## 18. Final acceptance criteria
+
+The completed Workout Programs module should feel like a professional training program management workspace inspired by Trainerize and TrueCoach, while remaining consistent with the GainPath design language.
+
+An administrator should be able to:
+
+- Quickly find existing programs.
+- Clearly distinguish drafts from published versions.
+- Start a program using the correct training-level preset.
+- Understand the program structure at a glance.
+- Configure a visual training schedule efficiently.
+- Identify invalid assignments and recovery conflicts.
+- Save drafts confidently.
+- Review and publish valid programs without confusion.
+
+Prioritize usability, implementation correctness, functional preservation, visual consistency, and maintainability over unnecessary decorative complexity.
+
+Begin by inspecting the existing implementation, then proceed with the complete UI/UX refactoring, functional verification, and visual acceptance testing.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-18T19:49:23+08:00.
+</ADDITIONAL_METADATA>

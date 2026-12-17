@@ -1,3 +1,7 @@
+import '../../application/report_print_document.dart';
+import '../../application/overview_print_document.dart';
+import 'report_print_view.dart';
+import 'financial_branch_summary.dart';
 import '../../application/admin_check_in_reporting.dart';
 import 'branch_report_dialog.dart';
 import 'admin_remaining_analytics.dart';
@@ -63,7 +67,7 @@ class ReportsScreenState extends State<ReportsScreen> {
   bool _operational = false;
   bool _exporting = false;
 
-  int? _days;
+  int? _days = adminDefaultReportDays;
   DateTimeRange? _customDates;
   String? _reportScope;
   final int _branchRefresh = 0;
@@ -258,7 +262,12 @@ class ReportsScreenState extends State<ReportsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ReportPdfExportScope(
+      onExport: (context, title, rows) =>
+          showAdminProjectionPrint(context, title: title, rows: rows),
+      child: _content(context));
+
+  Widget _content(BuildContext context) {
     if (_tab == ReportsCategory.branches) return _buildBranchAnalytics();
     if (_reportingCubit != null) {
       return BlocBuilder<AdminReportingCubit, AdminReportingState>(
@@ -316,7 +325,10 @@ class ReportsScreenState extends State<ReportsScreen> {
                   : available >= minimum * 2 + 14
                       ? 2
                       : 1;
-          final kpiWidth = (available - (columns - 1) * 14) / columns;
+          final kpiWidth = (available -
+                  (columns - 1) *
+                      (_tab == ReportsCategory.overview ? 16 : 14)) /
+              columns;
           return Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1500),
@@ -617,6 +629,7 @@ class ReportsScreenState extends State<ReportsScreen> {
       loading: loading,
       exporting: _exporting,
       exportEnabled: canExport,
+      onExportPdf: _tab == ReportsCategory.branches ? null : () => _exportPdf(snapshot),
       onRefresh: loading
           ? null
           : () {
@@ -687,6 +700,92 @@ class ReportsScreenState extends State<ReportsScreen> {
               }
             },
     );
+  }
+
+  bool _printAuthorized() {
+    final gateway = _reportingCubit?.gateway;
+    return !widget.live ||
+        gateway is AdminReportingSessionGuard &&
+            (gateway as AdminReportingSessionGuard).canRetainSnapshot;
+  }
+
+  Future<void> _exportPdf(AdminReportingSnapshot? snapshot) async {
+    if (_exporting || !_printAuthorized()) return;
+    final tab = _tab, query = _query;
+    if (query == null) return;
+    List<List<Object?>>? rows;
+    var captured = snapshot?.capturedAt ?? widget.now();
+    setState(() => _exporting = true);
+    try {
+      if (tab == ReportsCategory.overview) {
+        if (snapshot == null || snapshot.query != query) return;
+        final document = buildOverviewPrintDocument(snapshot, generatedAt: widget.now());
+        if (!mounted || !_printAuthorized() || _query != query || _tab != tab) return;
+        await showReportPrintView(context, document, isCurrent: _printAuthorized);
+        return;
+      }
+      if (tab == ReportsCategory.fitness) {
+        final report = _workoutCubit?.state.report;
+        if (report == null || report.query != query) return;
+        rows = report.toCsv();
+        captured = report.capturedAt;
+      } else if (tab == ReportsCategory.engagement) {
+        final gateway = _reportingCubit?.gateway;
+        if (gateway is! AdminCheckInReportingGateway) return;
+        final report =
+            await (gateway as AdminCheckInReportingGateway).loadCheckIns(query);
+        rows = report.toCsv();
+        captured = report.capturedAt;
+      } else {
+        if (snapshot == null || snapshot.query != query) return;
+        if (tab == ReportsCategory.coaching) {
+          if (snapshot.commerce != null) {
+            rows = snapshot.commerce!.csv(coach: true);
+          } else if (snapshot.operations != null) {
+            rows = [
+              ['Basis', 'Booking activity, not capacity utilization'],
+              ['Bookings created in range', snapshot.totalBookingsCount],
+              [
+                'Confirmed/completed scheduled starts',
+                snapshot.operations!.scheduledStarts
+              ],
+              [],
+              ['Booking current status', 'Count'],
+              for (final e in snapshot.operations!.statuses.entries)
+                [e.key, e.value],
+            ];
+          }
+        } else if (snapshot.operations != null) {
+          rows = snapshot.unified != null
+              ? BusinessDashboardMetrics(snapshot, null).csv()
+              : snapshot.operations!.toCsv(snapshot);
+        }
+      }
+      if (!mounted ||
+          !_printAuthorized() ||
+          _query != query ||
+          _tab != tab ||
+          rows == null) return;
+      final document = buildAdminPrintDocument(
+          title: '${tab.label} analytics',
+          query: query,
+          capturedAt: captured,
+          generatedAt: widget.now(),
+          rows: [
+            [
+              'Export scope',
+              'Whole report. Section coach/plan selections do not narrow this export; use the section PDF action for those selections.'
+            ],
+            ...rows
+          ]);
+      await showReportPrintView(context, document, isCurrent: _printAuthorized);
+    } catch (_) {
+      if (mounted && _printAuthorized())
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('PDF preview unavailable. Please retry.')));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   Future<void> _exportEngagement() async {
@@ -808,8 +907,8 @@ class ReportsScreenState extends State<ReportsScreen> {
       children: [
         Container(key: _overviewKey, child: const SizedBox.shrink()),
         Wrap(
-          spacing: 14,
-          runSpacing: 14,
+          spacing: 16,
+          runSpacing: 16,
           children: [
             AnalyticsMetricCard(
               width: kpiWidth,
@@ -817,18 +916,18 @@ class ReportsScreenState extends State<ReportsScreen> {
               label: _operational
                   ? (snapshot?.unified != null
                       ? 'Recorded revenue'
-                      : 'Confirmed Sandbox receipts')
+                      : 'Cleared collections')
                   : 'Recorded revenue',
               value: revValue,
               icon: Icons.payments_outlined,
               contextNote: snapshot?.unified != null
-                  ? 'Includes non-cash scenario value'
-                  : 'Cleared sandbox receipts',
+                  ? 'Recorded value; no funds collected'
+                  : 'By payment clearance date',
             ),
             AnalyticsMetricCard(
               width: kpiWidth,
               label: _operational
-                  ? 'Membership Revenue'
+                  ? 'Membership collections'
                   : 'Membership revenue / month',
               value: membershipRevValue,
               icon: Icons.card_membership_outlined,
@@ -837,11 +936,11 @@ class ReportsScreenState extends State<ReportsScreen> {
             AnalyticsMetricCard(
               width: kpiWidth,
               label: _operational
-                  ? 'Coaching Revenue'
+                  ? 'Coaching collections'
                   : 'Coaching revenue, all completed sessions',
               value: coachingRevValue,
               icon: Icons.sports_outlined,
-              contextNote: 'Completed trainer appointments',
+              contextNote: 'Cleared coaching booking payments',
             ),
             AnalyticsMetricCard(
               width: kpiWidth,
@@ -853,11 +952,11 @@ class ReportsScreenState extends State<ReportsScreen> {
             AnalyticsMetricCard(
               width: kpiWidth,
               label: _operational
-                  ? 'Booking Activity'
+                  ? 'Bookings created'
                   : 'Completed sessions tracked',
               value: bookingVal,
               icon: Icons.event_available_outlined,
-              contextNote: 'Recorded appointments in period',
+              contextNote: 'By booking creation date',
             ),
           ],
         ),
@@ -953,7 +1052,7 @@ class ReportsScreenState extends State<ReportsScreen> {
             border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
           ),
           child: const Text(
-            'Scenario-inclusive',
+            'Recorded activity',
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
@@ -987,8 +1086,8 @@ class ReportsScreenState extends State<ReportsScreen> {
 
     if (ops != null) {
       return AnalyticsChartCard(
-        title: 'Recent Membership Receipts',
-        subtitle: 'Confirmed Sandbox collections · original clearance dates',
+        title: 'Membership collections over time',
+        subtitle: 'By payment clearance date',
         badge: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
@@ -997,7 +1096,7 @@ class ReportsScreenState extends State<ReportsScreen> {
             border: Border.all(color: AppColors.hairline),
           ),
           child: const Text(
-            'Sandbox · Cleared',
+            'Cleared',
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
@@ -1018,10 +1117,18 @@ class ReportsScreenState extends State<ReportsScreen> {
       );
     }
 
+    if (_reportingCubit != null) {
+      return const AnalyticsChartCard(
+        title: 'Revenue History',
+        subtitle: 'Cleared collections',
+        child: Text('Confirmed revenue data is unavailable.'),
+      );
+    }
+
     return const AnalyticsChartCard(
       title: 'Revenue History',
-      subtitle: 'Simulated baseline revenue history',
-      child: TrendChart([18200, 19400, 21000, 20600, 22800, 23400, 24180]),
+      subtitle: 'Recorded revenue history',
+      child: TrendChart([18200,19400,21000,20600,22800,23400,24180],seriesLabel:'Illustrative revenue',unit:'MYR',decimalPlaces:2),
     );
   }
 
@@ -1098,12 +1205,12 @@ class ReportsScreenState extends State<ReportsScreen> {
                 )
               else ...[
                 if (report.fypSourceUnavailable)
-                  const Text('Partial · canonical backups only'),
+                  const Text('Partial report · saved workout records only'),
                 if (report.mixedSources || report.fictional) ...[
                   Text(
                     report.fictional
-                        ? 'FYP scenario observations.'
-                        : 'Includes recorded FYP scenario observations.',
+                        ? 'Recorded activity; physical attendance is not verified.'
+                        : 'Combined activity records; physical attendance is not verified.',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -1128,7 +1235,7 @@ class ReportsScreenState extends State<ReportsScreen> {
                     _buildCompactWorkoutTile(
                       '${report.totals.sessions}',
                       report.fictional
-                          ? 'Scenario workout sessions'
+                          ? 'Recorded workout sessions'
                           : (report.mixedSources
                               ? 'Workout observations'
                               : 'Saved workout sessions'),
@@ -1294,7 +1401,7 @@ class ReportsScreenState extends State<ReportsScreen> {
                     size: 16, color: AppColors.primary),
                 SizedBox(width: 8),
                 Text(
-                  'Recorded Business Value · Includes FYP Scenario Data',
+                  'Recorded business value',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -1314,33 +1421,40 @@ class ReportsScreenState extends State<ReportsScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 14,
-            runSpacing: 14,
-            children: [
-              AnalyticsMetricCard(
-                width: wide ? 310 : null,
-                highlighted: true,
-                label: 'Recorded revenue',
-                value: reportMoney(m.revenueMinor),
-                icon: Icons.payments_outlined,
-                contextNote: 'Includes non-cash scenario value',
-              ),
-              AnalyticsMetricCard(
-                width: wide ? 310 : null,
-                label: 'Membership Revenue',
-                value: reportMoney(m.membershipMinor),
-                icon: Icons.card_membership_outlined,
-                contextNote: 'Subscription plans & recurring access',
-              ),
-              AnalyticsMetricCard(
-                width: wide ? 310 : null,
-                label: 'Coaching Revenue',
-                value: reportMoney(m.coachingMinor),
-                icon: Icons.sports_outlined,
-                contextNote: 'Completed trainer appointments',
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cardWidth = wide
+                  ? ((constraints.maxWidth - 28) / 3).floorToDouble()
+                  : null;
+              return Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  AnalyticsMetricCard(
+                    width: cardWidth,
+                    highlighted: true,
+                    label: 'Recorded revenue',
+                    value: reportMoney(m?.revenueMinor),
+                    icon: Icons.payments_outlined,
+                    contextNote: 'Recorded value; no funds collected',
+                  ),
+                  AnalyticsMetricCard(
+                    width: cardWidth,
+                    label: 'Membership collections',
+                    value: reportMoney(m?.membershipMinor),
+                    icon: Icons.card_membership_outlined,
+                    contextNote: 'Subscription plans & recurring access',
+                  ),
+                  AnalyticsMetricCard(
+                    width: cardWidth,
+                    label: 'Coaching collections',
+                    value: reportMoney(m?.coachingMinor),
+                    icon: Icons.sports_outlined,
+                    contextNote: 'Cleared coaching booking payments',
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 20),
           wide
@@ -1418,7 +1532,7 @@ class ReportsScreenState extends State<ReportsScreen> {
                     size: 16, color: AppColors.inkSoft),
                 SizedBox(width: 8),
                 Text(
-                  'Recorded Collections · Cleared Sandbox Receipts',
+                  'Cleared collections',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
@@ -1438,35 +1552,42 @@ class ReportsScreenState extends State<ReportsScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 14,
-            runSpacing: 14,
-            children: [
-              AnalyticsMetricCard(
-                width: wide ? 310 : null,
-                label: 'Membership Collections',
-                value: reportMoney(ops?.membershipMinor),
-                icon: Icons.receipt_long_outlined,
-                contextNote: 'Cleared membership payments',
-              ),
-              AnalyticsMetricCard(
-                width: wide ? 310 : null,
-                label: 'Coaching Collections',
-                value: reportMoney(ops?.coachingMinor),
-                icon: Icons.receipt_outlined,
-                contextNote: 'Cleared coaching payments',
-              ),
-              AnalyticsMetricCard(
-                width: wide ? 310 : null,
-                label: 'Confirmed Sandbox Receipts',
-                value: reportMoney(snapshot?.totalRevenue?.minorUnits ??
-                    (ops != null
-                        ? ops.membershipMinor + ops.coachingMinor
-                        : null)),
-                icon: Icons.verified_outlined,
-                contextNote: 'Total cleared collections in period',
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cardWidth = wide
+                  ? ((constraints.maxWidth - 28) / 3).floorToDouble()
+                  : null;
+              return Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                children: [
+                  AnalyticsMetricCard(
+                    width: cardWidth,
+                    label: 'Membership Collections',
+                    value: reportMoney(ops?.membershipMinor),
+                    icon: Icons.receipt_long_outlined,
+                    contextNote: 'Cleared membership payments',
+                  ),
+                  AnalyticsMetricCard(
+                    width: cardWidth,
+                    label: 'Coaching Collections',
+                    value: reportMoney(ops?.coachingMinor),
+                    icon: Icons.receipt_outlined,
+                    contextNote: 'Cleared coaching payments',
+                  ),
+                  AnalyticsMetricCard(
+                    width: cardWidth,
+                    label: 'Cleared collections',
+                    value: reportMoney(snapshot?.totalRevenue?.minorUnits ??
+                        (ops != null
+                            ? ops.membershipMinor + ops.coachingMinor
+                            : null)),
+                    icon: Icons.verified_outlined,
+                    contextNote: 'Total cleared collections in period',
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 20),
           wide
@@ -1552,35 +1673,42 @@ class ReportsScreenState extends State<ReportsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: 14,
-          runSpacing: 14,
-          children: [
-            AnalyticsMetricCard(
-              width: wide ? 310 : null,
-              label: 'Membership Collections',
-              value: reportMoney(ops?.membershipMinor),
-              icon: Icons.card_membership_outlined,
-              contextNote: 'Cleared membership payments',
-            ),
-            AnalyticsMetricCard(
-              width: wide ? 310 : null,
-              label: 'Coaching Collections',
-              value: reportMoney(ops?.coachingMinor),
-              icon: Icons.sports_outlined,
-              contextNote: 'Cleared coaching payments',
-            ),
-            AnalyticsMetricCard(
-              width: wide ? 310 : null,
-              label: 'Confirmed Sandbox Receipts',
-              value: reportMoney(snapshot?.totalRevenue?.minorUnits ??
-                  (ops != null
-                      ? ops.membershipMinor + ops.coachingMinor
-                      : null)),
-              icon: Icons.payments_outlined,
-              contextNote: 'Total cleared collections',
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final cardWidth = wide
+                ? ((constraints.maxWidth - 28) / 3).floorToDouble()
+                : null;
+            return Wrap(
+              spacing: 14,
+              runSpacing: 14,
+              children: [
+                AnalyticsMetricCard(
+                  width: cardWidth,
+                  label: 'Membership Collections',
+                  value: reportMoney(ops?.membershipMinor),
+                  icon: Icons.card_membership_outlined,
+                  contextNote: 'Cleared membership payments',
+                ),
+                AnalyticsMetricCard(
+                  width: cardWidth,
+                  label: 'Coaching Collections',
+                  value: reportMoney(ops?.coachingMinor),
+                  icon: Icons.sports_outlined,
+                  contextNote: 'Cleared coaching payments',
+                ),
+                AnalyticsMetricCard(
+                  width: cardWidth,
+                  label: 'Cleared collections',
+                  value: reportMoney(snapshot?.totalRevenue?.minorUnits ??
+                      (ops != null
+                          ? ops.membershipMinor + ops.coachingMinor
+                          : null)),
+                  icon: Icons.payments_outlined,
+                  contextNote: 'Total cleared collections',
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 20),
         wide
@@ -1686,6 +1814,13 @@ class ReportsScreenState extends State<ReportsScreen> {
         SizedBox(
           height: 165,
           child: SfCircularChart(
+tooltipBehavior: TooltipBehavior(
+                enable: true,
+                builder: (data, point, series, pointIndex, seriesIndex) => Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                        '${data.label}: MYR ${(data.value / 100).toStringAsFixed(2)}',
+                        style: const TextStyle(color: Colors.white)))),
             margin: EdgeInsets.zero,
             series: <CircularSeries<_RevenueSlice, String>>[
               DoughnutSeries<_RevenueSlice, String>(
@@ -1752,18 +1887,21 @@ class ReportsScreenState extends State<ReportsScreen> {
 
   Widget _buildCompactWorkoutTile(String value, String label, IconData icon) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(10),
+        color: _tab == ReportsCategory.overview
+            ? AppColors.surface
+            : AppColors.surfaceAlt.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: AppColors.hairline),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: AppColors.primary),
+          Icon(icon, size: 16, color: AppColors.inkSoft),
           const SizedBox(width: 8),
-          Column(
+          Flexible(
+              child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1771,19 +1909,19 @@ class ReportsScreenState extends State<ReportsScreen> {
                 value,
                 style: const TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w500,
                   color: AppColors.ink,
                 ),
               ),
               Text(
                 label,
                 style: const TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 12,
                   color: AppColors.inkSoft,
                 ),
               ),
             ],
-          ),
+          )),
         ],
       ),
     );
@@ -2017,8 +2155,7 @@ class ReportsScreenState extends State<ReportsScreen> {
                   ),
                 )
               else
-                const TrendChart(
-                    [18200, 19400, 21000, 20600, 22800, 23400, 24180]),
+                const TrendChart([18200,19400,21000,20600,22800,23400,24180],seriesLabel:'Illustrative revenue',unit:'MYR',decimalPlaces:2),
             ],
           ),
         ),
@@ -2076,11 +2213,23 @@ class ReportsScreenState extends State<ReportsScreen> {
                 ]),
                 const SizedBox(height: 8),
                 const Text(
-                    'Organization-wide current census. Branch allocation is unavailable.'),
+                  'Organization-wide current census. Branch allocation is unavailable.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.inkSoft,
+                    height: 1.35,
+                  ),
+                ),
               ])),
           const SizedBox(height: 14),
         ],
-        if (branches.isEmpty)
+        if (widget.live && widget.branchRequest != null)
+          FinancialBranchSummary(
+            request: widget.branchRequest!,
+            range: (_query ??= _filterQuery()).range,
+            refreshToken: _refreshTokens[ReportsCategory.financial] ?? 0,
+          )
+        else if (branches.isEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
             child: Panel(

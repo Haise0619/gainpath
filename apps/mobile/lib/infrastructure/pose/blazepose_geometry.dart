@@ -62,32 +62,44 @@ Float32List preprocessImage(
     for (var x = 0; x < size; x++) {
       final sourceX = transform.centerX + cosineDx[x] - sineDy;
       final sourceY = transform.centerY + sineDx[x] + cosineDy;
-      final rgb = _bilinear(sampler, sourceX - 0.5, sourceY - 0.5);
-      final offset = (y * size + x) * 3;
-      result[offset] = rgb.$1 * scale + minimum;
-      result[offset + 1] = rgb.$2 * scale + minimum;
-      result[offset + 2] = rgb.$3 * scale + minimum;
+      _bilinearInto(sampler, sourceX - 0.5, sourceY - 0.5, result,
+          (y * size + x) * 3, scale, minimum);
     }
   }
   return result;
 }
 
-(double, double, double) _bilinear(_PixelSampler image, double x, double y) {
+// Write channels directly: no temporary RGB records escape each sample.
+void _bilinearInto(_PixelSampler image, double x, double y, Float32List result,
+    int offset, double scale, double minimum) {
   final x0 = x.floor(), y0 = y.floor();
   final fx = x - x0, fy = y - y0;
   final inverseFx = 1 - fx, inverseFy = 1 - fy;
-  final a = image.pixel(x0, y0), b = image.pixel(x0 + 1, y0);
-  final c = image.pixel(x0, y0 + 1), d = image.pixel(x0 + 1, y0 + 1);
-  double blend(double a, double b, double c, double d) =>
-      (a * inverseFx + b * fx) * inverseFy + (c * inverseFx + d * fx) * fy;
-  return (
-    blend(a.$1, b.$1, c.$1, d.$1),
-    blend(a.$2, b.$2, c.$2, d.$2),
-    blend(a.$3, b.$3, c.$3, d.$3)
-  );
+  image.readPixel(x0, y0);
+  final ar = image.red, ag = image.green, ab = image.blue;
+  image.readPixel(x0 + 1, y0);
+  final br = image.red, bg = image.green, bb = image.blue;
+  image.readPixel(x0, y0 + 1);
+  final cr = image.red, cg = image.green, cb = image.blue;
+  image.readPixel(x0 + 1, y0 + 1);
+  // Preserve all original double operations, per-neighbor clipping and final
+  // Float32 rounding. Reassociating YUV/interpolation would change model input.
+  result[offset] = ((ar * inverseFx + br * fx) * inverseFy +
+              (cr * inverseFx + image.red * fx) * fy) *
+          scale +
+      minimum;
+  result[offset + 1] = ((ag * inverseFx + bg * fx) * inverseFy +
+              (cg * inverseFx + image.green * fx) * fy) *
+          scale +
+      minimum;
+  result[offset + 2] = ((ab * inverseFx + bb * fx) * inverseFy +
+              (cb * inverseFx + image.blue * fx) * fy) *
+          scale +
+      minimum;
 }
 
-/// Per-call immutable descriptors; no frame pixels or buffers are retained.
+/// Per-call plane descriptors and three transient channel scalars.
+/// No source pixels or buffers escape this preprocessing call.
 class _PixelSampler {
   _PixelSampler(PoseCameraImage image, PoseImageBorder border)
       : width = image.uprightWidth,
@@ -106,45 +118,50 @@ class _PixelSampler {
   final PoseImagePlane primary;
   final PoseImagePlane? u, v;
 
-  (double, double, double) pixel(int x, int y) {
+  double red = 0, green = 0, blue = 0;
+
+  void readPixel(int x, int y) {
     if (replicate) {
       x = x < 0 ? 0 : (x >= width ? width - 1 : x);
       y = y < 0 ? 0 : (y >= height ? height - 1 : y);
     } else if (x < 0 || y < 0 || x >= width || y >= height) {
-      return (0, 0, 0);
+      red = green = blue = 0;
+      return;
     }
-    final raw = switch (rotation) {
-      90 => (y, rawHeight - 1 - x),
-      180 => (rawWidth - 1 - x, rawHeight - 1 - y),
-      270 => (rawWidth - 1 - y, x),
-      _ => (x, y),
-    };
+    var rawX = x, rawY = y;
+    switch (rotation) {
+      case 90:
+        rawX = y;
+        rawY = rawHeight - 1 - x;
+      case 180:
+        rawX = rawWidth - 1 - x;
+        rawY = rawHeight - 1 - y;
+      case 270:
+        rawX = rawWidth - 1 - y;
+        rawY = x;
+    }
     final p = primary;
-    final index = raw.$2 * p.rowStride + raw.$1 * p.pixelStride;
+    final index = rawY * p.rowStride + rawX * p.pixelStride;
     if (format == PosePixelFormat.rgb888) {
-      return (
-        p.bytes[index].toDouble(),
-        p.bytes[index + 1].toDouble(),
-        p.bytes[index + 2].toDouble()
-      );
+      red = p.bytes[index].toDouble();
+      green = p.bytes[index + 1].toDouble();
+      blue = p.bytes[index + 2].toDouble();
+      return;
     }
     if (format == PosePixelFormat.bgra8888) {
-      return (
-        p.bytes[index + 2].toDouble(),
-        p.bytes[index + 1].toDouble(),
-        p.bytes[index].toDouble()
-      );
+      red = p.bytes[index + 2].toDouble();
+      green = p.bytes[index + 1].toDouble();
+      blue = p.bytes[index].toDouble();
+      return;
     }
     final u = this.u!, v = this.v!;
     final yy = p.bytes[index] - 16;
-    final chromaX = raw.$1 ~/ 2, chromaY = raw.$2 ~/ 2;
+    final chromaX = rawX ~/ 2, chromaY = rawY ~/ 2;
     final uu = u.bytes[chromaY * u.rowStride + chromaX * u.pixelStride] - 128;
     final vv = v.bytes[chromaY * v.rowStride + chromaX * v.pixelStride] - 128;
-    return (
-      _clampChannel(1.164383 * yy + 1.596027 * vv),
-      _clampChannel(1.164383 * yy - 0.391762 * uu - 0.812968 * vv),
-      _clampChannel(1.164383 * yy + 2.017232 * uu)
-    );
+    red = _clampChannel(1.164383 * yy + 1.596027 * vv);
+    green = _clampChannel(1.164383 * yy - 0.391762 * uu - 0.812968 * vv);
+    blue = _clampChannel(1.164383 * yy + 2.017232 * uu);
   }
 }
 

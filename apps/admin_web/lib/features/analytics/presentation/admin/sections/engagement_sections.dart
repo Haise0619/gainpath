@@ -78,6 +78,7 @@ class PostureAccuracySection extends StatelessWidget {
                           message:
                               'Posture accuracy trends are unavailable in this release.')
                       : SfCartesianChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                           plotAreaBorderWidth: 0,
                           primaryXAxis: const CategoryAxis(
                             majorGridLines: MajorGridLines(width: 0),
@@ -193,6 +194,7 @@ class RetentionRiskSection extends StatelessWidget {
                       message:
                           'Retention risk analysis is unavailable in this release.')
                   : SfCircularChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                       legend: const Legend(
                           isVisible: true,
                           position: LegendPosition.right,
@@ -386,6 +388,7 @@ class GamificationSection extends StatelessWidget {
                       message:
                           'Streak distribution analytics are unavailable in this release.')
                   : SfCircularChart(
+tooltipBehavior: TooltipBehavior(enable: true),
                       legend: const Legend(
                           isVisible: true,
                           position: LegendPosition.right,

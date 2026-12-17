@@ -74,7 +74,7 @@ export async function appCheckInCommand(store:DocumentStore,auth:Auth,raw:unknow
   const prior=await readAll(tx,priorDays.map(d=>profilePath+'/claims/'+d));
   const recent=prior.map((row,i)=>receipt(row,org,uid,priorDays[i]));if(created)recent.unshift(created);
   const snapshot:CheckInSnapshot={schemaVersion:1,organizationId:org,memberId:uid,policyVersion:APP_CHECK_IN_POLICY.version,timezone:APP_CHECK_IN_POLICY.timezone,pointsPerClaim:APP_CHECK_IN_POLICY.points,balance,today,claimedToday:p.lastOrdinal===todayOrdinal,currentStreak:p.lastOrdinal!==null&&todayOrdinal-p.lastOrdinal<=1?p.streak:0,longestStreak:p.longest,totalClaims:p.totalClaims,serverNowMillis:now,nextResetMillis:(todayOrdinal+1)*DAY-OFFSET,days:Array.from({length:7},(_,i)=>{const d=date(todayOrdinal-6+i);return {date:d,claimed:p.recentDays.includes(d)};}),recentClaims:recent,badges:badgeDefinitions.map(b=>({...b,unlockedAtMillis:p.badges[b.id]??null}))};
-  if(includeOffer) snapshot.availablePoints=todayReceipt ? 0 : points;
+  if(includeOffer) snapshot.availablePoints=snapshot.claimedToday ? 0 : points;
   if(created){tx.create(claimPath,created);tx.set(profilePath,{schemaVersion:1,organizationId:org,memberId:uid,...p,updatedAtMillis:now});tx.set(balancePath,{...rawBalance,schemaVersion:1,organizationId:org,memberId:uid,points:balance,recentRedemptionIds:rawBalance?.recentRedemptionIds??[],updatedAtMillis:now});}
   return {awarded,snapshot};
  });

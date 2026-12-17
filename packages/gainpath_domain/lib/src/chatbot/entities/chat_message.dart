@@ -6,11 +6,25 @@ import '../../workout/entities/gym_equipment.dart';
 class ChatMessage {
   final String text;
   final bool fromUser;
-  final ChatAttachment? attachment;
+  final ChatAttachment? _attachment;
+  final List<ChatAttachment> _attachments;
+
+  /// Legacy single-card accessor. New callers should render [attachments].
+  ChatAttachment? get attachment =>
+      _attachment ?? (_attachments.isEmpty ? null : _attachments.first);
+  List<ChatAttachment> get attachments => List.unmodifiable([
+        if (_attachment != null) _attachment!,
+        ..._attachments.where((item) => !identical(item, _attachment)),
+      ]);
   final String? id;
   final List<String> sources;
   const ChatMessage(this.text, this.fromUser,
-      {this.attachment, this.id, this.sources = const []});
+      {ChatAttachment? attachment,
+      List<ChatAttachment> attachments = const [],
+      this.id,
+      this.sources = const []})
+      : _attachment = attachment,
+        _attachments = attachments;
 }
 
 sealed class ChatAttachment {
@@ -189,6 +203,20 @@ class AssistantCoachOption {
   int get durationMinutes => 60;
 }
 
+/// Stable presentation semantics owned by the authorized data projection.
+enum FitnessFactsKind {
+  general,
+  membership,
+  workoutSummary,
+  trainingInsight,
+  recommendation,
+  bodyComposition,
+  healthMetrics,
+  mealSummary,
+  workoutDetails,
+  progress
+}
+
 /// Facts assembled by authorized repositories, never parsed from model output.
 class FitnessFactsAttachment extends ChatAttachment {
   const FitnessFactsAttachment(
@@ -196,7 +224,9 @@ class FitnessFactsAttachment extends ChatAttachment {
       required this.subtitle,
       required this.facts,
       this.actions = const [],
+      this.kind = FitnessFactsKind.general,
       this.contentPreviews = const []});
+  final FitnessFactsKind kind;
   final String title, subtitle;
   final List<FitnessFact> facts;
   final List<FitnessFactAction> actions;
@@ -212,7 +242,10 @@ class FitnessContentPreview {
 }
 
 class FitnessFact {
-  const FitnessFact(this.label, this.value);
+  const FitnessFact(this.label, this.value, {String? key}) : key = key ?? label;
+
+  /// Stable repository-owned semantic identity; [label] may be localized.
+  final String key;
   final String label, value;
 }
 
@@ -342,4 +375,27 @@ class ProgressChartAttachment extends ChatAttachment {
   final List<int> values;
   final String delta;
   const ProgressChartAttachment(this.title, this.unit, this.values, this.delta);
+}
+
+/// A single metric and compatible measurement group; never mixes units or protocols.
+class ComparableMetricTrendAttachment extends ChatAttachment {
+  ComparableMetricTrendAttachment(
+      {required this.title,
+      required this.metric,
+      required this.unit,
+      required this.comparisonGroup,
+      required List<MetricTrendPoint> points,
+      required this.source,
+      required this.timeZone})
+      : points = List.unmodifiable(
+            points.where((p) => p.value.isFinite).toList()
+              ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt)));
+  final String title, metric, unit, comparisonGroup, source, timeZone;
+  final List<MetricTrendPoint> points;
+}
+
+class MetricTrendPoint {
+  const MetricTrendPoint({required this.recordedAt, required this.value});
+  final DateTime recordedAt;
+  final double value;
 }

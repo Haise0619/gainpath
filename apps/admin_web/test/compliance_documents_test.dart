@@ -270,10 +270,12 @@ void main() {
     expect(find.textContaining('No compliance draft has been saved.'),
         findsOneWidget);
     await tester.enterText(find.byType(TextField), 'First compliance draft');
+    await tester.pump();
     await tester.tap(find.text('Save draft version'));
     await tester.pumpAndSettle();
     expect(db.records[path]!['status'], 'draft');
     await tester.enterText(find.byType(TextField), 'Edited compliance draft');
+    await tester.pump();
     await tester.tap(find.text('Save draft version'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Archive draft'));
@@ -297,20 +299,10 @@ void main() {
         true);
     await tester.tap(find.text('General'));
     await tester.pumpAndSettle();
-    expect(find.text('Save facility name'), findsOneWidget);
+    expect(find.text('Save organization name'), findsOneWidget);
     expect(find.byType(Switch), findsNothing);
-    await tester.tap(find.text('Reward conversion'));
-    await tester.pumpAndSettle();
-    expect(
-        find.text(
-            'Reward conversion policy is managed by organization operations and is read-only in this console.'),
-        findsOneWidget);
-    expect(
-        tester
-            .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Save conversion rate'))
-            .onPressed,
-        isNull);
+    expect(find.text('Reward conversion'), findsNothing);
+    expect(find.text('Save conversion rate'), findsNothing);
   });
   testWidgets('admin publishes a saved typed draft with explicit confirmation',
       (tester) async {
@@ -381,6 +373,7 @@ void main() {
     db.records[path]!['text'] = 'Another editor';
     db.records[path]!['revision'] = 2;
     await tester.enterText(find.byType(TextField), 'Stale');
+    await tester.pump();
     await tester.tap(find.text('Save draft version'));
     await tester.pumpAndSettle();
     expect(

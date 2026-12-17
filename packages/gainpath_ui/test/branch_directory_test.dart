@@ -5,6 +5,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 
 void main() {
+  testWidgets('gym entry shortcut scans once and uses the check-in command',
+      (tester) async {
+    var scans = 0;
+    final commands = <Map<String, Object?>>[];
+    await tester.pumpWidget(MaterialApp(
+        home: BranchDirectoryPage(
+            scanOnOpen: true,
+            scanVisit: (_) async {
+              scans++;
+              return 'gainpath-visit:main:12345678901234567890123456789012';
+            },
+            request: (input) async {
+              commands.add(input);
+              return {'records': []};
+            },
+            openDirections: (_) async => true)));
+    await tester.pumpAndSettle();
+    expect(scans, 1);
+    expect(commands.where((c) => c['action'] == 'checkIn').single['branchId'],
+        'main');
+    expect(find.text('Gym check-in successful.'), findsOneWidget);
+  });
   testWidgets(
       'Admin directory shows scoped counts and manages unmapped branches',
       (tester) async {

@@ -1,3 +1,4 @@
+import 'package:gainpath_admin_web/shared/presentation/admin_page_heading.dart';
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
@@ -169,17 +170,17 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
     final discard = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Discard announcement changes?'),
-        content: const Text(
+        title: Text('Discard announcement changes?'),
+        content: Text(
             'Any unsaved content, audience targets, or schedule settings will be lost.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
+            child: Text('Keep editing'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
+            child: Text('Discard'),
           ),
         ],
       ),
@@ -357,17 +358,10 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                     children: [
                       Text(
                         'Announcements',
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineMedium
-                            ?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
-                              fontSize: 26,
-                            ),
+                        style: AdminPageHeadingStyle.title(context),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Create and publish updates across your gym locations.',
                         style: TextStyle(
                           fontSize: 14,
@@ -381,7 +375,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   FilledButton.icon(
                     onPressed: _saving ? null : () => _open(),
                     icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('New announcement'),
+                    label: Text('New announcement'),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
@@ -595,7 +589,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               const Icon(Icons.filter_list_off_rounded,
                                   size: 32, color: AppColors.inkSoft),
                               const SizedBox(height: 10),
-                              const Text(
+                              Text(
                                 'No announcements match your filters.',
                                 style: TextStyle(
                                   fontSize: 14,
@@ -604,7 +598,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              const Text(
+                              Text(
                                 'Try clearing your search query or switching audience and status tabs.',
                                 style: TextStyle(
                                   fontSize: 12,
@@ -622,7 +616,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                                     _categoryFilter = null;
                                   });
                                 },
-                                child: const Text('Clear all filters'),
+                                child: Text('Clear all filters'),
                               ),
                             ],
                           ),
@@ -922,7 +916,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                     icon: const Icon(Icons.arrow_drop_down_rounded,
                         color: AppColors.inkSoft),
                     style: const TextStyle(fontSize: 13, color: AppColors.ink),
-                    hint: const Text('All categories',
+                    hint: Text('All categories',
                         style:
                             TextStyle(fontSize: 13, color: AppColors.inkSoft)),
                     onChanged: (value) =>
@@ -955,7 +949,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                     });
                   },
                   icon: const Icon(Icons.close_rounded, size: 14),
-                  label: const Text('Reset', style: TextStyle(fontSize: 12)),
+                  label: Text('Reset', style: TextStyle(fontSize: 12)),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.inkSoft,
                     visualDensity: VisualDensity.compact,
@@ -1031,7 +1025,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                         color: AppColors.warning.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Important',
                         style: TextStyle(
                           fontSize: 10,
@@ -1093,7 +1087,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Close'),
+                    child: Text('Close'),
                   ),
                 ],
               ),
@@ -1219,7 +1213,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                 TextButton.icon(
                   onPressed: _saving ? null : canLeave,
                   icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                  label: const Text('Back to Announcements'),
+                  label: Text('Back to Announcements'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.inkSoft,
                   ),
@@ -1246,7 +1240,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                               ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       'Draft, target, and schedule announcements for gym members.',
                       style: TextStyle(
                         fontSize: 14,
@@ -1387,7 +1381,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
           const Divider(height: 28, color: AppColors.hairline),
 
           // Title field
-          const Text(
+          Text(
             'Announcement title',
             style: TextStyle(
               fontSize: 13,
@@ -1428,7 +1422,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
           const SizedBox(height: 14),
 
           // Message body field
-          const Text(
+          Text(
             'Message',
             style: TextStyle(
               fontSize: 13,
@@ -1476,7 +1470,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Category',
                       style: TextStyle(
                         fontSize: 13,
@@ -1518,7 +1512,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Priority',
                       style: TextStyle(
                         fontSize: 13,
@@ -1761,7 +1755,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         'Select branches to broadcast:',
                         style: TextStyle(
                           fontSize: 13,
@@ -1992,7 +1986,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Start date (valid from)',
                       style: TextStyle(
                         fontSize: 12,
@@ -2026,7 +2020,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'End date (valid to - exclusive)',
                       style: TextStyle(
                         fontSize: 12,
@@ -2256,7 +2250,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Publication summary',
             style: TextStyle(
               fontSize: 16,
@@ -2265,7 +2259,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Authoritative publishing configuration.',
             style: TextStyle(
               fontSize: 12,
@@ -2327,7 +2321,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
               foregroundColor: AppColors.inkSoft,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
             ),
-            child: const Text('Cancel'),
+            child: Text('Cancel'),
           ),
           Row(
             children: [
@@ -2343,7 +2337,7 @@ class AnnouncementsScreenState extends State<AnnouncementsScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 ),
-                child: const Text('Save draft'),
+                child: Text('Save draft'),
               ),
               const SizedBox(width: 12),
               FilledButton(

@@ -5,6 +5,7 @@ import '../../workout/domain/workout_contracts.dart';
 import '../../workout/domain/real_workout_sync.dart';
 import '../../workout/domain/routine_journey.dart';
 import '../../workout/domain/routine_attempt.dart';
+import '../../workout/domain/program_enrollment.dart';
 
 /// Maps the existing account-owned summary and outbox snapshots without writes.
 class StoredLocalMemberProgressRepository
@@ -14,7 +15,8 @@ class StoredLocalMemberProgressRepository
       required this.workoutStore,
       required this.syncStore,
       required this.activeScope,
-      this.routineStore}) {
+      this.routineStore,
+      this.loadProgramJournal}) {
     if (workoutStore.scope != scope ||
         syncStore.scope != scope ||
         (routineStore != null && routineStore!.scope != scope)) {
@@ -26,6 +28,7 @@ class StoredLocalMemberProgressRepository
   final SessionScope scope;
   final WorkoutSessionStore workoutStore;
   final RoutineJourneyStore? routineStore;
+  final Future<ProgramJournal> Function()? loadProgramJournal;
   final RealWorkoutSyncStore syncStore;
   final SessionScope? Function() activeScope;
   void _checkActive() {
@@ -52,11 +55,46 @@ class StoredLocalMemberProgressRepository
           'Upload status could not be read. Local measurements are still shown.');
     }
     _checkActive();
+    var routineAvailable = false;
+    final attempts = <RoutineAttempt>[];
+    final draftCaptureIds = <String>{};
+    if (routineStore != null) {
+      try {
+        final checkpoints = await routineStore!.load();
+        final scheduledIds =
+            (await loadProgramJournal?.call())?.scheduledAttemptIds ??
+                const <String>{};
+        _checkActive();
+        if (checkpoints.any((c) => c.scope != scope)) {
+          throw StateError('Routine account mismatch');
+        }
+        for (final checkpoint in checkpoints) {
+          if (!checkpoint.finished && !scheduledIds.contains(checkpoint.id)) {
+            draftCaptureIds
+                .addAll(checkpoint.sessions.values.expand((ids) => ids));
+            draftCaptureIds.addAll(checkpoint.pending.values);
+          } else if (checkpoint.attempt case final attempt?) {
+            attempts.add(attempt);
+          }
+        }
+        if (checkpoints.any((c) => c.finished && c.attempt == null)) {
+          warnings.add(
+              'Older routine attempts need reopening before their details are available.');
+        }
+        routineAvailable = true;
+      } catch (_) {
+        _checkActive();
+        warnings.add(
+            'Routine history could not be read. Camera results are still available.');
+      }
+    }
     final records = <LocalWorkoutProgressRecord>[];
     final summaries = <String, WorkoutSessionSummary>{};
     for (final record in local) {
       final s = record.summary, m = s.poseMetrics;
-      if (s.provenance != WorkoutProvenance.realCamera || m == null) continue;
+      if (s.provenance != WorkoutProvenance.realCamera ||
+          m == null ||
+          draftCaptureIds.contains(s.sessionId)) continue;
       try {
         record.validateForLocalStorage();
         if (!s.endedAt.isAfter(s.startedAt)) {
@@ -131,29 +169,6 @@ class StoredLocalMemberProgressRepository
       } on ArgumentError {
         warnings
             .add('An incomplete measured record was excluded from progress.');
-      }
-    }
-    _checkActive();
-    var routineAvailable = false;
-    final attempts = <RoutineAttempt>[];
-    if (routineStore != null) {
-      try {
-        final checkpoints = await routineStore!.load();
-        _checkActive();
-        if (checkpoints.any((c) => c.scope != scope)) {
-          throw StateError('Routine account mismatch');
-        }
-        attempts.addAll(
-            checkpoints.map((c) => c.attempt).whereType<RoutineAttempt>());
-        if (checkpoints.any((c) => c.attempt == null)) {
-          warnings.add(
-              'Older routine attempts need reopening before their details are available.');
-        }
-        routineAvailable = true;
-      } catch (_) {
-        _checkActive();
-        warnings.add(
-            'Routine history could not be read. Camera results are still available.');
       }
     }
     _checkActive();

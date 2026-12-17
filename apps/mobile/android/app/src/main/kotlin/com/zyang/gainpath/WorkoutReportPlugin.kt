@@ -55,7 +55,9 @@ class WorkoutReportPlugin : FlutterPlugin, ActivityAware, PluginRegistry.Activit
                                 val requestCode = guard.begin().requestCode
                                 activity!!.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE); type = "application/pdf"
-                                    putExtra(Intent.EXTRA_TITLE, "GainPath-workout-report-${System.currentTimeMillis()}.pdf")
+                                    val layout = data?.get("layout") as? Map<*, *>
+                                    val kind = if (layout?.get("title") == "Coach earnings statement") "coach-statement" else "workout-report"
+                                    putExtra(Intent.EXTRA_TITLE, "GainPath-$kind-${System.currentTimeMillis()}.pdf")
                                 }, requestCode)
                             } catch (_: Exception) { fail("Unable to open the save dialog.") }
                         }
@@ -110,6 +112,8 @@ class WorkoutReportPlugin : FlutterPlugin, ActivityAware, PluginRegistry.Activit
     }
 
     private fun render(data: Map<*, *>, active: () -> Boolean, write: (PdfDocument) -> Unit) {
+        val layout = data["layout"] as? Map<*, *>
+        if (layout != null) { ReportPdfRenderer.render(layout, active, write); return }
         val pdf = PdfDocument()
         val purple = Color.rgb(112, 38, 222)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f; color = Color.rgb(35, 28, 50) }

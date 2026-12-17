@@ -6,11 +6,16 @@ import 'package:gainpath_domain/gainpath_domain.dart'
 import 'package:gainpath_ui/gainpath_ui.dart';
 
 import '../../application/booking_bloc.dart';
+import '../../application/coach_group_classes_controller.dart';
 import '../member/booking_details_screen.dart' show resolveBranchLocation;
+import 'coach_group_class_details_screen.dart';
 import 'coach_session_details_screen.dart';
 import '../shared/coach_session_presentation.dart';
 import '../shared/persisted_booking_presentation.dart';
 import '../shared/booking_status_clock.dart';
+
+const Color _groupClassOrange = Color(0xFFEA580C);
+const Color _groupClassOrangeTint = Color(0xFFFFF3E8);
 
 /// Available status filters for coach appointment schedule.
 enum CoachStatusFilter {
@@ -58,9 +63,15 @@ class CoachRosterScreen extends StatefulWidget {
   const CoachRosterScreen({
     super.key,
     this.persistedBookings,
+    this.groupClassesBuilder,
+    this.groupClassesController,
+    this.onLoadGroupClassDetail,
+    this.onMarkGroupClassAttendance,
+    this.groupClassDates = const [],
     this.statusLabels = const {},
     this.details = const {},
     this.onMessage,
+    this.messageIconFor,
     this.onNotes,
     this.onCancel,
     this.onPosture,
@@ -68,18 +79,31 @@ class CoachRosterScreen extends StatefulWidget {
     this.historyRange,
     this.onRangeChanged,
     this.onOpenMessages,
+    this.messagesIcon,
     this.todayLocalDate,
     this.serverNowMillis,
     this.recordFor,
     this.onRefresh,
     this.header,
+    this.loadingHistory = false,
+    this.historyLoadFailed = false,
+    this.loadingOlderHistory = false,
+    this.olderHistoryFailed = false,
+    this.onLoadOlderHistory,
   });
 
+  final Widget Function(DateTime day, CoachDateScope dateScope, bool history,
+      String query, String status, int nowMillis)? groupClassesBuilder;
+  final CoachGroupClassesController? groupClassesController;
+  final LoadCoachGroupClassDetail? onLoadGroupClassDetail;
+  final MarkCoachGroupClassAttendance? onMarkGroupClassAttendance;
+  final List<DateTime> groupClassDates;
   final List<Booking>? persistedBookings;
   final Map<String, String> statusLabels;
   final Map<String, Widget> details;
   final Widget? header;
   final void Function(Booking)? onMessage;
+  final Widget? Function(Booking)? messageIconFor;
   final void Function(Booking)? onNotes;
   final void Function(Booking)? onCancel;
   final void Function(Booking)? onPosture;
@@ -87,10 +111,14 @@ class CoachRosterScreen extends StatefulWidget {
   final bool? historyRange;
   final void Function(bool showHistory)? onRangeChanged;
   final VoidCallback? onOpenMessages;
+  final Widget? messagesIcon;
   final String? todayLocalDate;
   final int? serverNowMillis;
   final PersistedBookingRecord? Function(String bookingId)? recordFor;
   final Future<void> Function()? onRefresh;
+  final bool loadingHistory, historyLoadFailed;
+  final bool loadingOlderHistory, olderHistoryFailed;
+  final VoidCallback? onLoadOlderHistory;
 
   @override
   State<CoachRosterScreen> createState() => _CoachRosterScreenState();
@@ -106,6 +134,8 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
 
   bool _isSearchExpanded = false;
   final _searchController = TextEditingController();
+  late final _historyScroll = ScrollController(keepScrollOffset: false)
+    ..addListener(_loadNearHistoryEnd);
   String _searchQuery = '';
 
   late DateTime _selectedDate;
@@ -171,6 +201,7 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
   @override
   void dispose() {
     _searchController.dispose();
+    _historyScroll.dispose();
     _reveal.dispose();
     _phaseElapsed.stop();
     super.dispose();
@@ -250,9 +281,6 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
     return _phase(b) == target;
   }
 
-  bool _isSessionInProgress(Booking b) =>
-      _phase(b) == CoachSessionPhase.inProgress;
-
   bool _matchesDateScope(Booking b, CoachDateScope scope, DateTime anchorDay) {
     final record = widget.recordFor?.call(b.id);
     DateTime sessionDate;
@@ -308,6 +336,7 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
       context,
       MaterialPageRoute(
         builder: (_) => CoachSessionDetailsScreen(
+          messageIcon: widget.messageIconFor?.call(booking),
           booking: booking,
           record: record,
           live: widget.persistedBookings != null,
@@ -527,15 +556,25 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
   }
 
   @override
-  Widget build(BuildContext context) => BookingStatusClock(
-        serverNowMillis: widget.serverNowMillis,
-        elapsedMillis: () => _phaseElapsed.elapsedMilliseconds,
-        boundaryMillis: [
-          for (final b in widget.persistedBookings ?? <Booking>[])
-            ...coachSessionBoundaries(b, widget.recordFor?.call(b.id))
-        ],
-        builder: (context, _) => _buildRoster(context),
-      );
+  Widget build(BuildContext context) {
+    final gc = widget.groupClassesController;
+    Widget clock() => BookingStatusClock(
+          serverNowMillis: widget.serverNowMillis,
+          elapsedMillis: () => _phaseElapsed.elapsedMilliseconds,
+          boundaryMillis: [
+            for (final b in widget.persistedBookings ?? <Booking>[])
+              ...coachSessionBoundaries(b, widget.recordFor?.call(b.id)),
+            if (gc != null)
+              for (final row in gc.rows) ...[
+                row.startAtMillis,
+                row.endAtMillis
+              ],
+          ],
+          builder: (context, _) => _buildRoster(context),
+        );
+    if (gc == null) return clock();
+    return ListenableBuilder(listenable: gc, builder: (_, __) => clock());
+  }
 
   Widget _buildRoster(BuildContext context) {
     final live = widget.persistedBookings != null;
@@ -659,7 +698,8 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
         ),
         if (widget.onOpenMessages != null)
           IconButton(
-            icon: const Icon(Icons.chat_bubble_outline_rounded),
+            icon: widget.messagesIcon ??
+                const Icon(Icons.chat_bubble_outline_rounded),
             tooltip: 'Client messages',
             onPressed: widget.onOpenMessages,
           ),
@@ -673,6 +713,9 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
     List<Booking> allBookings,
     DateTime today,
   ) {
+    if (_currentTab == _RosterTab.history) {
+      return _buildHistoryList(filteredBookings);
+    }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.zero,
@@ -682,7 +725,7 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: widget.header!,
           ),
-        if (_currentTab == _RosterTab.schedule) ...[
+        ...[
           // Date strip & quick jump
           _buildDateNavigation(today, allBookings),
           const SizedBox(height: 12),
@@ -700,28 +743,30 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
             child: _buildNeedsAttentionSection(allBookings),
           ),
 
-          // Next Session Highlight (nearest upcoming today)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _buildNextSessionHighlight(allBookings, today),
-          ),
+          if (widget.groupClassesController == null &&
+              widget.groupClassesBuilder != null)
+            widget.groupClassesBuilder!(_selectedDate, _dateScope, false,
+                _searchQuery, _statusFilter.label, _nowMillis),
 
           // Section Title & active filters reminder
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
             child: Row(
               children: [
-                Text(
-                  _dateScope == CoachDateScope.selectedDay
-                      ? 'Appointments'
-                      : 'Appointments (${_dateScope.label})',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.inkSoft,
-                        letterSpacing: .3,
-                      ),
+                Expanded(
+                  child: Text(
+                    _dateScope == CoachDateScope.selectedDay
+                        ? 'Timeline'
+                        : 'Timeline · ${_dateScope.label}',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.inkSoft,
+                          letterSpacing: .3,
+                        ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const Spacer(),
                 if (_statusFilter != CoachStatusFilter.all)
                   Container(
                     padding:
@@ -743,11 +788,11 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
             ),
           ),
 
-          // Sessions List for Schedule tab
-          _buildScheduleSessionList(filteredBookings),
-        ] else ...[
-          // History tab view
-          _buildHistorySection(filteredBookings),
+          if (widget.groupClassesController != null)
+            _buildGroupClassesStatusBanner(widget.groupClassesController!),
+
+          // Unified Schedule Timeline (Coaching + Group Classes)
+          _buildScheduleTimeline(allBookings, filteredBookings, today),
         ],
         const SizedBox(height: 48),
       ],
@@ -819,6 +864,21 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
       }
     }
 
+    for (final date in widget.groupClassDates) {
+      sessionDayKeys.add('${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}');
+    }
+    if (widget.groupClassesController != null) {
+      for (final row in widget.groupClassesController!.rows) {
+        if (row.status == 'Cancelled') continue;
+        final d = row.localStart;
+        sessionDayKeys.add('${d.year.toString().padLeft(4, '0')}-'
+            '${d.month.toString().padLeft(2, '0')}-'
+            '${d.day.toString().padLeft(2, '0')}');
+      }
+    }
+
     final dateTitle = isTodaySelected
         ? 'Today · ${_dayNames[_selectedDate.weekday - 1]}, ${_selectedDate.day} ${_monthNames[_selectedDate.month - 1]}'
         : '${_dayNames[_selectedDate.weekday - 1]}, ${_selectedDate.day} ${_monthNames[_selectedDate.month - 1]} ${_selectedDate.year}';
@@ -867,6 +927,17 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
                 onPressed: _pickDate,
               ),
             ],
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 2, 16, 0),
+          child: Text(
+            'Malaysia Time (MYT · UTC+8)',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.inkSoft,
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -952,7 +1023,7 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
           Expanded(
             child: _SummaryColumn(
               value: '$total',
-              label: 'Scheduled',
+              label: '1:1 scheduled',
               color: AppColors.primary,
             ),
           ),
@@ -1054,8 +1125,7 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
     );
   }
 
-  Widget _buildNextSessionHighlight(List<Booking> allBookings, DateTime today) {
-    // Next upcoming confirmed or in-progress session today
+  String? _findNextUpBookingId(List<Booking> allBookings, DateTime today) {
     final todaySessions = allBookings.where((b) {
       return _matchesDateScope(b, CoachDateScope.selectedDay, today);
     }).toList();
@@ -1083,219 +1153,253 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
         nextSession = b;
       }
     }
+    return nextSession?.id;
+  }
 
-    if (nextSession == null) {
+  int _bookingStartMillis(Booking b) =>
+      widget.recordFor?.call(b.id)?.startAtMillis ??
+      b.start.millisecondsSinceEpoch;
+
+  DateTime _bookingLocalDate(Booking b) {
+    final record = widget.recordFor?.call(b.id);
+    if (record != null) {
+      final parsed = DateTime.tryParse(record.localDate);
+      if (parsed != null)
+        return DateTime(parsed.year, parsed.month, parsed.day);
+    }
+    return DateTime(b.start.year, b.start.month, b.start.day);
+  }
+
+  String _dayKey(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  String _dayHeaderLabel(DateTime d) =>
+      '${_dayNames[d.weekday - 1]}, ${d.day} ${_monthNames[d.month - 1]} ${d.year}';
+
+  bool _matchesGroupClass(
+    CoachGroupClass row, {
+    required bool history,
+    required String statusFilterLabel,
+  }) {
+    final currentNow = _nowMillis;
+    if (row.isHistory(currentNow) != history) return false;
+    final label = row.label(currentNow);
+    if (statusFilterLabel != 'All' &&
+        !(statusFilterLabel == 'Confirmed' && label == 'Upcoming') &&
+        statusFilterLabel.toLowerCase() != label.toLowerCase()) {
+      return false;
+    }
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isNotEmpty &&
+        !'${row.title} ${row.category} ${row.branchName} ${row.venue}'
+            .toLowerCase()
+            .contains(q)) {
+      return false;
+    }
+    if (history || _dateScope == CoachDateScope.allDates) return true;
+    final d =
+        DateTime(row.localStart.year, row.localStart.month, row.localStart.day);
+    final anchor =
+        DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
+    if (_dateScope == CoachDateScope.selectedDay) return d == anchor;
+    if (_dateScope == CoachDateScope.next7Days) {
+      final diff = d.difference(anchor).inDays;
+      return diff >= 0 && diff < 7;
+    }
+    final start = anchor.subtract(Duration(days: anchor.weekday - 1));
+    return !d.isBefore(start) && d.isBefore(start.add(const Duration(days: 7)));
+  }
+
+  Future<void> _openGroupClassDetails(CoachGroupClass row) async {
+    final loadDetail = widget.onLoadGroupClassDetail;
+    final controller = widget.groupClassesController;
+    if (loadDetail == null || controller == null) return;
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => CoachGroupClassDetailsScreen(
+          initialClass: row,
+          loadDetail: loadDetail,
+          markAttendance: widget.onMarkGroupClassAttendance,
+          isCurrent: controller.isCurrent,
+          nowMillis: controller.serverNowMillis ?? _nowMillis,
+        ),
+      ),
+    );
+    if (updated == true && controller.isCurrent()) {
+      await controller.refresh();
+    }
+  }
+
+  Widget _buildGroupClassesStatusBanner(
+      CoachGroupClassesController controller) {
+    if (!controller.isCurrent()) return const SizedBox.shrink();
+    if (!controller.loading && controller.error == null) {
       return const SizedBox.shrink();
     }
-
-    final record = widget.recordFor?.call(nextSession.id);
-    final inProgress = _isSessionInProgress(nextSession);
-    final resolvedBranch = resolveBranchLocation(
-      record?.branchId ?? nextSession.branch,
-    );
-
-    final start =
-        record?.startAtMillis ?? nextSession.start.millisecondsSinceEpoch;
-    final diffMinutes = ((start - _nowMillis) / 60000).round();
-
-    final timeLabel = inProgress
-        ? 'In progress now'
-        : diffMinutes <= 0
-            ? 'Starting now'
-            : diffMinutes < 60
-                ? 'Starting in $diffMinutes mins'
-                : 'Today at ${nextSession.start.hour.toString().padLeft(2, '0')}:${nextSession.start.minute.toString().padLeft(2, '0')}';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: .35),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: .06),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: inProgress ? AppColors.primary : AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      inProgress
-                          ? Icons.play_circle_fill_rounded
-                          : Icons.access_time_filled_rounded,
-                      size: 13,
-                      color: inProgress ? Colors.white : AppColors.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      inProgress ? 'ACTIVE SESSION' : 'NEXT UP',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: inProgress ? Colors.white : AppColors.primary,
-                        letterSpacing: .4,
-                      ),
-                    ),
-                  ],
-                ),
+          if (controller.loading)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 6),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (controller.error != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.hairline),
               ),
-              const Spacer(),
-              Text(
-                timeLabel,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: inProgress ? AppColors.primary : AppColors.inkSoft,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: AppColors.primaryTint,
-                child: Text(
-                  nextSession.memberName
-                      .split(' ')
-                      .where((s) => s.isNotEmpty)
-                      .map((s) => s[0].toUpperCase())
-                      .take(2)
-                      .join(),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'with ${nextSession.memberName}',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${nextSession.durationMin} min Consultation · $resolvedBranch',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.inkSoft,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (widget.onMessage != null)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.hairline),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline,
+                      size: 18, color: AppColors.inkSoft),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      controller.error!,
+                      style: const TextStyle(fontSize: 12.5),
                     ),
                   ),
-                  onPressed: () => widget.onMessage!(nextSession!),
-                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14),
-                  label: const Text('Message', style: TextStyle(fontSize: 12)),
-                ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                  TextButton(
+                    onPressed: controller.refresh,
+                    child: const Text('Retry'),
                   ),
-                ),
-                onPressed: () => _openDetails(nextSession!),
-                icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                label: const Text('Details', style: TextStyle(fontSize: 12)),
+                ],
               ),
-            ],
-          ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildScheduleSessionList(List<Booking> filteredBookings) {
+  Widget _buildScheduleTimeline(
+    List<Booking> allBookings,
+    List<Booking> filteredBookings,
+    DateTime today,
+  ) {
     final activeSessions = filteredBookings.where((b) {
       if (!_matchesStatus(b, _statusFilter)) return false;
       return _matchesDateScope(b, _dateScope, _selectedDate);
-    }).toList()
-      ..sort((a, b) => a.start.compareTo(b.start));
+    }).toList();
 
-    if (activeSessions.isEmpty) {
+    final gc = widget.groupClassesController;
+    final activeClasses = gc != null && gc.isCurrent()
+        ? gc.rows
+            .where((row) => _matchesGroupClass(
+                  row,
+                  history: false,
+                  statusFilterLabel: _statusFilter.label,
+                ))
+            .toList()
+        : const <CoachGroupClass>[];
+
+    final items = <_TimelineItem>[
+      for (final b in activeSessions)
+        _TimelineItem.coaching(
+          booking: b,
+          startMillis: _bookingStartMillis(b),
+          localDate: _bookingLocalDate(b),
+        ),
+      for (final c in activeClasses)
+        _TimelineItem.groupClass(
+          groupClass: c,
+          startMillis: c.startAtMillis,
+          localDate:
+              DateTime(c.localStart.year, c.localStart.month, c.localStart.day),
+        ),
+    ]..sort((a, b) => a.startMillis.compareTo(b.startMillis));
+
+    if (items.isEmpty) {
       return _buildEmptyState(
         title: _statusFilter != CoachStatusFilter.all
             ? 'No ${_statusFilter.label.toLowerCase()} sessions found'
             : 'No sessions scheduled',
         message: _dateScope == CoachDateScope.selectedDay
-            ? 'No appointments are booked for ${_selectedDate.day} ${_monthNames[_selectedDate.month - 1]}.'
-            : 'No appointments match the current filter criteria.',
+            ? 'No appointments or classes are scheduled for ${_selectedDate.day} ${_monthNames[_selectedDate.month - 1]}.'
+            : 'No appointments or classes match the current filter criteria.',
         actionLabel:
             _activeFilterCount > 0 ? 'Clear filters' : 'Choose another date',
         onAction: _activeFilterCount > 0 ? _clearFilters : _pickDate,
       );
     }
 
+    final nextUpId = _findNextUpBookingId(allBookings, today);
+    final showDateHeaders = _dateScope != CoachDateScope.selectedDay;
+    String? lastDayKey;
+
+    final children = <Widget>[];
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final key = _dayKey(item.localDate);
+      if (showDateHeaders && key != lastDayKey) {
+        lastDayKey = key;
+        children.add(
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 10, bottom: 8),
+            child: Text(
+              _dayHeaderLabel(item.localDate),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.inkSoft,
+                letterSpacing: .2,
+              ),
+            ),
+          ),
+        );
+      }
+      final isLastInGroup = i == items.length - 1 ||
+          (showDateHeaders && _dayKey(items[i + 1].localDate) != key);
+      children.add(_buildTimelineEntry(
+        item,
+        isNextUp: item.booking?.id != null && item.booking!.id == nextUpId,
+        isLast: isLastInGroup,
+      ));
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
-        children: activeSessions.map((b) {
-          final record = widget.recordFor?.call(b.id);
-          return _SessionAppointmentCard(
-            booking: b,
-            record: record,
-            serverNowMillis: _nowMillis,
-            statusLabel: widget.statusLabels[b.id],
-            onTap: () => _openDetails(b),
-            onMessage:
-                widget.onMessage != null ? () => widget.onMessage!(b) : null,
-            onNotes: widget.onNotes != null ? () => widget.onNotes!(b) : null,
-            onCancel:
-                widget.onCancel != null ? () => widget.onCancel!(b) : null,
-          );
-        }).toList(),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
       ),
+    );
+  }
+
+  Widget _buildTimelineEntry(
+    _TimelineItem item, {
+    bool isNextUp = false,
+    bool isLast = false,
+  }) {
+    if (item.booking != null) {
+      final b = item.booking!;
+      final record = widget.recordFor?.call(b.id);
+      return _TimelineSessionRow(
+        booking: b,
+        record: record,
+        serverNowMillis: _nowMillis,
+        statusLabel: widget.statusLabels[b.id],
+        isNextUp: isNextUp,
+        isLast: isLast,
+        onTap: () => _openDetails(b),
+        onMessage: widget.onMessage != null ? () => widget.onMessage!(b) : null,
+        onNotes: widget.onNotes != null ? () => widget.onNotes!(b) : null,
+        onCancel: widget.onCancel != null ? () => widget.onCancel!(b) : null,
+      );
+    }
+    final c = item.groupClass!;
+    return _TimelineGroupClassRow(
+      groupClass: c,
+      serverNowMillis: _nowMillis,
+      isLast: isLast,
+      onTap: widget.onLoadGroupClassDetail != null
+          ? () => _openGroupClassDetails(c)
+          : null,
     );
   }
 
@@ -1344,53 +1448,180 @@ class _CoachRosterScreenState extends State<CoachRosterScreen>
     );
   }
 
-  Widget _buildHistorySection(List<Booking> filteredBookings) {
+  void _loadNearHistoryEnd() {
+    if (!mounted ||
+        _currentTab != _RosterTab.history ||
+        widget.olderHistoryFailed ||
+        widget.onLoadOlderHistory == null ||
+        !_historyScroll.hasClients ||
+        !_historyScroll.position.hasContentDimensions ||
+        !TickerMode.of(context) ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
+    if (_historyScroll.position.extentAfter < 240) {
+      widget.onLoadOlderHistory!();
+    }
+  }
+
+  Widget _buildHistoryList(List<Booking> filteredBookings) {
     final historySessions = filteredBookings.where((b) {
       final phase = _phase(b);
       return phase.isHistory &&
           (_historySubFilter == 'All' || phase.label == _historySubFilter);
-    }).toList()
-      ..sort((a, b) => b.start.compareTo(a.start)); // newest first
+    }).toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (historySessions.isEmpty)
-          _buildEmptyState(
-            title: 'No past sessions',
-            message:
-                'You have no past ${_historySubFilter == "All" ? "" : _historySubFilter.toLowerCase()} sessions recorded.',
-            actionLabel: 'Return to Schedule',
-            onAction: () {
-              setState(() => _currentTab = _RosterTab.schedule);
-              widget.onRangeChanged?.call(false);
-            },
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: historySessions.map((b) {
-                final record = widget.recordFor?.call(b.id);
-                return _SessionAppointmentCard(
-                  booking: b,
-                  record: record,
-                  serverNowMillis: _nowMillis,
-                  statusLabel: widget.statusLabels[b.id],
-                  onTap: () => _openDetails(b),
-                  onMessage: widget.onMessage != null
-                      ? () => widget.onMessage!(b)
-                      : null,
-                  onNotes:
-                      widget.onNotes != null ? () => widget.onNotes!(b) : null,
-                  onCancel: widget.onCancel != null
-                      ? () => widget.onCancel!(b)
-                      : null,
-                );
-              }).toList(),
+    final gc = widget.groupClassesController;
+    final historyClasses = gc != null && gc.isCurrent()
+        ? gc.rows
+            .where((row) => _matchesGroupClass(
+                  row,
+                  history: true,
+                  statusFilterLabel: _historySubFilter,
+                ))
+            .toList()
+        : const <CoachGroupClass>[];
+
+    final items = <_TimelineItem>[
+      for (final b in historySessions)
+        _TimelineItem.coaching(
+          booking: b,
+          startMillis: _bookingStartMillis(b),
+          localDate: _bookingLocalDate(b),
+        ),
+      for (final c in historyClasses)
+        _TimelineItem.groupClass(
+          groupClass: c,
+          startMillis: c.startAtMillis,
+          localDate:
+              DateTime(c.localStart.year, c.localStart.month, c.localStart.day),
+        ),
+    ]..sort((a, b) {
+        final time = b.startMillis.compareTo(a.startMillis);
+        if (time != 0) return time;
+        final aId = a.booking?.id ?? a.groupClass!.id;
+        final bId = b.booking?.id ?? b.groupClass!.id;
+        return bId.compareTo(aId);
+      });
+
+    if (widget.onLoadOlderHistory != null && !widget.olderHistoryFailed) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _loadNearHistoryEnd());
+    }
+    final header = widget.header;
+    final leading = [
+      if (widget.groupClassesController == null &&
+          widget.groupClassesBuilder != null)
+        widget.groupClassesBuilder!(_selectedDate, _dateScope, true,
+            _searchQuery, _historySubFilter, _nowMillis),
+      if (header != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: header,
+        ),
+      if (gc != null) _buildGroupClassesStatusBanner(gc),
+      if (items.isNotEmpty)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Text(
+            'Malaysia Time (MYT · UTC+8)',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.inkSoft,
             ),
           ),
-      ],
+        ),
+      if (widget.historyLoadFailed)
+        Center(
+          child: TextButton(
+            onPressed: widget.onRefresh,
+            child: const Text('Retry history'),
+          ),
+        )
+      else if (items.isEmpty &&
+          !widget.loadingHistory &&
+          !widget.loadingOlderHistory &&
+          !widget.olderHistoryFailed &&
+          widget.onLoadOlderHistory == null)
+        _buildEmptyState(
+          title: 'No past coaching sessions',
+          message:
+              'You have no past ${_historySubFilter == "All" ? "" : _historySubFilter.toLowerCase()} sessions recorded.',
+          actionLabel: 'Return to Schedule',
+          onAction: () {
+            setState(() => _currentTab = _RosterTab.schedule);
+            widget.onRangeChanged?.call(false);
+          },
+        ),
+    ];
+    final total = leading.length + items.length;
+    return ListView.builder(
+      key: const ValueKey('coach-history-list'),
+      controller: _historyScroll,
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: total + 1,
+      itemBuilder: (context, index) {
+        if (index < leading.length) return leading[index];
+        if (index == total) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 48),
+            child: widget.loadingOlderHistory
+                ? const Center(
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: 'Loading older bookings',
+                      ),
+                    ),
+                  )
+                : widget.olderHistoryFailed
+                    ? Center(
+                        child: TextButton(
+                          onPressed: widget.onLoadOlderHistory,
+                          child: const Text('Retry loading older bookings'),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+          );
+        }
+        final itemIndex = index - leading.length;
+        final item = items[itemIndex];
+        final key = _dayKey(item.localDate);
+        final prevKey =
+            itemIndex > 0 ? _dayKey(items[itemIndex - 1].localDate) : null;
+        final nextKey = itemIndex < items.length - 1
+            ? _dayKey(items[itemIndex + 1].localDate)
+            : null;
+        final showHeader = key != prevKey;
+        final isLastInGroup = key != nextKey;
+
+        return Padding(
+          key: ValueKey(item.booking?.id ?? 'gc-${item.groupClass!.id}'),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showHeader)
+                Padding(
+                  padding:
+                      EdgeInsets.only(top: itemIndex == 0 ? 4 : 10, bottom: 8),
+                  child: Text(
+                    _dayHeaderLabel(item.localDate),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.inkSoft,
+                      letterSpacing: .2,
+                    ),
+                  ),
+                ),
+              _buildTimelineEntry(item, isLast: isLastInGroup),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1656,13 +1887,172 @@ class _SummaryColumn extends StatelessWidget {
   }
 }
 
-/// Compact (~130–160dp) Session Appointment Card
-class _SessionAppointmentCard extends StatelessWidget {
-  const _SessionAppointmentCard({
+class _TimelineItem {
+  const _TimelineItem._({
+    this.booking,
+    this.groupClass,
+    required this.startMillis,
+    required this.localDate,
+  });
+
+  factory _TimelineItem.coaching({
+    required Booking booking,
+    required int startMillis,
+    required DateTime localDate,
+  }) =>
+      _TimelineItem._(
+        booking: booking,
+        startMillis: startMillis,
+        localDate: localDate,
+      );
+
+  factory _TimelineItem.groupClass({
+    required CoachGroupClass groupClass,
+    required int startMillis,
+    required DateTime localDate,
+  }) =>
+      _TimelineItem._(
+        groupClass: groupClass,
+        startMillis: startMillis,
+        localDate: localDate,
+      );
+
+  final Booking? booking;
+  final CoachGroupClass? groupClass;
+  final int startMillis;
+  final DateTime localDate;
+}
+
+String _stripTimeZoneSuffix(String label) =>
+    label.replaceAll(RegExp(r'\s*(?:GMT[+-]\d+|MYT|UTC[+-]\d+)\b'), '').trim();
+
+String _formatClock24(DateTime d) =>
+    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+String _formatMillisClock24(int millis) {
+  final d = DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true)
+      .add(const Duration(hours: 8));
+  return _formatClock24(d);
+}
+
+class _TimelineRow extends StatelessWidget {
+  const _TimelineRow({
+    required this.startTime,
+    required this.endTime,
+    required this.accentColor,
+    required this.isLowEmphasis,
+    required this.isHighlighted,
+    required this.isLast,
+    required this.card,
+  });
+
+  final String startTime;
+  final String endTime;
+  final Color accentColor;
+  final bool isLowEmphasis;
+  final bool isHighlighted;
+  final bool isLast;
+  final Widget card;
+
+  @override
+  Widget build(BuildContext context) {
+    final dotColor =
+        isLowEmphasis ? AppColors.inkSoft.withValues(alpha: .45) : accentColor;
+    final startColor = isLowEmphasis
+        ? AppColors.inkSoft
+        : (isHighlighted ? accentColor : AppColors.ink);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 4 : 10),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: 54,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        startTime,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: startColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        endTime,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkSoft
+                              .withValues(alpha: isLowEmphasis ? .75 : 1),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 22,
+              child: Column(
+                children: [
+                  const SizedBox(height: 17),
+                  Container(
+                    width: isHighlighted ? 10 : 8,
+                    height: isHighlighted ? 10 : 8,
+                    decoration: BoxDecoration(
+                      color: dotColor,
+                      shape: BoxShape.circle,
+                      border: isHighlighted
+                          ? Border.all(
+                              color: accentColor.withValues(alpha: .3),
+                              width: 2.5,
+                            )
+                          : null,
+                    ),
+                  ),
+                  if (!isLast)
+                    Expanded(
+                      child: Container(
+                        width: 1.5,
+                        margin: const EdgeInsets.only(top: 4),
+                        color: AppColors.hairline,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(child: card),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineSessionRow extends StatelessWidget {
+  const _TimelineSessionRow({
     required this.booking,
     this.record,
     required this.serverNowMillis,
     this.statusLabel,
+    this.isNextUp = false,
+    this.isLast = false,
     required this.onTap,
     this.onMessage,
     this.onNotes,
@@ -1673,6 +2063,8 @@ class _SessionAppointmentCard extends StatelessWidget {
   final PersistedBookingRecord? record;
   final int serverNowMillis;
   final String? statusLabel;
+  final bool isNextUp;
+  final bool isLast;
   final VoidCallback onTap;
   final VoidCallback? onMessage;
   final VoidCallback? onNotes;
@@ -1682,6 +2074,12 @@ class _SessionAppointmentCard extends StatelessWidget {
       record: record, serverNowMillis: serverNowMillis);
   bool get _isInProgress => _phase == CoachSessionPhase.inProgress;
   bool get _canCancel => _phase.canCancel;
+  bool get _isLowEmphasis => const {
+        CoachSessionPhase.cancelled,
+        CoachSessionPhase.refunded,
+        CoachSessionPhase.expired,
+        CoachSessionPhase.holdElapsed,
+      }.contains(_phase);
 
   @override
   Widget build(BuildContext context) {
@@ -1690,257 +2088,260 @@ class _SessionAppointmentCard extends StatelessWidget {
 
     final start = booking.start;
     final end = start.add(Duration(minutes: booking.durationMin));
-    String clock(DateTime d) =>
-        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    final timeStr = record == null
-        ? '${clock(start)} – ${clock(end)}'
-        : '${record!.startLabel} – ${record!.endLabel}';
-    final localDate =
-        record == null ? start : DateTime.tryParse(record!.localDate) ?? start;
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec'
-    ];
-    final dateStr =
-        '${localDate.day} ${months[localDate.month - 1]} ${localDate.year}';
+    final startStr = record == null
+        ? _formatClock24(start)
+        : _stripTimeZoneSuffix(record!.startLabel);
+    final endStr = record == null
+        ? _formatClock24(end)
+        : _stripTimeZoneSuffix(record!.endLabel);
 
     final displayName =
         booking.memberName.isNotEmpty && booking.memberName != '-'
             ? booking.memberName
             : (record?.memberDisplayName ?? 'Member');
-
-    final initials = displayName
-        .trim()
-        .split(' ')
-        .where((s) => s.isNotEmpty)
-        .map((s) => s[0].toUpperCase())
-        .take(2)
-        .join();
-
     final resolvedBranch = resolveBranchLocation(
       record?.branchId ?? booking.branch,
     );
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: _isInProgress
-              ? AppColors.primary.withValues(alpha: .4)
-              : AppColors.hairline,
-          width: _isInProgress ? 1.5 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .025),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
+    final startMillis =
+        record?.startAtMillis ?? booking.start.millisecondsSinceEpoch;
+    final diffMinutes = ((startMillis - serverNowMillis) / 60000).round();
+    final nextUpHint = _isInProgress
+        ? 'Now'
+        : diffMinutes <= 0
+            ? 'Starting'
+            : diffMinutes < 60
+                ? 'In ${diffMinutes}m'
+                : null;
+
+    final emphasized = isNextUp || _isInProgress;
+    final accentBarColor = _isLowEmphasis
+        ? AppColors.inkSoft.withValues(alpha: .35)
+        : AppColors.primary;
+
+    return _TimelineRow(
+      startTime: startStr,
+      endTime: endStr,
+      accentColor: AppColors.primary,
+      isLowEmphasis: _isLowEmphasis,
+      isHighlighted: emphasized && !_isLowEmphasis,
+      isLast: isLast,
+      card: Material(
+        color: _isLowEmphasis ? AppColors.surfaceAlt : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: emphasized && !_isLowEmphasis
+                ? AppColors.primary.withValues(alpha: .45)
+                : AppColors.hairline,
+            width: emphasized && !_isLowEmphasis ? 1.5 : 1,
           ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(dateStr,
-                    key: ValueKey('coach-session-date-${booking.id}'),
-                    style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.inkSoft)),
-                const SizedBox(height: 6),
-                Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(timeStr,
-                          key: ValueKey('coach-session-time-${booking.id}'),
-                          style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: _isInProgress
-                                  ? AppColors.primary
-                                  : AppColors.ink)),
-                      Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                              color: AppColors.surfaceAlt,
-                              borderRadius: BorderRadius.circular(6)),
-                          child: Text('${booking.durationMin}m',
-                              style: const TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.inkSoft))),
-                      Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                              color: badgeColor.withValues(alpha: .14),
-                              borderRadius: BorderRadius.circular(6)),
-                          child: Text(statusText,
-                              style: TextStyle(
+                Container(width: 4, color: accentBarColor),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 1. Type tag + Next Up + Status
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _TypeTag(
+                              label: 'Coaching',
+                              color: _isLowEmphasis
+                                  ? AppColors.inkSoft
+                                  : AppColors.primary,
+                              background: _isLowEmphasis
+                                  ? AppColors.surface
+                                  : AppColors.primaryTint,
+                            ),
+                            if (emphasized && !_isLowEmphasis)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 2.5),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  _isInProgress
+                                      ? 'ACTIVE'
+                                      : (nextUpHint != null
+                                          ? 'NEXT UP · $nextUpHint'
+                                          : 'NEXT UP'),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                    letterSpacing: .3,
+                                  ),
+                                ),
+                              ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: _isLowEmphasis
+                                    ? AppColors.surface
+                                    : badgeColor.withValues(alpha: .12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                statusText,
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: badgeColor))),
-                    ]),
-                const SizedBox(height: 12),
-
-                // Member info row
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 19,
-                      backgroundColor: AppColors.primaryTint,
-                      child: Text(
-                        initials.isNotEmpty ? initials : 'M',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                                  color: _isLowEmphasis
+                                      ? AppColors.inkSoft
+                                      : badgeColor,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: 7),
+                        // 2. Member name (second visual priority)
+                        Text(
+                          displayName,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: _isLowEmphasis
+                                ? AppColors.inkSoft
+                                : AppColors.ink,
+                            decoration: _phase == CoachSessionPhase.cancelled ||
+                                    _phase == CoachSessionPhase.refunded
+                                ? TextDecoration.lineThrough
+                                : null,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 3),
+                        // 3. Location & duration
+                        Text(
+                          '$resolvedBranch · ${booking.durationMin}m',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.inkSoft,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 8),
+                        // 4. Compact actions
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (_phase.canOpenConversation && onMessage != null)
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 32),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 0),
+                                  visualDensity: VisualDensity.compact,
+                                  foregroundColor: AppColors.primary,
+                                  side: const BorderSide(
+                                      color: AppColors.hairline),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                onPressed: onMessage,
+                                icon: const Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    size: 14),
+                                label: const Text('Message',
+                                    style: TextStyle(fontSize: 12)),
+                              ),
+                            if ((_phase.canWriteNotes || _phase.canViewNotes) &&
+                                onNotes != null)
+                              if (_phase.canViewNotes)
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 32),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 0),
+                                    visualDensity: VisualDensity.compact,
+                                    foregroundColor: AppColors.primary,
+                                    side: const BorderSide(
+                                        color: AppColors.hairline),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  onPressed: onNotes,
+                                  icon: const Icon(Icons.sticky_note_2_outlined,
+                                      size: 14),
+                                  label: const Text('View notes',
+                                      style: TextStyle(fontSize: 12)),
+                                )
+                              else
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    minimumSize: const Size(0, 32),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 0),
+                                    visualDensity: VisualDensity.compact,
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                  ),
+                                  onPressed: onNotes,
+                                  icon: const Icon(Icons.edit_note_rounded,
+                                      size: 14),
+                                  label: const Text('Write notes',
+                                      style: TextStyle(fontSize: 12)),
+                                ),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 32),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 0),
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: AppColors.inkSoft,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              onPressed: onTap,
+                              icon: const Icon(Icons.info_outline_rounded,
+                                  size: 14),
+                              label: const Text('Details',
+                                  style: TextStyle(fontSize: 12)),
+                            ),
+                            if (_canCancel && onCancel != null)
+                              IconButton(
+                                tooltip: 'Cancel session',
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(
+                                  Icons.cancel_outlined,
+                                  size: 19,
+                                  color: AppColors.danger,
+                                ),
+                                onPressed: onCancel,
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            displayName,
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.ink,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '1-on-1 Consultation · $resolvedBranch',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.inkSoft,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // Actions bar
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    // Lifecycle button
-                    if (_phase.canOpenConversation && onMessage != null) ...[
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.hairline),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed: onMessage,
-                        icon: const Icon(Icons.chat_bubble_outline_rounded,
-                            size: 14),
-                        label: const Text('Message',
-                            style: TextStyle(fontSize: 12)),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-
-                    if ((_phase.canWriteNotes || _phase.canViewNotes) &&
-                        onNotes != null) ...[
-                      if (_phase.canViewNotes)
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            foregroundColor: AppColors.primary,
-                            side: const BorderSide(color: AppColors.hairline),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          onPressed: onNotes,
-                          icon: const Icon(Icons.sticky_note_2_outlined,
-                              size: 14),
-                          label: const Text('View notes',
-                              style: TextStyle(fontSize: 12)),
-                        )
-                      else
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          onPressed: onNotes,
-                          icon: const Icon(Icons.edit_note_rounded, size: 14),
-                          label: const Text('Write notes',
-                              style: TextStyle(fontSize: 12)),
-                        ),
-                      const SizedBox(width: 8),
-                    ],
-
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        foregroundColor: AppColors.inkSoft,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: onTap,
-                      icon: const Icon(Icons.info_outline_rounded, size: 14),
-                      label:
-                          const Text('Details', style: TextStyle(fontSize: 12)),
-                    ),
-
-                    // Coach cancellation button (mandatory tooltip for test matching)
-                    if (_canCancel && onCancel != null)
-                      IconButton(
-                        tooltip: 'Cancel session',
-                        icon: const Icon(
-                          Icons.cancel_outlined,
-                          size: 20,
-                          color: AppColors.danger,
-                        ),
-                        onPressed: onCancel,
-                      ),
-                  ],
+                  ),
                 ),
               ],
             ),
@@ -1949,6 +2350,193 @@ class _SessionAppointmentCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _TimelineGroupClassRow extends StatelessWidget {
+  const _TimelineGroupClassRow({
+    required this.groupClass,
+    required this.serverNowMillis,
+    this.isLast = false,
+    this.onTap,
+  });
+
+  final CoachGroupClass groupClass;
+  final int serverNowMillis;
+  final bool isLast;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = groupClass.label(serverNowMillis);
+    final isCancelled = label == 'Cancelled';
+    final isInProgress = label == 'In progress';
+    final statusColor = switch (label) {
+      'Cancelled' => AppColors.inkSoft,
+      'Completed' => AppColors.success,
+      'In progress' => _groupClassOrange,
+      _ => _groupClassOrange,
+    };
+
+    final startStr = _formatMillisClock24(groupClass.startAtMillis);
+    final endStr = _formatMillisClock24(groupClass.endAtMillis);
+    final accentBarColor = isCancelled
+        ? AppColors.inkSoft.withValues(alpha: .35)
+        : _groupClassOrange;
+
+    final cardContent = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(width: 4, color: accentBarColor),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _TypeTag(
+                              label: 'Group Class',
+                              color: isCancelled
+                                  ? AppColors.inkSoft
+                                  : _groupClassOrange,
+                              background: isCancelled
+                                  ? AppColors.surface
+                                  : _groupClassOrangeTint,
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: isCancelled
+                                    ? AppColors.surface
+                                    : statusColor.withValues(alpha: .12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (onTap != null)
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: AppColors.inkSoft,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    groupClass.title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: isCancelled ? AppColors.inkSoft : AppColors.ink,
+                      decoration:
+                          isCancelled ? TextDecoration.lineThrough : null,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '${groupClass.branchName} · ${groupClass.venue}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.inkSoft,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (groupClass.registered != null &&
+                      groupClass.capacity != null) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      '${groupClass.category} · ${groupClass.registered}/${groupClass.capacity} registered',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return _TimelineRow(
+      startTime: startStr,
+      endTime: endStr,
+      accentColor: _groupClassOrange,
+      isLowEmphasis: isCancelled,
+      isHighlighted: isInProgress && !isCancelled,
+      isLast: isLast,
+      card: Material(
+        color: isCancelled ? AppColors.surfaceAlt : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: isInProgress && !isCancelled
+                ? _groupClassOrange.withValues(alpha: .45)
+                : AppColors.hairline,
+            width: isInProgress && !isCancelled ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? cardContent
+            : InkWell(onTap: onTap, child: cardContent),
+      ),
+    );
+  }
+}
+
+class _TypeTag extends StatelessWidget {
+  const _TypeTag({
+    required this.label,
+    required this.color,
+    required this.background,
+  });
+
+  final String label;
+  final Color color;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+      );
 }
 
 // ---------------------------------------------------------------------------

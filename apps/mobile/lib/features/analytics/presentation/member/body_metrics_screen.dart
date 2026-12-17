@@ -1,13 +1,17 @@
+import 'weight_tracking_sections.dart';
+import '../../domain/weight_history_report.dart';
 import 'package:flutter/material.dart';
 import 'package:gainpath_domain/gainpath_domain.dart';
 import 'package:gainpath_identity/gainpath_identity.dart';
 import '../../../../infrastructure/firebase/member_profile_repositories.dart';
-import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:syncfusion_flutter_gauges/gauges.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gainpath_domain/analytics.dart';
 import 'package:gainpath_domain/workout.dart';
+import '../../application/member_measurements_repository.dart';
+import '../../../../infrastructure/firebase/firebase_member_measurements.dart';
+import '../../../workout/presentation/member/workout_check_in_card.dart';
 
 /// New Progress sub-report on body composition: a weight trend line (the
 /// natural chart shape for "one number over time") and a BMI range
@@ -15,10 +19,28 @@ import 'package:gainpath_domain/workout.dart';
 /// reports need.
 class BodyMetricsScreen extends StatelessWidget {
   const BodyMetricsScreen(
-      {super.key, this.live = false, this.weightKg, this.heightCm});
+      {super.key,
+      this.live = false,
+      this.weightKg,
+      this.heightCm,
+      this.historyEntries = const [],
+      this.historyUnavailable = false,
+      this.historyMore = false,
+      this.loadingHistory = false,
+      this.onLoadMore,
+      this.onLoadAll,
+      this.onRetryHistory,
+      this.measurementEntry,
+      this.weightTargets = const []});
   final bool live;
   final double? weightKg;
   final double? heightCm;
+  final List<MemberMeasurement> historyEntries;
+  final bool historyUnavailable, historyMore, loadingHistory;
+  final VoidCallback? onLoadMore, onRetryHistory;
+  final Future<void> Function()? onLoadAll;
+  final Widget? measurementEntry;
+  final List<NumericFitnessGoal> weightTargets;
 
   static Widget connected(BuildContext context) =>
       BlocBuilder<AuthBloc, AuthState>(builder: (context, state) {
@@ -34,43 +56,34 @@ class BodyMetricsScreen extends StatelessWidget {
             key: ObjectKey(session),
             repository:
                 createReportFitnessProfileRepository(session.scope, current),
+            measurements: session.scope.datasetScope == null
+                ? createMemberMeasurements(session.scope, current)
+                : null,
+            goals: createNumericFitnessGoalRepository(session.scope, current),
             current: current);
       });
 
-  static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
-  static String _shortDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
-
   @override
   Widget build(BuildContext context) {
+    final report = WeightHistoryReport(historyEntries);
+    final recordedEntries = report.entries;
     final history = live
-        ? <WeightEntry>[]
+        ? recordedEntries.reversed
+            .map((e) => WeightEntry(
+                DateTime.fromMillisecondsSinceEpoch(e.measuredAtMillis,
+                    isUtc: true),
+                e.weightKg))
+            .toList()
         : context.read<AnalyticsRepository>().weightHistory;
-    final current =
-        live ? weightKg : (history.isEmpty ? null : history.last.weightKg);
+    final current = live
+        ? (historyEntries.isEmpty ? weightKg : recordedEntries.first.weightKg)
+        : (history.isEmpty ? null : history.last.weightKg);
     final heightM = live
         ? (heightCm ?? 0) / 100
         : context.read<WorkoutRepository>().heightCm / 100;
     final bmi = current == null || current <= 0 || heightM <= 0
         ? null
         : current / (heightM * heightM);
-    final weights = history.map((e) => e.weightKg).toList();
-    final points = history
-        .map((e) => _WeightPoint(_shortDate(e.date), e.weightKg))
-        .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Weight & BMI')),
@@ -89,54 +102,52 @@ class BodyMetricsScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 20),
-          if (live)
+          if (live &&
+              historyEntries.isEmpty &&
+              !historyUnavailable &&
+              !loadingHistory)
             const Text(
                 'Current Module 1 profile · self-reported · measurement date unknown. No dated weight history is available.'),
-          if (!live) ...[
-            const Eyebrow('Weight trend (last 7 weeks)'),
-            Panel(
-              child: SizedBox(
-                height: 190,
-                child: SfCartesianChart(
-                  plotAreaBorderWidth: 0,
-                  primaryXAxis: const CategoryAxis(
-                    majorGridLines: MajorGridLines(width: 0),
-                    axisLine: AxisLine(width: 0),
-                    labelStyle:
-                        TextStyle(fontSize: 9.5, color: AppColors.inkSoft),
-                  ),
-                  primaryYAxis: NumericAxis(
-                    minimum: weights.isEmpty
-                        ? null
-                        : (weights.reduce((a, b) => a < b ? a : b) - 1)
-                            .floorToDouble(),
-                    maximum: weights.isEmpty
-                        ? null
-                        : (weights.reduce((a, b) => a > b ? a : b) + 1)
-                            .ceilToDouble(),
-                    majorGridLines: const MajorGridLines(
-                        width: 0.6, color: AppColors.hairline),
-                    axisLine: const AxisLine(width: 0),
-                    labelStyle:
-                        const TextStyle(fontSize: 10, color: AppColors.inkSoft),
-                  ),
-                  trackballBehavior: TrackballBehavior(
-                      enable: true, activationMode: ActivationMode.singleTap),
-                  series: <CartesianSeries<_WeightPoint, String>>[
-                    SplineSeries<_WeightPoint, String>(
-                      dataSource: points,
-                      xValueMapper: (d, _) => d.label,
-                      yValueMapper: (d, _) => d.weightKg,
-                      color: AppColors.primary,
-                      width: 2.4,
-                      markerSettings: const MarkerSettings(
-                          isVisible: true, height: 6, width: 6),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          if (live && historyEntries.isNotEmpty)
+            Text(
+                'Latest recorded measurement: ${_measurementDate(recordedEntries.first.measuredAtMillis)} · self-reported'),
+          if (live && loadingHistory) const LinearProgressIndicator(),
+          if (live && current != null)
+            for (final goal in weightTargets
+                .where((g) => g.category == NumericGoalCategory.bodyWeight))
+              Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                      'Your target: ${goal.targetValue.toStringAsFixed(1)} kg · current weight is ${(current - goal.targetValue).abs().toStringAsFixed(1)} kg ${current >= goal.targetValue ? 'above' : 'below'} target.')),
+          if (measurementEntry != null) ...[
+            const SizedBox(height: 16),
+            measurementEntry!
           ],
+          if (historyUnavailable) ...[
+            const Text(
+                'Dated weight history could not be loaded. Profile weight is shown only when no history has loaded.'),
+            TextButton(
+                onPressed: onRetryHistory, child: const Text('Retry history')),
+          ],
+          WeightTrackingSections(
+            entries: live
+                ? historyEntries
+                : [
+                    for (var i = 0; i < history.length; i++)
+                      MemberMeasurement(
+                          id: 'analytics-$i',
+                          weightGrams: (history[i].weightKg * 1000).round(),
+                          measuredAtMillis:
+                              history[i].date.millisecondsSinceEpoch,
+                          recordedAtMillis:
+                              history[i].date.millisecondsSinceEpoch),
+                  ],
+            historyMore: historyMore,
+            loading: loadingHistory,
+            unavailable: historyUnavailable,
+            onLoadMore: onLoadMore,
+            onLoadAll: onLoadAll,
+          ),
           const SizedBox(height: 20),
           const Eyebrow('BMI range'),
           Panel(
@@ -212,17 +223,24 @@ class BodyMetricsScreen extends StatelessWidget {
   }
 }
 
-class _WeightPoint {
-  final String label;
-  final double weightKg;
-  const _WeightPoint(this.label, this.weightKg);
+String _measurementDate(int millis) {
+  final d = DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true)
+      .add(const Duration(hours: 8));
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.day}/${d.month}/${d.year} ${two(d.hour)}:${two(d.minute)} MYT';
 }
 
 class ProfileBodyMetricsScreen extends StatefulWidget {
   const ProfileBodyMetricsScreen(
-      {super.key, required this.repository, required this.current});
+      {super.key,
+      required this.repository,
+      required this.current,
+      this.measurements,
+      this.goals});
   final FitnessProfileRepository repository;
   final bool Function() current;
+  final Future<MemberMeasurementsRepository>? measurements;
+  final NumericFitnessGoalRepository? goals;
   @override
   State<ProfileBodyMetricsScreen> createState() =>
       ProfileBodyMetricsScreenState();
@@ -248,9 +266,143 @@ class ProfileBodyMetricsScreenState extends State<ProfileBodyMetricsScreen> {
                   child: Text(
                       'Profile measurements unavailable. Reopen to retry.')));
         }
+        if (widget.measurements != null) {
+          return _RecordedBodyMetrics(
+              key: ObjectKey(widget.repository),
+              profile: snapshot.data,
+              current: widget.current,
+              repository: widget.measurements!,
+              goals: widget.goals);
+        }
         return BodyMetricsScreen(
             live: true,
             weightKg: snapshot.data?.weightKg.toDouble(),
             heightCm: snapshot.data?.heightCm.toDouble());
       });
+}
+
+class _RecordedBodyMetrics extends StatefulWidget {
+  const _RecordedBodyMetrics(
+      {super.key,
+      required this.profile,
+      required this.current,
+      required this.repository,
+      this.goals});
+  final FitnessProfile? profile;
+  final bool Function() current;
+  final Future<MemberMeasurementsRepository> repository;
+  final NumericFitnessGoalRepository? goals;
+  @override
+  State<_RecordedBodyMetrics> createState() => _RecordedBodyMetricsState();
+}
+
+class _RecordedBodyMetricsState extends State<_RecordedBodyMetrics> {
+  List<MemberMeasurement> _entries = [];
+  Map<String, dynamic>? _before;
+  bool _loading = false, _error = false;
+  bool _reloadRequested = false;
+  bool _loadingRemaining = false;
+  int _entryRevision = 0;
+  int _generation = 0;
+  List<NumericFitnessGoal> _goals = [];
+  @override
+  void initState() {
+    super.initState();
+    _load(reset: true);
+    _loadGoals();
+  }
+
+  Future<void> _loadGoals() async {
+    try {
+      final goals = await widget.goals?.loadActive();
+      if (mounted && widget.current()) setState(() => _goals = goals ?? []);
+    } catch (_) {
+      /* Unavailable goals must not fabricate targets or block history. */
+    }
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    if (!widget.current()) return;
+    if (_loading) {
+      if (reset) _reloadRequested = true;
+      return;
+    }
+    final generation = ++_generation;
+    setState(() => _loading = true);
+    try {
+      final r = await widget.repository;
+      if (!mounted || !widget.current()) return;
+      final p = await r.page(before: reset ? null : _before);
+      if (!mounted || !widget.current() || generation != _generation) return;
+      setState(() {
+        final byId = {
+          for (final e in reset ? <MemberMeasurement>[] : _entries) e.id: e,
+          for (final e in p.entries) e.id: e
+        };
+        _entries = byId.values.toList()
+          ..sort((a, b) {
+            final cmp = b.measuredAtMillis.compareTo(a.measuredAtMillis);
+            return cmp != 0 ? cmp : b.id.compareTo(a.id);
+          });
+        _before = p.before;
+        _error = false;
+      });
+    } catch (_) {
+      if (mounted && widget.current()) setState(() => _error = true);
+    } finally {
+      if (mounted && widget.current()) {
+        setState(() => _loading = false);
+        if (_reloadRequested) {
+          _reloadRequested = false;
+          _load(reset: true);
+        }
+      }
+    }
+  }
+
+  Future<void> _loadAllHistory() async {
+    if (_loading || _loadingRemaining || !widget.current()) return;
+    setState(() => _loadingRemaining = true);
+    try {
+      while (mounted && widget.current() && _before != null) {
+        final previousCursor = _before.toString();
+        await _load();
+        if (_error || _before.toString() == previousCursor) break;
+      }
+    } finally {
+      if (mounted && widget.current()) {
+        setState(() => _loadingRemaining = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.current()) {
+      return const Scaffold(
+          body: Center(child: Text('Sign in to view body metrics.')));
+    }
+    return BodyMetricsScreen(
+        live: true,
+        weightKg: widget.profile?.weightKg.toDouble(),
+        heightCm: widget.profile?.heightCm.toDouble(),
+        historyEntries: _entries,
+        historyUnavailable: _error,
+        historyMore: _before != null,
+        loadingHistory: _loading || _loadingRemaining,
+        weightTargets: _goals,
+        onLoadMore: () => _load(),
+        onLoadAll: _loadAllHistory,
+        onRetryHistory: () => _load(reset: true),
+        measurementEntry: WorkoutCheckInCard(
+            key: ValueKey(_entryRevision),
+            repository: widget.repository,
+            isCurrent: widget.current,
+            onSaved: () {
+              setState(() => _entryRevision++);
+              ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Weight recorded.')));
+              _load(reset: true);
+            }));
+  }
 }

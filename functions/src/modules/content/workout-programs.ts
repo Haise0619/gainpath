@@ -10,7 +10,7 @@ export interface WorkoutProgramDependencies {freshAuth(auth: ProgramAuth): Promi
 type Day = {week: number; weekday: number; kind: string; category: string; routineId: string | null; routineDay: number;
   muscleGroups: string[]; restSeconds: number; restOverrideSeconds?:number|null; routineSnapshot?: DocumentData};
 export interface WorkoutProgram {schemaVersion: 1|2; id: string; version: number; title: string; level: string; weeks: 4; days: Day[];}
-type IndexEntry = {id: string; revision: number; version: number};
+type IndexEntry = {id: string; revision: number; version: number; published?: boolean};
 const groups: Record<string, string[]> = {'Full Body': ['upperPush', 'upperPull', 'lower'], 'Upper Body': ['upperPush', 'upperPull'],
   'Lower Body': ['lower'], Push: ['upperPush'], Pull: ['upperPull'], Legs: ['lower'], 'Active Recovery': [], Rest: []};
 const integer = (v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): v is number => Number.isSafeInteger(v) && Number(v) >= min && Number(v) <= max;
@@ -129,10 +129,10 @@ function parseIndex(value: DocumentData | undefined, org: string): IndexEntry[] 
   if (value.schemaVersion !== 1 || value.organizationId !== org || !Array.isArray(value.entries) || value.entries.length > 40) throw unavailable();
   const ids = new Set<string>();
   return value.entries.map(raw => {
-    if (!record(raw) || !integer(raw.revision, 1) || !integer(raw.version)) throw unavailable();
+    if (!record(raw) || !integer(raw.revision, 1) || !integer(raw.version) || (raw.published !== undefined && typeof raw.published !== 'boolean')) throw unavailable();
     try {requiredIdentifier(raw.id, 'programId');} catch {throw unavailable();}
     if (ids.has(raw.id as string)) throw unavailable(); ids.add(raw.id as string);
-    return {id: raw.id as string, revision: raw.revision, version: raw.version};
+    return {id: raw.id as string, revision: raw.revision, version: raw.version, ...(raw.published === false ? {published:false} : {})};
   });
 }
 async function authorize(tx: TransactionPort, auth: ProgramAuth, org: string, admin: boolean) {
@@ -148,16 +148,16 @@ async function authorize(tx: TransactionPort, auth: ProgramAuth, org: string, ad
 }
 function request(raw: unknown): DocumentData {
   if (!record(raw) || ![1,2].includes(Number(raw.schemaVersion)) || typeof raw.action !== 'string') throw invalid();
-  const actions: Record<string, string[]> = {list: [], adminList: [], saveDraft: ['requestId', 'expectedRevision', 'program'], publish: ['requestId', 'expectedRevision', 'programId']};
+  const actions: Record<string, string[]> = {list: [], adminList: [], saveDraft: ['requestId', 'expectedRevision', 'program'], publish: ['requestId', 'expectedRevision', 'programId'], unpublish: ['requestId', 'expectedRevision', 'programId']};
   if (!Object.hasOwn(actions, raw.action)) throw invalid();
   const allowed = ['schemaVersion', 'organizationId', 'action', ...actions[raw.action]];
   fields(raw, allowed); if (Object.keys(raw).length !== allowed.length) throw invalid();
   requiredIdentifier(raw.organizationId, 'organizationId');
-  if (raw.action === 'saveDraft' || raw.action === 'publish') {
+  if (['saveDraft','publish','unpublish'].includes(String(raw.action))) {
     requiredIdentifier(raw.requestId, 'requestId');
     if (!integer(raw.expectedRevision, 0, Number.MAX_SAFE_INTEGER - 1)) throw invalid();
   }
-  if (raw.action === 'publish') requiredIdentifier(raw.programId, 'programId');
+  if (raw.action === 'publish' || raw.action === 'unpublish') requiredIdentifier(raw.programId, 'programId');
   if (raw.action === 'saveDraft') {const p=parseProgram(raw.program);if(raw.schemaVersion===1&&p.schemaVersion!==1)throw invalid();}
   return raw;
 }
@@ -171,11 +171,11 @@ export async function workoutPrograms(store: DocumentStore, auth: ProgramAuth | 
   const result = await store.transact(async tx => {
     await authorize(tx, auth!, org, admin);
     const entries = parseIndex(await tx.get(indexPath), org);
-    const mutation = ['saveDraft', 'publish'].includes(String(input.action));
+    const mutation = ['saveDraft', 'publish', 'unpublish'].includes(String(input.action));
     if (!mutation) {
       const programs: WorkoutProgram[] = [], drafts: {program: WorkoutProgram; revision: number}[] = [];
       for (const entry of entries) {
-        if (entry.version > 0) {
+        if (entry.version > 0 && entry.published !== false) {
           const doc = await tx.get(`${base}/workoutProgramVersions/${entry.id}_v${entry.version}`);
           if (!doc || doc.organizationId !== org) throw unavailable();
           const program = storedProgram(doc.program, true);
@@ -212,8 +212,13 @@ export async function workoutPrograms(store: DocumentStore, auth: ProgramAuth | 
     const at = (deps.clock ?? Date.now)(); if (!integer(at, 1, 8640000000000000)) throw unavailable();
     let response: Record<string, any>, nextEntry: IndexEntry;
     if (supplied) {
-      response = {revision}; nextEntry = {id, revision, version: entry?.version ?? 0};
+      response = {revision}; nextEntry = {id, revision, version: entry?.version ?? 0, ...(entry?.published === false ? {published:false} : {})};
       tx.set(draftPath, {schemaVersion: 1, organizationId: org, revision, program: supplied, updatedBy: uid, updatedAtMillis: at});
+    } else if (input.action === 'unpublish') {
+      if (!entry || !draft || entry.version < 1 || entry.published === false) throw new DomainError('failed-precondition', 'This Program is not currently published. Reload the catalog.');
+      response = {programId:id, revision, published:false};
+      nextEntry = {id,revision,version:entry.version,published:false};
+      tx.set(draftPath, {...draft,revision,updatedBy:uid,updatedAtMillis:at});
     } else {
       if (!entry || !draft) throw new DomainError('not-found', 'Save a Program draft before publishing.');
       const program = storedProgram(draft.program, false);

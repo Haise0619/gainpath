@@ -161,3 +161,4 @@ export const supportRequestCommand = onCall({
     throw new HttpsError('internal', 'Support could not complete this request. Please try again.');
   }
 });
+

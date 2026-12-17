@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gainpath_ui/gainpath_ui.dart';
 import '../../payment_review_repository.dart';
+import '../../transaction_workspace_data.dart';
+import 'payments_navigation_tabs.dart';
+import 'transaction_workspace.dart';
 
 /// Workspace modes for financial operations.
 enum PaymentsMode {
@@ -23,6 +26,8 @@ class PaymentsScreen extends StatefulWidget {
     this.mode = PaymentsMode.transactions,
     this.onNavigateMode,
     this.initialBookingId,
+    this.businessTransactions = false,
+    this.onOpenRelated,
   });
 
   final bool live;
@@ -31,6 +36,8 @@ class PaymentsScreen extends StatefulWidget {
   final PaymentsMode mode;
   final ValueChanged<PaymentsMode>? onNavigateMode;
   final String? initialBookingId;
+  final bool businessTransactions;
+  final ValueChanged<PaymentReviewRecord>? onOpenRelated;
 
   @override
   State<PaymentsScreen> createState() => PaymentsScreenState();
@@ -52,7 +59,10 @@ class PaymentsScreenState extends State<PaymentsScreen> {
   PaymentReviewDetail? get _selected => _reviewDetail ?? _quickDrawerDetail;
 
   bool _shouldOpenReviewPage(PaymentReviewRecord r) {
-    return r.canDecide || r.isPendingRefundReview || r.canCloseRefund || r.isRefundCase;
+    return r.canDecide ||
+        r.isPendingRefundReview ||
+        r.canCloseRefund ||
+        r.isRefundCase;
   }
 
   String? _error;
@@ -64,6 +74,7 @@ class PaymentsScreenState extends State<PaymentsScreen> {
   final List<String?> _cursors = [null];
   int _pageIndex = 0;
   int _generation = 0;
+  int _workspaceRevision = 0;
 
   bool get _current => widget.isCurrent?.call() ?? !widget.live;
 
@@ -97,6 +108,11 @@ class PaymentsScreenState extends State<PaymentsScreen> {
 
   Future<void> _load() async {
     if (_repository == null || !_current) return;
+    if (widget.businessTransactions &&
+        _mode != PaymentsMode.refunds &&
+        widget.initialBookingId == null) {
+      return;
+    }
     final generation = ++_generation;
     setState(() {
       _loading = true;
@@ -139,7 +155,8 @@ class PaymentsScreenState extends State<PaymentsScreen> {
       final detail = await _repository!.detail(id);
       if (_valid(generation)) {
         final shouldReview = forReview ??
-            (_mode == PaymentsMode.refunds && _shouldOpenReviewPage(detail.payment));
+            (_mode == PaymentsMode.refunds &&
+                _shouldOpenReviewPage(detail.payment));
         setState(() {
           if (shouldReview) {
             _reviewDetail = detail;
@@ -168,6 +185,9 @@ class PaymentsScreenState extends State<PaymentsScreen> {
       _filter = 'All';
     });
     widget.onNavigateMode?.call(newMode);
+    if (widget.businessTransactions && newMode == PaymentsMode.refunds) {
+      _load();
+    }
   }
 
   Future<void> _action(String action, String label, String consequence,
@@ -216,7 +236,12 @@ class PaymentsScreenState extends State<PaymentsScreen> {
     } catch (e) {
       if (_valid(generation)) setState(() => _error = _message(e));
     } finally {
-      if (_valid(generation)) setState(() => _processing = false);
+      if (_valid(generation)) {
+        setState(() {
+          _processing = false;
+          _workspaceRevision++;
+        });
+      }
     }
   }
 
@@ -237,22 +262,38 @@ class PaymentsScreenState extends State<PaymentsScreen> {
                 context, constraints, _reviewDetail!);
           }
 
-          final mainList = SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-                constraints.maxWidth < 600 ? 16 : 28,
-                20,
-                constraints.maxWidth < 600 ? 16 : 28,
-                40),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _header(context),
-                ..._feedback(),
-                const SizedBox(height: 14),
-                ..._list(context, constraints),
-              ],
-            ),
-          );
+          final Widget mainList =
+              widget.businessTransactions && _mode != PaymentsMode.refunds
+                  ? TransactionWorkspace(
+                      repository: _repository,
+                      isCurrent: () => _current,
+                      opening: _loading || _processing,
+                      reconciliation: _mode == PaymentsMode.reconciliation,
+                      revision: _workspaceRevision,
+                      error: _error,
+                      onOpen: (record) => _open(record, forReview: false),
+                      onMode: (mode) => _switchMode(switch (mode) {
+                        'Refund Requests' => PaymentsMode.refunds,
+                        'Reconciliation' => PaymentsMode.reconciliation,
+                        _ => PaymentsMode.transactions,
+                      }),
+                    )
+                  : SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                          constraints.maxWidth < 600 ? 16 : 28,
+                          20,
+                          constraints.maxWidth < 600 ? 16 : 28,
+                          40),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _header(context),
+                          ..._feedback(),
+                          const SizedBox(height: 14),
+                          ..._list(context, constraints),
+                        ],
+                      ),
+                    );
 
           if (_quickDrawerDetail != null) {
             return Stack(
@@ -279,7 +320,7 @@ class PaymentsScreenState extends State<PaymentsScreen> {
             );
           }
 
-          return mainList;
+          return Stack(children: [mainList]);
         },
       ),
     );
@@ -340,102 +381,21 @@ class PaymentsScreenState extends State<PaymentsScreen> {
           ],
         ),
         const SizedBox(height: 14),
-        // Sub-tabs segment row for instantaneous workflow switching
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _subTabButton(
-                icon: Icons.receipt_long_rounded,
-                label: 'Transactions',
-                selected: _mode == PaymentsMode.transactions,
-                onTap: () => _switchMode(PaymentsMode.transactions),
-              ),
-              const SizedBox(width: 8),
-              _subTabButton(
-                icon: Icons.assignment_return_rounded,
-                label: 'Refund Requests',
-                badgeCount: pendingRefunds,
-                badgeColor: AppColors.danger,
-                selected: _mode == PaymentsMode.refunds,
-                onTap: () => _switchMode(PaymentsMode.refunds),
-              ),
-              const SizedBox(width: 8),
-              _subTabButton(
-                icon: Icons.troubleshoot_rounded,
-                label: 'Reconciliation',
-                badgeCount: reconciliationCount,
-                badgeColor: const Color(0xFFE65100),
-                selected: _mode == PaymentsMode.reconciliation,
-                onTap: () => _switchMode(PaymentsMode.reconciliation),
-              ),
-            ],
-          ),
+        PaymentsNavigationTabs(
+          selectedMode: switch (_mode) {
+            PaymentsMode.transactions => 'Transactions',
+            PaymentsMode.refunds => 'Refund Requests',
+            PaymentsMode.reconciliation => 'Reconciliation',
+          },
+          onSelectMode: (mode) => _switchMode(switch (mode) {
+            'Refund Requests' => PaymentsMode.refunds,
+            'Reconciliation' => PaymentsMode.reconciliation,
+            _ => PaymentsMode.transactions,
+          }),
+          pendingRefundsCount: pendingRefunds,
+          reconciliationCount: reconciliationCount,
         ),
       ],
-    );
-  }
-
-  Widget _subTabButton({
-    required IconData icon,
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-    int? badgeCount,
-    Color? badgeColor,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.primary.withValues(alpha: 0.12)
-              : AppColors.surfaceAlt,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.hairline,
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon,
-                size: 16,
-                color: selected ? AppColors.primary : AppColors.inkSoft),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? AppColors.primary : AppColors.ink,
-              ),
-            ),
-            if (badgeCount != null && badgeCount > 0) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color:
-                      (badgeColor ?? AppColors.primary).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$badgeCount',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: badgeColor ?? AppColors.primary,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 
@@ -710,6 +670,17 @@ class PaymentsScreenState extends State<PaymentsScreen> {
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final filter in filters)
             ChoiceChip(
+                side: const BorderSide(color: AppColors.hairline, width: 1),
+                backgroundColor: AppColors.surface,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+                checkmarkColor: Colors.white,
+                labelStyle: WidgetStateTextStyle.resolveWith((states) =>
+                    TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: states.contains(WidgetState.selected)
+                            ? Colors.white
+                            : AppColors.ink)),
                 label: Text(filter),
                 selected: _filter == filter,
                 selectedColor: AppColors.primary,
@@ -955,8 +926,8 @@ class PaymentsScreenState extends State<PaymentsScreen> {
                           padding: EdgeInsets.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        constraints: const BoxConstraints(
-                            minWidth: 26, minHeight: 26),
+                        constraints:
+                            const BoxConstraints(minWidth: 26, minHeight: 26),
                         onPressed: _loading || _processing
                             ? null
                             : () => _open(r, forReview: false),
@@ -1150,8 +1121,8 @@ class PaymentsScreenState extends State<PaymentsScreen> {
                           ),
                           const SizedBox(width: 6),
                           IconButton(
-                            icon: const Icon(Icons.visibility_outlined,
-                                size: 16),
+                            icon:
+                                const Icon(Icons.visibility_outlined, size: 16),
                             tooltip: 'Quick preview',
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(
@@ -1356,8 +1327,7 @@ class PaymentsScreenState extends State<PaymentsScreen> {
           onPressed:
               _processing || _loading ? null : () => _open(r, forReview: true),
           icon: const Icon(Icons.refresh_rounded, size: 15),
-          label:
-              const Text('Refresh payment', style: TextStyle(fontSize: 12)),
+          label: const Text('Refresh payment', style: TextStyle(fontSize: 12)),
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             minimumSize: const Size(0, 32),
@@ -1604,8 +1574,7 @@ class PaymentsScreenState extends State<PaymentsScreen> {
                         if (r.memberDisplay.isNotEmpty) ...[
                           Text(r.memberDisplay,
                               style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12.5)),
+                                  fontWeight: FontWeight.w600, fontSize: 12.5)),
                           const Text('·',
                               style: TextStyle(color: AppColors.hairline)),
                         ],
@@ -1615,8 +1584,8 @@ class PaymentsScreenState extends State<PaymentsScreen> {
                         IconButton(
                           tooltip: 'Copy transaction ID',
                           padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                              minWidth: 20, minHeight: 20),
+                          constraints:
+                              const BoxConstraints(minWidth: 20, minHeight: 20),
                           onPressed: () {
                             Clipboard.setData(ClipboardData(text: r.id));
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -1672,8 +1641,8 @@ class PaymentsScreenState extends State<PaymentsScreen> {
           if (r.refundExplanation.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(r.refundExplanation,
-                style: const TextStyle(
-                    fontSize: 12.5, color: AppColors.inkSoft)),
+                style:
+                    const TextStyle(fontSize: 12.5, color: AppColors.inkSoft)),
           ],
         ],
       ),
@@ -1789,6 +1758,13 @@ class PaymentsScreenState extends State<PaymentsScreen> {
           if (r.text('bookingStatus').isNotEmpty)
             DetailRow('Booking status', _label(r.text('bookingStatus'))),
           DetailRow('Scope', 'Organization-wide'),
+          if (widget.onOpenRelated != null)
+            TextButton(
+              onPressed: _current ? () => widget.onOpenRelated!(r) : null,
+              child: Text(r.isMembership
+                  ? 'View member membership'
+                  : 'View related booking'),
+            ),
         ],
       ),
     );
@@ -1952,7 +1928,8 @@ class PaymentsScreenState extends State<PaymentsScreen> {
                   label: const Text('Submit refund'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary, width: 1.5),
+                    side:
+                        const BorderSide(color: AppColors.primary, width: 1.5),
                     minimumSize: const Size(0, 42),
                   ),
                 ),
@@ -2066,7 +2043,8 @@ class PaymentsScreenState extends State<PaymentsScreen> {
               const SizedBox(height: 8),
             ],
           ],
-          if (!detail.refundExecutionAvailable && r.text('provider') != 'xendit')
+          if (!detail.refundExecutionAvailable &&
+              r.text('provider') != 'xendit')
             const Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text(
@@ -2116,7 +2094,8 @@ class PaymentsScreenState extends State<PaymentsScreen> {
             if (r.text('refundOrderId').isNotEmpty)
               _copyableTechnicalRow('Refund Order ID', r.text('refundOrderId')),
             if (r.text('refundReference').isNotEmpty)
-              _copyableTechnicalRow('Refund Reference', r.text('refundReference')),
+              _copyableTechnicalRow(
+                  'Refund Reference', r.text('refundReference')),
             if (r.text('refundFailureCode').isNotEmpty)
               _copyableTechnicalRow(
                   'Failure Code', r.text('refundFailureCode')),
@@ -2125,7 +2104,11 @@ class PaymentsScreenState extends State<PaymentsScreen> {
             if (r.data['paymentConfirmedAtMillis'] != null)
               DetailRow('Payment confirmed',
                   _time(r.data['paymentConfirmedAtMillis'])),
-            DetailRow('Last updated', _time(r.data['updatedAtMillis'])),
+            DetailRow(
+                'Last updated',
+                r.data['updatedAtMillis'] == null
+                    ? 'Not recorded'
+                    : _time(r.data['updatedAtMillis'])),
             if (r.data['reviewedAtMillis'] != null)
               DetailRow(
                   'Admin decision date', _time(r.data['reviewedAtMillis'])),
@@ -2162,8 +2145,7 @@ class PaymentsScreenState extends State<PaymentsScreen> {
                     size: 14, color: AppColors.inkSoft),
                 tooltip: 'Copy $label',
                 padding: EdgeInsets.zero,
-                constraints:
-                    const BoxConstraints(minWidth: 24, minHeight: 24),
+                constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: value));
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -2315,6 +2297,33 @@ class PaymentsScreenState extends State<PaymentsScreen> {
                 children: [
                   _buildCrossNavigationBanner(r),
                   const SizedBox(height: 12),
+                  if (widget.businessTransactions) ...[
+                    SelectableText(
+                        'Transaction: ${r.text('transactionId').isEmpty ? r.id : r.text('transactionId')}',
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    DetailRow(
+                        'Type', r.isMembership ? 'Membership' : 'Coaching'),
+                    DetailRow('Member', r.memberDisplay),
+                    DetailRow('Branch', transactionBranch(r)),
+                    DetailRow('Payment status', transactionStatus(r)),
+                    DetailRow('Created (MYT)', r.formattedDate),
+                    DetailRow(
+                        'Paid / verified (MYT)',
+                        r.data['paymentConfirmedAtMillis'] == null
+                            ? 'Not recorded'
+                            : _time(r.data['paymentConfirmedAtMillis'])),
+                    DetailRow(
+                        'Updated (MYT)',
+                        r.data['updatedAtMillis'] == null
+                            ? 'Not recorded'
+                            : _time(r.data['updatedAtMillis'])),
+                    DetailRow(
+                        'Reconciliation',
+                        transactionNeedsAttention(r)
+                            ? transactionException(r)
+                            : 'No unresolved exception recorded'),
+                    const SizedBox(height: 12),
+                  ],
                   _buildStatusHierarchyCard(r, detail),
                   const SizedBox(height: 14),
                   _buildRefundSummaryCard(r),
@@ -2578,6 +2587,7 @@ class _PaymentActionDialogState extends State<_PaymentActionDialog> {
             child: SingleChildScrollView(
                 child: Form(
                     key: _form,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
                     child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,

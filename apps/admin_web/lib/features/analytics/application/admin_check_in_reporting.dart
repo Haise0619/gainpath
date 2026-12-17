@@ -80,7 +80,7 @@ class AdminCheckInReport {
         ['Captured UTC', capturedAt.toIso8601String()],
         [
           'Basis',
-          'Server-confirmed app check-in receipts for current canonical active Members. Not gym attendance, games, wallet balances or redemption.'
+          'Server-confirmed app check-in receipts for active members. Not gym attendance, games, wallet balances or redemption.'
         ],
         ['Base points per claim', pointsPerClaim],
         ['Claims in selected range', claims],

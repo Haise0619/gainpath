@@ -1,7 +1,10 @@
 # Requires PowerShell 7. Preview is the default, including for explicit selections.
+# Keep one named release per verified build. For source-only snapshots, use
+# git archive with an exact commit instead of copying a built checkout.
 [CmdletBinding()]
 param(
     [string[]] $RelativePath,
+    [ValidateRange(0, 3650)] [int] $MinimumAgeDays = 0,
     [switch] $Apply,
     [string] $ResultFile
 )
@@ -25,11 +28,13 @@ function Get-SafeTreeSize([IO.DirectoryInfo] $Directory) {
     $folders.Push($Directory)
     [long] $count = 0
     [long] $bytes = 0
+    $newestWrite = $Directory.LastWriteTimeUtc
     while ($folders.Count) {
         foreach ($entry in $folders.Pop().EnumerateFileSystemInfos()) {
             if (($entry.Attributes -band $reparse) -or $entry.Name -match $protectedNames) {
                 throw "Protected, ambiguous, or linked entry in $($Directory.FullName)."
             }
+            if ($entry.LastWriteTimeUtc -gt $newestWrite) { $newestWrite = $entry.LastWriteTimeUtc }
             if ($entry -is [IO.DirectoryInfo]) {
                 $folders.Push($entry)
             } elseif ($entry -is [IO.FileInfo] -and $entry.Name -notmatch $protectedFileTypes) {
@@ -40,14 +45,20 @@ function Get-SafeTreeSize([IO.DirectoryInfo] $Directory) {
             }
         }
     }
-    return @{ Files = $count; Bytes = $bytes }
+    return @{ Files = $count; Bytes = $bytes; NewestWriteUtc = $newestWrite }
 }
 
 function Assert-IdleToolchain {
-    # Conservatively refuse writes when Flutter/Dart is working, or a Gradle or
-    # Firebase emulator JVM is present. No processes are stopped by this tool.
-    $busy = @(Get-CimInstance Win32_Process -Filter "Name='dart.exe' OR Name='dartvm.exe' OR Name='flutter_tester.exe' OR Name='java.exe' OR Name='javaw.exe'" |
-        Where-Object { $_.Name -notlike 'java*' -or $_.CommandLine -match 'GradleDaemon|GradleWrapperMain|firestore-emulator|storage-rules-runtime' })
+    # An IDE's Flutter device daemon and Dart analyzer do not write build output.
+    # Preserve the guard for compilers, tests, Gradle and Firebase emulators.
+    $busy = @(Get-CimInstance Win32_Process -Filter "Name='dart.exe' OR Name='dartvm.exe' OR Name='dartaotruntime.exe' OR Name='flutter_tester.exe' OR Name='java.exe' OR Name='javaw.exe'" |
+        Where-Object {
+            if ($_.Name -like 'java*') {
+                $_.CommandLine -match 'GradleDaemon|GradleWrapperMain|firestore-emulator|storage-rules-runtime'
+            } else {
+            $_.CommandLine -notmatch '\bflutter_tools\.snapshot"?\s+daemon(?:\s|$)|\banalysis_server(?:_aot)?\.dart\.snapshot\b|\bdart\.exe"?\s+(?:language-server|tooling-daemon|devtools)(?:\s|$)'
+            }
+        })
     if ($busy.Count) {
         throw ('Build or emulator processes are present. Close them before cleanup. Process IDs ' + ($busy.ProcessId -join ', '))
     }
@@ -136,16 +147,26 @@ $targets = foreach ($path in $RelativePath) {
         throw "Cannot verify parent Flutter app for $relative."
     }
     $measurement = Get-SafeTreeSize $item
-    [pscustomobject] @{ Path = $relative; FullPath = $item.FullName; Files = $measurement.Files; Bytes = $measurement.Bytes }
+    [pscustomobject] @{
+        Path = $relative
+        FullPath = $item.FullName
+        Files = $measurement.Files
+        Bytes = $measurement.Bytes
+        NewestWriteUtc = $measurement.NewestWriteUtc
+    }
 }
 
 $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
 $before = $drive.AvailableFreeSpace
+$cutoff = [DateTime]::UtcNow.AddDays(-$MinimumAgeDays)
 if ($Apply) { Assert-IdleToolchain }
 $results = foreach ($target in $targets) {
     $status = 'preview'
     $detail = ''
-    if ($Apply) {
+    if ($MinimumAgeDays -gt 0 -and $target.NewestWriteUtc -gt $cutoff) {
+        $status = 'retained'
+        $detail = 'The directory contains recently written files.'
+    } elseif ($Apply) {
         try {
             Remove-Item -LiteralPath $target.FullPath -Recurse -ErrorAction Stop
             if (Test-Path -LiteralPath $target.FullPath) { throw 'Target remains after cleanup.' }
@@ -155,7 +176,14 @@ $results = foreach ($target in $targets) {
             $detail = $_.Exception.Message
         }
     }
-    [pscustomobject] @{ Path = $target.Path; Files = $target.Files; Bytes = $target.Bytes; Status = $status; Detail = $detail }
+    [pscustomobject] @{
+        Path = $target.Path
+        Files = $target.Files
+        Bytes = $target.Bytes
+        NewestWriteUtc = $target.NewestWriteUtc
+        Status = $status
+        Detail = $detail
+    }
 }
 
 $report = [pscustomobject] @{

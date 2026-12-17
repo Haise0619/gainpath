@@ -1,4 +1,5 @@
 import 'exercise_catalog_list.dart';
+import 'confirm_content_removal.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:gainpath_domain/workout.dart';
@@ -77,41 +78,60 @@ class _ExerciseTutorialsScreenState extends State<ExerciseTutorialsScreen> {
         _tutorialsFuture = context.read<TutorialRepository>().load();
       });
 
-  Future<void> _delete(TutorialVideo item) async {
+  Future<void> _remove(TutorialVideo item, {required bool permanently}) async {
     if (_removing || _statusError != null || !widget.allowRemoval) return;
     final repository = context.read<TutorialRepository>();
-    if (repository is! TutorialArchivingRepository &&
-        repository is! TutorialCatalogStatusRepository) {
+    final canArchive = !item.archived &&
+        (repository is TutorialArchivingRepository ||
+            repository is TutorialCatalogStatusRepository);
+    final deletion = repository is TutorialDeletionRepository
+        ? repository as TutorialDeletionRepository
+        : null;
+    if (permanently ? deletion?.canDeleteExercise(item) != true : !canArchive) {
       return;
     }
     setState(() => _removing = true);
     try {
-      final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-                  title: Text('Delete "${item.title}"?'),
-                  content: const Text(
-                      'This archives the exercise and removes it from new routine selections. You can restore it from Archived. Published routines, Programs and workout history are preserved.'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Delete')),
-                  ]));
-      if (confirmed != true || !mounted || !widget.allowRemoval) return;
-      if (repository is TutorialCatalogStatusRepository) {
-        await (repository as TutorialCatalogStatusRepository)
-            .setCatalogStatus(item, ExerciseCatalogStatus.archived);
-      } else {
-        await (repository as TutorialArchivingRepository).archive(item);
+      final confirmed = await confirmContentRemoval(
+        context,
+        title: item.title,
+        action: permanently ? 'Delete' : 'Archive',
+        detail: permanently
+            ? 'This permanently deletes an exercise that has no references.'
+            : 'This removes the exercise from new routine selections. You can restore it from Archived.',
+      );
+      if (!confirmed || !mounted || !widget.allowRemoval) return;
+      var deleted = permanently;
+      if (permanently) {
+        try {
+          await deletion!.deleteExercise(item);
+        } on ContentDeletionBlocked catch (error) {
+          if (!mounted) return;
+          final archive = await offerContentArchive(context,
+              reason: error.message, canArchive: canArchive);
+          if (!archive || !mounted || !widget.allowRemoval) return;
+          deleted = false;
+        }
+      }
+      if (!deleted) {
+        if (repository is TutorialCatalogStatusRepository) {
+          await (repository as TutorialCatalogStatusRepository)
+              .setCatalogStatus(item, ExerciseCatalogStatus.archived);
+        } else {
+          await (repository as TutorialArchivingRepository).archive(item);
+        }
       }
       if (!mounted) return;
       setState(() {
         _tutorialsFuture = repository.load();
       });
-      showToast(context, 'Exercise archived. Find it in Archived.');
+      showToast(
+          context,
+          deleted
+              ? 'Exercise deleted.'
+              : 'Exercise archived. Find it in Archived.');
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _statusError = error.message.toString());
     } catch (error) {
       _statusFailure(error);
     } finally {
@@ -227,10 +247,18 @@ class _ExerciseTutorialsScreenState extends State<ExerciseTutorialsScreen> {
             onEdit: _openEdit,
             busy: _removing,
             error: _statusError,
-            onDelete: widget.allowRemoval &&
+            canDelete: widget.allowRemoval &&
+                    repository is TutorialDeletionRepository
+                ? (repository as TutorialDeletionRepository).canDeleteExercise
+                : null,
+            onDelete:
+                widget.allowRemoval && repository is TutorialDeletionRepository
+                    ? (item) => _remove(item, permanently: true)
+                    : null,
+            onArchive: widget.allowRemoval &&
                     (repository is TutorialCatalogStatusRepository ||
                         repository is TutorialArchivingRepository)
-                ? _delete
+                ? (item) => _remove(item, permanently: false)
                 : null,
             onStatusChange: widget.allowRemoval &&
                     repository is TutorialCatalogStatusRepository
@@ -247,7 +275,8 @@ class _TutorialFormPage extends StatefulWidget {
   final TutorialVideo? initialDraft;
   final TutorialVideo? existing;
   final VoidCallback onDone;
-  const _TutorialFormPage({this.existing, this.initialDraft, required this.onDone});
+  const _TutorialFormPage(
+      {this.existing, this.initialDraft, required this.onDone});
 
   @override
   State<_TutorialFormPage> createState() => _TutorialFormPageState();
@@ -514,6 +543,7 @@ class _TutorialFormPageState extends State<_TutorialFormPage> {
   Widget _form(BuildContext context) {
     return Form(
       key: _formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

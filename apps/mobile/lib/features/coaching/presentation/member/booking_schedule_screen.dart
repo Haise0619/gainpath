@@ -37,6 +37,7 @@ class BookingScheduleScreen extends StatefulWidget {
       this.onCancelHold,
       this.onReview,
       this.onMessage,
+      this.messageIconFor,
       this.onFindCoach,
       this.recordFor,
       this.serverNowMillis,
@@ -65,6 +66,7 @@ class BookingScheduleScreen extends StatefulWidget {
   final void Function(String)? onCancelHold;
   final void Function(String)? onReview;
   final void Function(Booking)? onMessage;
+  final Widget? Function(Booking)? messageIconFor;
   final VoidCallback? onFindCoach;
   final PersistedBookingRecord? Function(String id)? recordFor;
   final void Function(String id)? onPayment;
@@ -245,9 +247,8 @@ class _BookingScheduleScreenState extends State<BookingScheduleScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.primaryTint
-                      : AppColors.surfaceAlt,
+                  color:
+                      isSelected ? AppColors.primaryTint : AppColors.surfaceAlt,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
@@ -807,6 +808,7 @@ class _BookingScheduleScreenState extends State<BookingScheduleScreen> {
     return Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: BookingCard(
+          messageIcon: widget.messageIconFor?.call(booking),
           booking: booking,
           locationLabel: widget.locationFor?.call(booking),
           record: record,
@@ -1345,6 +1347,7 @@ class _BookingScheduleScreenState extends State<BookingScheduleScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: controller,
+                  maxLength: 500,
                   maxLines: 3,
                   decoration: InputDecoration(
                     hintText: 'Anything you want to add?',
@@ -1397,7 +1400,7 @@ class _BookingScheduleScreenState extends State<BookingScheduleScreen> {
           CoachReview(
             context.read<MemberProfileRepository>().memberName,
             stars,
-            reviewText.isEmpty ? 'Great session.' : reviewText,
+            reviewText,
             DateTime.now(),
           ),
         );
